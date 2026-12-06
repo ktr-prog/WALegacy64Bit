@@ -5,6 +5,7 @@
 // (QR refs) -> pair-success (HMAC + XEdDSA) -> pair-device-sign -> reconnect with the login payload.
 // Protocol constants/field numbers come from Baileys (WAProto.proto, WABinary/constants.ts).
 @class WAPairing;
+@class UIImage;
 @class WAMessage;
 @class WAChat;
 @protocol WAPairingDelegate <NSObject>

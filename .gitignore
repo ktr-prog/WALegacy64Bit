@@ -4,6 +4,5 @@ packages/
 Payload/
 *.ipa
 *.deb
-!docs/repo/debs/*.deb
 *.o
 .DS_Store

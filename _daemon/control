@@ -1,9 +1,0 @@
-Package: com.andylegacylabs.walegacyd
-Name: WALegacy Background Service
-Version: 1.0.0
-Architecture: iphoneos-arm
-Description: Keeps WALegacy running in the background so message notifications arrive even after the app was closed.
-Maintainer: AndyOldTech <WALEGACY@proton.me>
-Author: AndyOldTech <WALEGACY@proton.me>
-Section: System
-Depends: firmware (>= 6.0)
