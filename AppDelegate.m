@@ -125,6 +125,14 @@ void WACheckForUpdate(BOOL force) {
 
 - (BOOL)application:(UIApplication *)a didFinishLaunchingWithOptions:(NSDictionary *)o {
   WAStartLog("didFinishLaunching: start");
+  // A reinstall keeps the login in the Keychain but loses the encryption sessions and the chats with the app's files:
+  // such a login can neither read new messages nor get the history again. It is dropped, so linking anew (QR) brings both.
+  {
+    NSString *docs = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) objectAtIndex:0];
+    BOOL noSignal = ![[NSFileManager defaultManager] fileExistsAtPath:[docs stringByAppendingPathComponent:@"walegacy_signal.plist"]];
+    BOOL noChats = ![[NSFileManager defaultManager] fileExistsAtPath:[docs stringByAppendingPathComponent:@"walegacy_chats.plist"]];
+    if (noSignal && noChats && [WAPairing hasStoredLogin]) { WAStartLog("reinstall: old login dropped, link again"); [WAPairing clearStoredLogin]; }
+  }
   NSSetUncaughtExceptionHandler(&WAHandleException);
   {
     NSString *dir = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) objectAtIndex:0];

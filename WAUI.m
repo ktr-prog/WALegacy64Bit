@@ -1175,7 +1175,20 @@ static BOOL WASystemOwned(UIView *v) {                                       // 
     nb.barStyle = UIBarStyleBlack; nb.translucent = NO; nb.barTintColor = [UIColor blackColor]; nb.tintColor = WAGreen();
     nb.shadowImage = [[UIImage alloc] init]; [nb setBackgroundImage:nil forBarMetrics:UIBarMetricsDefault];
   }
-  if ([self isKindOfClass:[UITabBarController class]]) { UITabBar *tb = ((UITabBarController *)self).tabBar; tb.translucent = NO; tb.barTintColor = [UIColor blackColor]; }
+  if ([self isKindOfClass:[UITabBarController class]]) {
+    // the tabs float: a dark capsule with a hairline rim over the content, like the chat's own buttons
+    UITabBar *tb = ((UITabBarController *)self).tabBar;
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(1, 1), NO, 1); UIImage *clear = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
+    tb.translucent = YES; tb.barTintColor = nil; tb.backgroundImage = clear; tb.shadowImage = clear;
+    if (![tb viewWithTag:7301]) {
+      UIView *cap = [[UIView alloc] initWithFrame:CGRectMake(12, 3, tb.bounds.size.width - 24, 50)];
+      cap.tag = 7301; cap.autoresizingMask = UIViewAutoresizingFlexibleWidth; cap.userInteractionEnabled = NO;
+      cap.backgroundColor = WA_RGB(28, 28, 30); cap.layer.cornerRadius = 25;
+      cap.layer.borderWidth = 0.5f; cap.layer.borderColor = [[UIColor colorWithWhite:1 alpha:0.12f] CGColor];
+      cap.layer.shadowColor = [[UIColor blackColor] CGColor]; cap.layer.shadowOpacity = 0.6f; cap.layer.shadowRadius = 10; cap.layer.shadowOffset = CGSizeZero;
+      [tb insertSubview:cap atIndex:0];
+    }
+  }
   if (![self isKindOfClass:[UITableViewController class]] && ![NSStringFromClass([self class]) isEqualToString:@"ChatViewController"] &&
       [NSStringFromClass([self class]) rangeOfString:@"UI"].location != 0 && [NSStringFromClass([self class]) rangeOfString:@"_"].location != 0)
     self.edgesForExtendedLayout = UIRectEdgeNone;
@@ -1206,7 +1219,7 @@ void WAInstallClassicLook(void) {
   UIToolbar *tb = [UIToolbar appearance];
   [tb setBarStyle:UIBarStyleBlack]; [tb setTintColor:green];
   UITabBar *tab = [UITabBar appearance];
-  [tab setBarStyle:UIBarStyleBlack]; [tab setTintColor:green]; [tab setBarTintColor:[UIColor blackColor]];
+  [tab setBarStyle:UIBarStyleBlack]; [tab setTintColor:green];
   if (@available(iOS 10.0, *)) [tab setUnselectedItemTintColor:WASecondaryText()];
   // only appearance properties here: anything else (keyboardAppearance, barStyle of a search bar) makes UIKit throw at launch
   UISearchBar *sb = [UISearchBar appearance];

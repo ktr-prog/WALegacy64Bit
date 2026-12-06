@@ -400,7 +400,7 @@ static NSString *DocMimeFor(NSString *name) {
   CGFloat _lastTableW, _kbOver;
   BOOL _inTyping, _unknownShown, _unknownChecked;
   // header
-  UIVisualEffectView *_barBlur;
+  UIView *_barBlur; CAGradientLayer *_barFade;
   UIView *_titleBox, *_head; CAGradientLayer *_headFade; UIButton *_backBtn; UIView *_rightGlass; UIView *_fieldGlass;
   CGFloat _headH;
   UILabel *_nameLabel, *_statusLabel;
@@ -585,8 +585,12 @@ static BOOL SameRun(WAMessage *a, WAMessage *b) {
   [_sendBtn addTarget:self action:@selector(sendText) forControlEvents:UIControlEventTouchUpInside];
   _sendBtn.hidden = YES;
   [_bar addSubview:_sendBtn];
-  _barBlur = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];     // the bubbles blur behind the input row
-  _barBlur.userInteractionEnabled = NO;
+  _barBlur = [[UIView alloc] init];                                             // the bubbles fade into black behind the input row (like the header)
+  _barBlur.userInteractionEnabled = NO; _barBlur.backgroundColor = [UIColor clearColor];
+  _barFade = [CAGradientLayer layer];
+  _barFade.colors = [NSArray arrayWithObjects:(id)[[UIColor colorWithWhite:0 alpha:0] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.75f] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.96f] CGColor], nil];
+  _barFade.locations = [NSArray arrayWithObjects:[NSNumber numberWithFloat:0], [NSNumber numberWithFloat:0.4f], [NSNumber numberWithFloat:1], nil];
+  [_barBlur.layer addSublayer:_barFade];
   [self.view addSubview:_barBlur];
   [self.view addSubview:_bar];
   [self buildBlockBar];
@@ -967,20 +971,8 @@ static UIImage *SearchGlyph(void) {
   _fieldGlass.frame = CGRectMake(54, 7, w - 64, _barH - 14); _field.frame = CGRectMake(62, 7, w - 64 - 8 - 40, _barH - 14);
   _attachBtn.frame = CGRectMake(10, _barH - 43, 36, 36);
   _micBtn.frame = CGRectMake(w - 10 - 38, _barH - 43, 36, 36); _sendBtn.frame = CGRectMake(w - 10 - 36, _barH - 41, 32, 32);
-  // the blur fades in over 26 pt above the row (no hard edge), like the dark fade under the header
-  CGRect bf = CGRectMake(0, barY - rh - 26, w, h - barY + rh + 26);
-  if (!CGRectEqualToRect(bf, _barBlur.frame) || !_barBlur.maskView) {
-    _barBlur.frame = bf;
-    UIGraphicsBeginImageContextWithOptions(CGSizeMake(1, bf.size.height), NO, 1);
-    CGContextRef gc = UIGraphicsGetCurrentContext(); CGColorSpaceRef cs = CGColorSpaceCreateDeviceGray();
-    CGFloat comps[4] = {0, 0, 0, 1}; CGFloat locs[2] = {0, MIN(1, 26 / bf.size.height)};
-    CGGradientRef gr = CGGradientCreateWithColorComponents(cs, comps, locs, 2);
-    CGContextDrawLinearGradient(gc, gr, CGPointMake(0, 0), CGPointMake(0, bf.size.height), kCGGradientDrawsAfterEndLocation);
-    CGGradientRelease(gr); CGColorSpaceRelease(cs);
-    UIImage *mk = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
-    UIImageView *mv = [[UIImageView alloc] initWithImage:mk]; mv.frame = _barBlur.bounds; mv.contentMode = UIViewContentModeScaleToFill;
-    _barBlur.maskView = mv;
-  }
+  _barBlur.frame = CGRectMake(0, barY - rh - 22, w, h - barY + rh + 22);
+  [CATransaction begin]; [CATransaction setDisableActions:YES]; _barFade.frame = _barBlur.bounds; [CATransaction commit];
   _replyBar.frame = CGRectMake(0, barY - rh, w, rh);
   _unknownBar.frame = CGRectMake(0, _headH, w, uh);
   if (_searchBox) _searchBox.frame = CGRectMake(0, _headH + uh, w, 44);
@@ -1013,11 +1005,11 @@ static UIImage *SearchGlyph(void) {
 
 - (void)viewDidLayoutSubviews {
   [super viewDidLayoutSubviews];
-  [self updateHeader];                                                           // centered for the width the view has now
   [self layoutChat];
   CGFloat tw = _table.bounds.size.width;
   if (fabs(_lastTableW - tw) > 1) {
     _lastTableW = tw;
+    [self updateHeader];
     [_table reloadData];
     [self updateFooter];
     [self scrollBottom:NO];
