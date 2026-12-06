@@ -1339,7 +1339,7 @@ static NSDictionary *ParseMedia(NSData *m, int depth) {
       m.kind = WAKindImage; m.text = nil; m.mediaTag = 0;
       UIImage *th = [[media objectForKey:@"thumb"] length] ? [UIImage imageWithData:[media objectForKey:@"thumb"]] : nil;
       if ([[media objectForKey:@"sticker"] boolValue]) { m.sticker = YES; UIGraphicsBeginImageContextWithOptions(CGSizeMake(110, 110), NO, 1); th = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext(); }
-      m.image = th ? th : [WAUI mapPlaceholderSize:CGSizeMake(200, 150)];
+      m.image = th ? th : [WAUI mediaPlaceholderSize:CGSizeMake(200, 150)];
     } else if (isAud) {
       m.kind = WAKindAudio; m.text = nil; m.mediaTag = 0; m.duration = [[media objectForKey:@"seconds"] doubleValue];
     } else if ([k length]) m.mediaTag = 0;
@@ -1379,6 +1379,7 @@ static void DlPump(void) {
     if (isStk) m.sticker = YES;
     if (isVid && [[media objectForKey:@"seconds"] intValue] > 0) m.duration = [[media objectForKey:@"seconds"] doubleValue];
     NSMutableDictionary *dl = [NSMutableDictionary dictionaryWithDictionary:media];
+    if ([c.name length]) [dl setObject:c.name forKey:@"chatName"];               // kept in Documents/Media/<chat name>
     __block void (^attempt)(int) = nil; __block BOOL released = NO;
     void (^relSlot)(void) = ^{ if (!released) { released = YES; m.dlBusy = NO; sDlActive--; DlPump(); } };
     attempt = ^(int tryN) {
@@ -2222,7 +2223,7 @@ static NSData *Inflate(NSData *in) {
               m.kind = WAKindImage; m.text = nil;
               UIImage *th = [[hm objectForKey:@"thumb"] length] ? [UIImage imageWithData:[hm objectForKey:@"thumb"]] : nil;
               if ([[hm objectForKey:@"sticker"] boolValue]) m.sticker = YES;
-              m.image = th ? th : [WAUI mapPlaceholderSize:CGSizeMake(200, 150)];
+              m.image = th ? th : [WAUI mediaPlaceholderSize:CGSizeMake(200, 150)];
             }
             m.mediaTag = 0; m.pendingDl = hm;
           } }
@@ -2375,7 +2376,7 @@ static NSData *Inflate(NSData *in) {
       if (n < 3) { [self onConn:^{ [tries setObject:[NSNumber numberWithInt:n + 1] forKey:jid]; if (![_picQueue containsObject:jid]) [_picQueue addObject:jid]; }]; }
       return;
     }
-    UIImage *im160 = (im.size.width <= 160 && im.size.height <= 160) ? im : [WAUI scaled:im max:160]; if (!im160) im160 = im;     // scale off the main thread
+    UIImage *im160 = (im.size.width <= 640 && im.size.height <= 640) ? im : [WAUI scaled:im max:640]; if (!im160) im160 = im;     // the full picture (lists scale it down themselves)
     dispatch_async(dispatch_get_main_queue(), ^{
       BOOL grp = [jid rangeOfString:@"@g.us"].location != NSNotFound;
       UIImage *im = im160;

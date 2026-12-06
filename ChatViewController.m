@@ -1343,6 +1343,7 @@ static NSString *Snippet(WAMessage *m) {
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)g {
   if (![g isKindOfClass:[UIPanGestureRecognizer class]]) return YES;
   CGPoint v = [(UIPanGestureRecognizer *)g velocityInView:_table];
+  if (v.x > 0 && [g locationInView:self.view].x < 44) return NO;               // from the left edge: that is "back", not "reply"
   if (!(fabsf((float)v.x) > fabsf((float)v.y) * 1.6f)) return NO;
   NSIndexPath *ip = [_table indexPathForRowAtPoint:[g locationInView:_table]];
   WAMessage *m = ip ? [self itemAtRow:ip.row] : nil;
@@ -1378,6 +1379,7 @@ static NSString *Snippet(WAMessage *m) {
 #pragma mark - reply
 
 - (void)startReply:(WAMessage *)m {
+  if (!self.view.window || self.navigationController.topViewController != self || self.isMovingFromParentViewController) return;   // leaving: no keyboard over the list
   _replyTo = m;
   _replyName.text = m.outgoing ? WAT(@"You") : _chat.name;
   _replyText.text = Snippet(m);
@@ -1547,7 +1549,7 @@ static NSString *Snippet(WAMessage *m) {
   }
   WAMessage *m = [[WAMessage alloc] init];
   m.kind = WAKindImage; m.outgoing = YES; m.date = [NSDate date];
-  m.image = poster ? poster : [WAUI mapPlaceholderSize:CGSizeMake(200, 150)];
+  m.image = poster ? poster : [WAUI mediaPlaceholderSize:CGSizeMake(200, 150)];
   m.videoPath = dst;
   [self deliver:m];
 }

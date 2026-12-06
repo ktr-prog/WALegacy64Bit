@@ -173,7 +173,7 @@ static NSString *ChatsPath(void) { return [[WASettings documentsPath] stringByAp
       if (mk == WAKindImage && [md objectForKey:@"dl"] && ![[md objectForKey:@"file"] length]) {
         NSDictionary *dl = [md objectForKey:@"dl"]; m.kind = WAKindImage; m.text = nil; m.pendingDl = dl; m.sticker = [[md objectForKey:@"stk"] boolValue];
         UIImage *th = [[dl objectForKey:@"thumb"] length] ? [UIImage imageWithData:[dl objectForKey:@"thumb"]] : nil;
-        m.image = th ? th : [WAUI mapPlaceholderSize:CGSizeMake(200, 150)];
+        m.image = th ? th : [WAUI mediaPlaceholderSize:CGSizeMake(200, 150)];
         [c.messages addObject:m]; continue;
       }
       if (mk == WAKindDocument) {
@@ -199,7 +199,7 @@ static NSString *ChatsPath(void) { return [[WASettings documentsPath] stringByAp
         NSString *fp = [[WASettings documentsPath] stringByAppendingPathComponent:m.mediaFile];
         if (mk == WAKindImage) {
           NSString *ext = [[m.mediaFile pathExtension] lowercaseString];
-          if ([ext isEqualToString:@"mp4"] || [ext isEqualToString:@"mov"]) { m.videoPath = fp; m.image = [UIImage imageWithContentsOfFile:[fp stringByAppendingString:@".jpg"]]; if (!m.image) m.image = [WAUI mapPlaceholderSize:CGSizeMake(200, 150)]; }
+          if ([ext isEqualToString:@"mp4"] || [ext isEqualToString:@"mov"]) { m.videoPath = fp; m.image = [UIImage imageWithContentsOfFile:[fp stringByAppendingString:@".jpg"]]; if (!m.image) m.image = [WAUI mediaPlaceholderSize:CGSizeMake(200, 150)]; }
           else { if ([ext isEqualToString:@"png"] && [[NSFileManager defaultManager] fileExistsAtPath:[[fp stringByDeletingPathExtension] stringByAppendingPathExtension:@"stk"]]) m.sticker = YES;   // saved stickers are PNGs with the original WebP next to them
           UIImage *ph = PhotoPlaceholder(fp); if (!ph) continue; m.image = ph; m.lazyImagePath = fp; [lazyList addObject:m]; }       // decoded later in the background: opening the app must not wait for every photo
         } else m.audioPath = fp;

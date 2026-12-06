@@ -513,19 +513,36 @@ static NSString *sCurChat = nil;
   return img;
 }
 
+// Messages play button: a dark see-through disc with a white rounded triangle, no rim.
 + (UIImage *)playBadge {
   static UIImage *i = nil;
   if (i) return i;
-  UIGraphicsBeginImageContextWithOptions(CGSizeMake(44, 44), NO, 0);
-  UIBezierPath *c = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(1, 1, 42, 42)];
-  [[UIColor colorWithRed:0 green:0 blue:0 alpha:0.55] setFill]; [c fill];
-  [[UIColor whiteColor] setStroke]; c.lineWidth = 2; [c stroke];
+  UIGraphicsBeginImageContextWithOptions(CGSizeMake(52, 52), NO, 0);
+  [[UIColor colorWithWhite:0.12f alpha:0.62f] setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, 52, 52)] fill];
   UIBezierPath *t = [UIBezierPath bezierPath];
-  [t moveToPoint:CGPointMake(17, 12)]; [t addLineToPoint:CGPointMake(17, 32)]; [t addLineToPoint:CGPointMake(33, 22)]; [t closePath];
-  [[UIColor whiteColor] setFill]; [t fill];
+  [t moveToPoint:CGPointMake(21, 16)]; [t addLineToPoint:CGPointMake(21, 36)]; [t addLineToPoint:CGPointMake(37, 26)]; [t closePath];
+  t.lineJoinStyle = kCGLineJoinRound; t.lineWidth = 3.5f;
+  [[UIColor whiteColor] setFill]; [[UIColor whiteColor] setStroke]; [t fill]; [t stroke];
   i = UIGraphicsGetImageFromCurrentImageContext();
   UIGraphicsEndImageContext();
   return i;
+}
+
+// While a photo or video is not here yet: a dark grey tile with a faint picture outline (instead of the map tile).
++ (UIImage *)mediaPlaceholderSize:(CGSize)sz {
+  UIGraphicsBeginImageContextWithOptions(sz, YES, 0);
+  [WA_RGB(38, 38, 41) setFill]; UIRectFill(CGRectMake(0, 0, sz.width, sz.height));
+  CGFloat w = 46, h = 36, x = (sz.width - w) / 2, y = (sz.height - h) / 2;
+  UIColor *ink = [UIColor colorWithWhite:1 alpha:0.28f];
+  [ink setStroke]; [ink setFill];
+  UIBezierPath *fr = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(x, y, w, h) cornerRadius:6]; fr.lineWidth = 2; [fr stroke];
+  UIBezierPath *mt = [UIBezierPath bezierPath];
+  [mt moveToPoint:CGPointMake(x + 5, y + h - 6)]; [mt addLineToPoint:CGPointMake(x + 17, y + 16)]; [mt addLineToPoint:CGPointMake(x + 26, y + 25)];
+  [mt addLineToPoint:CGPointMake(x + 32, y + 19)]; [mt addLineToPoint:CGPointMake(x + w - 5, y + h - 6)]; [mt closePath]; [mt fill];
+  [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(x + w - 16, y + 7, 7, 7)] fill];
+  UIImage *im = UIGraphicsGetImageFromCurrentImageContext();
+  UIGraphicsEndImageContext();
+  return im;
 }
 
 + (UIImage *)pillImage {
@@ -779,8 +796,8 @@ static BOOL EmojiOK(UTF32Char cp) {
 }
 @implementation WAUI (Emoji)
 
-// Emoji newer than the phone's font (iOS 12 knows Unicode 11): drawn as Twemoji pictures (CC-BY 4.0, jdecked/twemoji),
-// downloaded once into Documents/Emoji and read from there afterwards. Returns nil when the text needs none.
+// Emoji newer than the phone's font (iOS 12 knows Unicode 11): drawn as pictures in the iOS style (emoji-data's Apple set,
+// Twemoji as fallback), downloaded once into Documents/Emoji and read from there afterwards. Returns nil when the text needs none.
 static NSString *WAEmojiDir(void) {
   NSString *d = [[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) objectAtIndex:0] stringByAppendingPathComponent:@"Emoji"];
   [[NSFileManager defaultManager] createDirectoryAtPath:d withIntermediateDirectories:YES attributes:nil error:NULL];
@@ -815,8 +832,14 @@ static void WAFetchTwemoji(NSString *cluster) {
   NSString *alt = WATwemojiName(cluster, NO), *path = [WAEmojiDir() stringByAppendingPathComponent:[WATwemojiName(cluster, NO) stringByAppendingString:@".png"]];
   dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_LOW, 0), ^{
     NSData *d = nil;
-    for (NSString *nm in [NSArray arrayWithObjects:name, alt, nil]) {
-      NSURL *u = [NSURL URLWithString:[NSString stringWithFormat:@"https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.1.0/assets/72x72/%@.png", nm]];
+    NSString *full = WATwemojiName(cluster, YES);
+    NSArray *urls = [NSArray arrayWithObjects:                                      // the iOS look first (emoji-data's Apple set), Twemoji if it has none
+      [NSString stringWithFormat:@"https://cdn.jsdelivr.net/npm/emoji-datasource-apple@15.1.2/img/apple/64/%@.png", full],
+      [NSString stringWithFormat:@"https://cdn.jsdelivr.net/npm/emoji-datasource-apple@15.1.2/img/apple/64/%@.png", alt],
+      [NSString stringWithFormat:@"https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.1.0/assets/72x72/%@.png", name],
+      [NSString stringWithFormat:@"https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.1.0/assets/72x72/%@.png", alt], nil];
+    for (NSString *us in urls) {
+      NSURL *u = [NSURL URLWithString:us];
       NSHTTPURLResponse *r = nil; NSData *got = [NSURLConnection sendSynchronousRequest:[NSURLRequest requestWithURL:u cachePolicy:NSURLRequestUseProtocolCachePolicy timeoutInterval:20] returningResponse:&r error:NULL];
       if ([r statusCode] == 200 && [got length] > 32) { d = got; break; }
     }
@@ -925,7 +948,7 @@ BOOL WAFlatUIKit(void) {
 
 #pragma mark - iMessage look: true black, green, glass
 
-UIColor *WAGreen(void) { return WA_RGB(36, 168, 72); }        // SMS green, a shade darker so white text reads well
+UIColor *WAGreen(void) { return WA_RGB(30, 150, 64); }        // SMS green, a shade darker so white text reads well
 UIColor *WAIncomingGray(void) { return WA_RGB(38, 38, 41); }
 UIColor *WASecondaryText(void) { return WA_RGB(142, 142, 147); }
 
@@ -1085,9 +1108,22 @@ static BOOL WASystemOwned(UIView *v) {                                       // 
     UIColor *d = WADarkBackground(bg);
     if (d != bg) { sys = WASystemOwned(self); if (!sys) [self wa_setBackgroundColor:d]; }
   }
-  if ([self isKindOfClass:[UILabel class]]) {
-    UILabel *l = (UILabel *)self; UIColor *t = l.textColor, *d = WADarkText(t);
-    if (d != t && !l.attributedText.length) { if (sys == -1) sys = WASystemOwned(self); if (!sys) l.textColor = d; }
+  if ([self isKindOfClass:[UILabel class]] || [self isKindOfClass:[UITextView class]]) {
+    UIColor *t = [(UILabel *)self textColor]; NSAttributedString *as = [(UILabel *)self attributedText];
+    if (sys == -1) sys = WASystemOwned(self);
+    if (sys) return;
+    BOOL plainText = [self isKindOfClass:[UITextView class]] ? YES : ![as length];
+    if (!t && [self isKindOfClass:[UITextView class]]) t = [UIColor blackColor];      // a text view's default text is black
+    UIColor *d = WADarkText(t);
+    if (d != t && plainText) [(UILabel *)self setTextColor:d];
+    else if ([as length] && [self isKindOfClass:[UILabel class]]) {                  // styled text: each dark run becomes light
+      NSMutableAttributedString *m = [as mutableCopy]; __block BOOL changed = NO;
+      [as enumerateAttribute:NSForegroundColorAttributeName inRange:NSMakeRange(0, [as length]) options:0 usingBlock:^(id v, NSRange r, BOOL *stop) {
+        UIColor *c = v ? v : [UIColor blackColor], *dc = WADarkText(c);
+        if (dc != c || !v) { [m addAttribute:NSForegroundColorAttributeName value:dc range:r]; changed = YES; }
+      }];
+      if (changed) [(UILabel *)self setAttributedText:m];
+    }
   }
 }
 @end
@@ -1109,7 +1145,7 @@ static BOOL WASystemOwned(UIView *v) {                                       // 
 // The app passes a bar colour here (iOS 6 meaning). Bars are black glass now: buttons green, no bar colour.
 - (void)wa_setTintColor:(UIColor *)c {
   [self wa_setTintColor:WAGreen()];
-  self.barStyle = UIBarStyleBlack; self.translucent = YES; self.barTintColor = nil;
+  self.barStyle = UIBarStyleBlack; self.translucent = NO; self.barTintColor = [UIColor blackColor];      // solid black, nothing shows through
 }
 @end
 
@@ -1120,6 +1156,12 @@ static BOOL WASystemOwned(UIView *v) {                                       // 
 // Bars are translucent glass: table screens scroll under them, screens laid out by hand start below them.
 - (void)wa_viewDidLoad {
   [self wa_viewDidLoad];
+  if ([self isKindOfClass:[UINavigationController class]]) {
+    UINavigationBar *nb = ((UINavigationController *)self).navigationBar;
+    nb.barStyle = UIBarStyleBlack; nb.translucent = NO; nb.barTintColor = [UIColor blackColor]; nb.tintColor = WAGreen();
+    nb.shadowImage = [[UIImage alloc] init]; [nb setBackgroundImage:nil forBarMetrics:UIBarMetricsDefault];
+  }
+  if ([self isKindOfClass:[UITabBarController class]]) { UITabBar *tb = ((UITabBarController *)self).tabBar; tb.translucent = NO; tb.barTintColor = [UIColor blackColor]; }
   if (![self isKindOfClass:[UITableViewController class]] && ![NSStringFromClass([self class]) isEqualToString:@"ChatViewController"] &&
       [NSStringFromClass([self class]) rangeOfString:@"UI"].location != 0 && [NSStringFromClass([self class]) rangeOfString:@"_"].location != 0)
     self.edgesForExtendedLayout = UIRectEdgeNone;
@@ -1143,13 +1185,13 @@ void WAInstallClassicLook(void) {
 
   UIColor *green = WAGreen(), *white = [UIColor whiteColor];
   UINavigationBar *nb = [UINavigationBar appearance];
-  [nb setBarStyle:UIBarStyleBlack]; [nb setTintColor:green];
+  [nb setBarStyle:UIBarStyleBlack]; [nb setTintColor:green]; [nb setBarTintColor:[UIColor blackColor]];
   [nb setTitleTextAttributes:[NSDictionary dictionaryWithObjectsAndKeys:white, NSForegroundColorAttributeName, [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold], NSFontAttributeName, nil]];
   if (@available(iOS 11.0, *)) [nb setLargeTitleTextAttributes:[NSDictionary dictionaryWithObjectsAndKeys:white, NSForegroundColorAttributeName, [UIFont systemFontOfSize:34 weight:UIFontWeightBold], NSFontAttributeName, nil]];
   UIToolbar *tb = [UIToolbar appearance];
   [tb setBarStyle:UIBarStyleBlack]; [tb setTintColor:green];
   UITabBar *tab = [UITabBar appearance];
-  [tab setBarStyle:UIBarStyleBlack]; [tab setTintColor:green];
+  [tab setBarStyle:UIBarStyleBlack]; [tab setTintColor:green]; [tab setBarTintColor:[UIColor blackColor]];
   if (@available(iOS 10.0, *)) [tab setUnselectedItemTintColor:WASecondaryText()];
   // only appearance properties here: anything else (keyboardAppearance, barStyle of a search bar) makes UIKit throw at launch
   UISearchBar *sb = [UISearchBar appearance];

@@ -43,7 +43,8 @@ FOUNDATION_EXPORT NSString *WAT(NSString *s);
 + (NSString *)listDate:(NSDate *)d;           // chat list: time / Yesterday / weekday / dd/MM/yyyy
 + (NSString *)lastSeen:(NSDate *)d;
 + (UIImage *)unsupportedIcon;
-+ (UIImage *)playBadge;                       // round play triangle drawn over video thumbnails
++ (UIImage *)playBadge;
++ (UIImage *)mediaPlaceholderSize:(CGSize)sz;                       // round play triangle drawn over video thumbnails
 + (UIImage *)glossyButtonTop:(UIColor *)top bottom:(UIColor *)bottom border:(UIColor *)border;
 + (UIButton *)glossyButton:(NSString *)title top:(UIColor *)top bottom:(UIColor *)bottom border:(UIColor *)border frame:(CGRect)f;
 + (UIImage *)panelImage;

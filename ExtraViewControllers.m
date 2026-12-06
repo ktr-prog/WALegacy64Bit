@@ -508,20 +508,49 @@ static UIImage *StatusFrame34(UIImage *im) {
   return r ? r : im;
 }
 
+// A status in the list: the picture in a circle inside a ring, green while there is something unseen, grey after.
+static UIImage *StatusRing(UIImage *pic, BOOL seen, BOOL plus) {
+  CGFloat S = 56;
+  UIGraphicsBeginImageContextWithOptions(CGSizeMake(S, S), NO, 0);
+  if (!plus) {
+    UIBezierPath *ring = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(1.5f, 1.5f, S - 3, S - 3)]; ring.lineWidth = 2.5f;
+    [(seen ? WA_RGB(72, 72, 74) : WAGreen()) setStroke]; [ring stroke];
+  }
+  CGRect in = plus ? CGRectMake(2, 2, S - 4, S - 4) : CGRectMake(5, 5, S - 10, S - 10);
+  CGContextSaveGState(UIGraphicsGetCurrentContext());
+  [[UIBezierPath bezierPathWithOvalInRect:in] addClip];
+  if (pic) { CGFloat k = MAX(in.size.width / pic.size.width, in.size.height / pic.size.height); CGSize d = CGSizeMake(pic.size.width * k, pic.size.height * k);
+    [pic drawInRect:CGRectMake(CGRectGetMidX(in) - d.width / 2, CGRectGetMidY(in) - d.height / 2, d.width, d.height)]; }
+  else { [WA_RGB(58, 58, 60) setFill]; UIRectFill(in); }
+  CGContextRestoreGState(UIGraphicsGetCurrentContext());
+  if (plus) {                                                                       // "add": a green + badge at the corner
+    [[UIColor blackColor] setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(S - 22, S - 22, 22, 22)] fill];
+    [WAGreen() setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(S - 20, S - 20, 18, 18)] fill];
+    UIBezierPath *p = [UIBezierPath bezierPath]; [p moveToPoint:CGPointMake(S - 11, S - 16)]; [p addLineToPoint:CGPointMake(S - 11, S - 6)];
+    [p moveToPoint:CGPointMake(S - 16, S - 11)]; [p addLineToPoint:CGPointMake(S - 6, S - 11)]; p.lineWidth = 2; p.lineCapStyle = kCGLineCapRound;
+    [[UIColor whiteColor] setStroke]; [p stroke];
+  }
+  UIImage *r = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
+  return r;
+}
+
 @implementation StatusStoriesViewController {
   NSArray *_mine, *_others;
   UIPopoverController *_pop;
 }
 
 - (id)init {
-  self = [super initWithStyle:UITableViewStyleGrouped];
-  if (self) self.title = WAT(@"Status (24 ore)");
+  self = [super initWithStyle:UITableViewStylePlain];
+  if (self) self.title = WAT(@"Status");
   return self;
 }
 
 - (void)viewDidLoad {
   [super viewDidLoad];
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(rebuildStatuses) name:WAStoreChanged object:nil];   // new statuses show up while the screen is open
+  self.tableView.rowHeight = 72; self.tableView.backgroundColor = [UIColor blackColor]; self.tableView.separatorInset = UIEdgeInsetsMake(0, 84, 0, 0);
+  self.tableView.tableFooterView = [[UIView alloc] init];
+  if (@available(iOS 11.0, *)) { self.navigationController.navigationBar.prefersLargeTitles = YES; self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways; }
   if ([UIRefreshControl class]) {                               // pull down: reconnect, fetch what the server kept for us, refresh the list
     UIRefreshControl *rc = [[UIRefreshControl alloc] init];
     [rc addTarget:self action:@selector(pullRefresh:) forControlEvents:UIControlEventValueChanged];
@@ -586,26 +615,35 @@ static NSString *Ago(NSDate *d) {
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
   UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
   if (ip.section == 0 && ip.row == [_mine count]) {
-    c.textLabel.text = WAT(@"Aggiungi al mio status");
+    c.textLabel.text = WAT(@"Il mio status");
     c.detailTextLabel.text = WAT(@"Scatta o scegli una foto (visibile 24 ore)");
-    c.imageView.image = [WAUI avatarForName:@"+" size:44];
-    c.textLabel.textColor = WA_RGB(56, 84, 135);
+    UIImage *me = [WASettings profilePhoto];
+    c.imageView.image = StatusRing(me ? me : [WAUI avatarForName:[WASettings string:@"wa_myname" def:@"?"] size:52], YES, YES);
+    c.textLabel.textColor = [UIColor whiteColor]; c.textLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
+    c.detailTextLabel.textColor = WASecondaryText(); c.backgroundColor = [UIColor blackColor];
     return c;
   }
   NSArray *grp = ip.section == 1 ? [_others objectAtIndex:ip.row] : nil;
   WAStatus *s = ip.section == 0 ? [_mine objectAtIndex:ip.row] : [grp lastObject];   // newest of the person
-  c.imageView.image = WAStatusThumb(s.image);                 // same square size for every status, whatever the shape of the photo
-  c.imageView.layer.cornerRadius = 6; c.imageView.clipsToBounds = YES;
-  c.textLabel.text = s.mine ? WAT(@"Il tuo status") : s.name;
-  c.textLabel.font = [UIFont boldSystemFontOfSize:16];
   BOOL allSeen = YES; for (WAStatus *x in grp) if (!x.viewed) allSeen = NO;
-  c.textLabel.textColor = (!s.mine && allSeen) ? [UIColor grayColor] : [UIColor blackColor];
+  c.imageView.image = StatusRing(s.image, s.mine || allSeen, NO);
+  c.textLabel.text = s.mine ? WAT(@"Il tuo status") : s.name;
+  c.textLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
+  c.textLabel.textColor = [UIColor whiteColor]; c.detailTextLabel.textColor = WASecondaryText(); c.backgroundColor = [UIColor blackColor];
   NSTimeInterval left = 86400 - [[NSDate date] timeIntervalSinceDate:s.date];
   c.detailTextLabel.text = s.mine ? [NSString stringWithFormat:WAT(@"%@ \u2022 scade tra %d h"), Ago(s.date), (int)(left / 3600)]
     : ([grp count] > 1 ? [NSString stringWithFormat:WAT(@"%lu status \u2022 %@"), (unsigned long)[grp count], Ago(s.date)] : Ago(s.date));
-  c.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+  c.accessoryType = UITableViewCellAccessoryNone;
   return c;
 }
+
+- (UIView *)tableView:(UITableView *)t viewForHeaderInSection:(NSInteger)s {                      // grey small caps headers on black
+  UILabel *l = [[UILabel alloc] init]; l.backgroundColor = [UIColor blackColor];
+  l.text = [@"   " stringByAppendingString:[[self tableView:t titleForHeaderInSection:s] uppercaseString]];
+  l.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold]; l.textColor = WASecondaryText();
+  return l;
+}
+- (CGFloat)tableView:(UITableView *)t heightForHeaderInSection:(NSInteger)s { return 34; }
 
 - (BOOL)tableView:(UITableView *)t canEditRowAtIndexPath:(NSIndexPath *)ip { return ip.section == 0 && ip.row < (NSInteger)[_mine count]; }
 - (NSString *)tableView:(UITableView *)t titleForDeleteConfirmationButtonForRowAtIndexPath:(NSIndexPath *)ip { return WAT(@"Elimina"); }
@@ -963,6 +1001,7 @@ static const NSTimeInterval kStoryDuration = 5.0;
   [_stage addGestureRecognizer:tap];
   UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(held:)];
   lp.minimumPressDuration = 0.25; [_stage addGestureRecognizer:lp];
+  [_stage addGestureRecognizer:[[UIPinchGestureRecognizer alloc] initWithTarget:self action:@selector(pinched:)]];     // pinch: zoom into the picture
   _rbar = [[UIView alloc] initWithFrame:CGRectMake(0, self.view.bounds.size.height - 48, self.view.bounds.size.width, 48)];
   _rbar.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleTopMargin; _rbar.backgroundColor = [UIColor colorWithWhite:0 alpha:0.6];
   _rfield = [[UITextField alloc] initWithFrame:CGRectMake(10, 8, self.view.bounds.size.width - 90, 32)];
@@ -976,6 +1015,20 @@ static const NSTimeInterval kStoryDuration = 5.0;
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(kbChanged:) name:UIKeyboardWillChangeFrameNotification object:nil];
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(kbChanged:) name:UIKeyboardWillHideNotification object:nil];
   [self buildBars];
+}
+
+// Zoom with two fingers while the status waits; let go and it springs back and goes on.
+- (void)pinched:(UIPinchGestureRecognizer *)g {
+  if (g.state == UIGestureRecognizerStateBegan) [self pauseTimer];
+  if (g.state == UIGestureRecognizerStateChanged) {
+    CGFloat k = MAX(1, MIN(5, g.scale));
+    CGPoint p = [g locationInView:_stage], c = CGPointMake(CGRectGetMidX(_stage.bounds), CGRectGetMidY(_stage.bounds));
+    _cur.transform = CGAffineTransformTranslate(CGAffineTransformMakeScale(k, k), (c.x - p.x) * (1 - 1 / k), (c.y - p.y) * (1 - 1 / k));
+  }
+  if (g.state == UIGestureRecognizerStateEnded || g.state == UIGestureRecognizerStateCancelled) {
+    [UIView animateWithDuration:0.25 animations:^{ _cur.transform = CGAffineTransformIdentity; }];
+    if (![_rfield isFirstResponder]) [self resumeTimer];
+  }
 }
 
 - (void)kbChanged:(NSNotification *)n {

@@ -782,7 +782,11 @@ NSString *WAClipText(WAMessage *m, NSString *t) {
   if (sh > 0) {
     NSUInteger hh = 0, i; for (i = 0; i < [m.senderName length]; i++) hh = hh * 31 + [m.senderName characterAtIndex:i];
     NSArray *pal = [NSArray arrayWithObjects:WA_RGB(196, 62, 54), WA_RGB(44, 120, 168), WA_RGB(52, 140, 70), WA_RGB(160, 90, 170), WA_RGB(200, 120, 30), WA_RGB(30, 130, 130), nil];
-    _who.textColor = WASecondaryText(); (void)pal; _who.font = [UIFont systemFontOfSize:12]; _who.text = m.senderName; _who.frame = CGRectMake(cx, 10, c.width, 16);
+    _who.textColor = WASecondaryText(); (void)pal; _who.font = [UIFont systemFontOfSize:12]; _who.text = m.senderName;
+    // Messages: the name in small grey above the bubble, the bubble below it, the picture beside its bottom
+    _who.frame = CGRectMake(bx + tw + 12, 3, MAX(60, w - bx - tw - 24), 15);
+    _bubble.frame = CGRectMake(bx, 4 + sh, bw, bh - sh);
+    if (hasAv) _avatar.frame = CGRectMake(8, 4 + bh - 30, 30, 30);
   }
   if ([m.replyText length]) {
     _quoteBar.hidden = _quoteName.hidden = _quoteText.hidden = NO;
@@ -799,7 +803,7 @@ NSString *WAClipText(WAMessage *m, NSString *t) {
   if (m.kind == WAKindImage) {
     _pic.hidden = NO; _pic.image = [self displayImageFor:m size:c into:_pic]; _pic.backgroundColor = m.sticker ? [UIColor clearColor] : WAIncomingGray(); _pic.frame = CGRectMake(cx, cy, c.width, c.height);
     if (m.sticker && [m.mediaFile length]) [self animateSticker:m];
-    if ([m.videoPath length]) { _play.hidden = NO; _play.frame = CGRectMake(cx + (c.width - 44) / 2, cy + (c.height - 44) / 2, 44, 44); }
+    if ([m.videoPath length]) { _play.hidden = NO; _play.frame = CGRectMake(cx + (c.width - 52) / 2, cy + (c.height - 52) / 2, 52, 52); }
   } else if (m.kind == WAKindAlbum) {
     CGFloat ts = 103, gap = 4; NSUInteger total = [m.albumItems count]; int i4;
     for (i4 = 0; i4 < 4 && (NSUInteger)i4 < total; i4++) {

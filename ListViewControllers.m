@@ -98,10 +98,13 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   CGFloat mw = _mute.hidden ? 0 : 20;
   _mute.frame = CGRectMake(_date.frame.origin.x - mw - 2, 10, mw, 18);
   _name.frame = CGRectMake(tx, 9, MAX(20, _date.frame.origin.x - mw - 6 - tx), 21);
-  CGFloat px = tx;
-  if (!_tick.hidden) { _tick.frame = CGRectMake(px, 33, 18, 12); px += 21; }
-  if (!_pvIcon.hidden) { CGSize is = _pvIcon.image.size; _pvIcon.frame = CGRectMake(px, 33 + (18 - is.height) / 2, is.width, is.height); px += is.width + 4; }
-  _preview.frame = CGRectMake(px, 30, MAX(20, w - 16 - px), 38);
+  // ticks and the media icon sit on the middle of the first preview line; the preview is top-aligned (one or two lines)
+  CGFloat px = tx, ly = 31, lh = ceilf(_preview.font.lineHeight);
+  if (!_tick.hidden) { _tick.frame = CGRectMake(px, ly + floorf((lh - 12) / 2), 18, 12); px += 21; }
+  if (!_pvIcon.hidden) { CGSize is = _pvIcon.image.size; _pvIcon.frame = CGRectMake(px, ly + floorf((lh - is.height) / 2), is.width, is.height); px += is.width + 4; }
+  CGFloat pw = MAX(20, w - 16 - px);
+  CGFloat ph = MIN(ceilf([_preview sizeThatFits:CGSizeMake(pw, 100)].height), lh * 2 + 1);
+  _preview.frame = CGRectMake(px, ly, pw, MAX(lh, ph));
   self.separatorInset = UIEdgeInsetsMake(0, tx, 0, 0);
 }
 @end

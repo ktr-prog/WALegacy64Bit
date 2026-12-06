@@ -15,3 +15,5 @@ same licence with their source code.
 Twemoji graphics (emoji newer than the iOS font, downloaded on demand into Documents/Emoji):
 Copyright Twitter, Inc. and other contributors; maintained at https://github.com/jdecked/twemoji.
 Graphics licensed under CC-BY 4.0: https://creativecommons.org/licenses/by/4.0/
+Emoji pictures in the iOS style are fetched at run time from the emoji-datasource-apple package (iamcal/emoji-data,
+https://github.com/iamcal/emoji-data) and stored only on the device; they are not part of this program.
