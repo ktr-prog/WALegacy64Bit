@@ -68,6 +68,12 @@ jobs:
           version=$(grep '^Version:' control | cut -d' ' -f2)
           rm -rf ipa && mkdir -p ipa/Payload
           cp -R "$app" ipa/Payload/
+          # the IPA without the jailbreak entitlements of the deb (platform-application, no container): a sideloaded
+          # or AppSync install is an ordinary app in its own container
+          "$THEOS/toolchain/linux/iphone/bin/ldid" -S "ipa/Payload/WALegacy.app/WALegacy"
+          # the symbols, to read the backtraces of Documents/startup.log
+          dsym=$(find .theos/obj -name 'WALegacy.app.dSYM' -type d | head -1)
+          [ -n "$dsym" ] && (cd "$(dirname "$dsym")" && zip -qr9 "$GITHUB_WORKSPACE/ipa/WALegacy.dSYM.zip" "$(basename "$dsym")")
           (cd ipa && zip -qr9 "WALegacy-$version-iOS12.ipa" Payload)
           cp packages/*.deb ipa/ 2>/dev/null || true
           # what the binary is: arm64 only, minimum iOS 12
@@ -81,4 +87,5 @@ jobs:
           path: |
             ipa/*.ipa
             ipa/*.deb
+            ipa/*.dSYM.zip
           if-no-files-found: error

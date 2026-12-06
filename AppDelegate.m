@@ -12,7 +12,10 @@
 #import <AVFoundation/AVFoundation.h>
 
 // Writes the last uncaught exception to Documents/last_crash.txt so a crash can be diagnosed from the device.
+void WAStartLog(const char *text);
+
 static void WAHandleException(NSException *e) {
+  WAStartLog([[NSString stringWithFormat:@"EXCEPTION %@: %@\n%@", [e name], [e reason], [[e callStackSymbols] componentsJoinedByString:@"\n"]] UTF8String]);
   NSString *dir = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) objectAtIndex:0];
   NSMutableString *frames = [NSMutableString string]; int fc = 0;
   for (NSString *ln in [e callStackSymbols]) if ([ln rangeOfString:@"WALegacy"].location != NSNotFound && fc++ < 8) [frames appendFormat:@"%@\n", [ln length] > 70 ? [ln substringFromIndex:[ln length] - 70] : ln];
@@ -121,6 +124,7 @@ void WACheckForUpdate(BOOL force) {
 }
 
 - (BOOL)application:(UIApplication *)a didFinishLaunchingWithOptions:(NSDictionary *)o {
+  WAStartLog("didFinishLaunching: start");
   NSSetUncaughtExceptionHandler(&WAHandleException);
   {
     NSString *dir = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) objectAtIndex:0];
@@ -137,17 +141,20 @@ void WACheckForUpdate(BOOL force) {
       });
     }
   }
+  WAStartLog("didFinishLaunching: audio session");
   [[AVAudioSession sharedInstance] setCategory:AVAudioSessionCategoryPlayback error:nil];
   if ([a respondsToSelector:@selector(registerUserNotificationSettings:)]) {          // iOS 8+: notifications (messages, calls) need this permission
     UIUserNotificationSettings *uns = [UIUserNotificationSettings settingsForTypes:(UIUserNotificationTypeAlert | UIUserNotificationTypeBadge | UIUserNotificationTypeSound) categories:nil];
     [a registerUserNotificationSettings:uns];
   }
+  WAStartLog("didFinishLaunching: classic look");
   WAInstallClassicLook();
   UIColor *tint = [WAUI navTint];
   [[UINavigationBar appearance] setTintColor:tint];
   [[UIToolbar appearance] setTintColor:tint];
   [[UISearchBar appearance] setTintColor:tint];
 
+  WAStartLog("didFinishLaunching: window");
   self.window = [[UIWindow alloc] initWithFrame:[[UIScreen mainScreen] bounds]];
 
   UINavigationController *(^mk)(UIViewController *, NSString *, int) = ^UINavigationController *(UIViewController *vc, NSString *t, int icon) {
@@ -164,9 +171,12 @@ void WACheckForUpdate(BOOL force) {
     mk([[ProfileViewController alloc] init], WAT(@"Profile"), 3),
     mk([[CallsViewController alloc] init], WAT(@"Calls"), 4), nil];
 
+  WAStartLog("didFinishLaunching: tabs made");
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(incomingCall:) name:@"WAIncomingCall" object:nil];
   [[WAReachability shared] start];
+  WAStartLog("didFinishLaunching: reachability");
   [WAContacts load:^(NSArray *c) { [[WAStore shared] refreshNames]; }];                 // address-book names for number chats
+  WAStartLog("didFinishLaunching: contacts asked");
   [WAPairing logLoginState];
   if ([WAPairing hasStoredLogin] && ![WAPairing live]) { WAPairing *lp = [[WAPairing alloc] init]; [WAPairing setLive:lp]; [lp start]; }
   _lastNet = [WAReachability shared].kind;
@@ -179,11 +189,14 @@ void WACheckForUpdate(BOOL force) {
     self.split = [[WASplitContainer alloc] initWithMaster:self.tabs detail:self.detailNav];
     root = self.split;
   }
+  WAStartLog("didFinishLaunching: root");
   self.window.rootViewController = root;
   [self.window makeKeyAndVisible];
+  WAStartLog("didFinishLaunching: visible");
 
   // Started in the background by the WALegacy Background Service: never start a new pairing there (the keychain may not be readable yet).
   if (a.applicationState != UIApplicationStateBackground) [self presentPairingIfNeeded];
+  WAStartLog("didFinishLaunching: done");
   return YES;
 }
 - (void)presentPairingIfNeeded {
