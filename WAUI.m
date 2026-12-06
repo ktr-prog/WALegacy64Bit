@@ -69,10 +69,11 @@ NSString *WAT(NSString *s) {
 + (NSArray *)navColorNames { return [NSArray arrayWithObjects:WAT(@"Nero"), WAT(@"Blu classico"), WAT(@"Verde"), WAT(@"Viola"), WAT(@"Rosso"), WAT(@"Grigio"), nil]; }
 + (void)darkOverscrollFor:(UITableView *)tv {
   UIView *v = [[UIView alloc] initWithFrame:CGRectMake(0, -1200, tv.bounds.size.width, 1200)];
-  v.autoresizingMask = UIViewAutoresizingFlexibleWidth; v.backgroundColor = [UIColor colorWithWhite:0.16f alpha:1]; v.userInteractionEnabled = NO;
+  v.autoresizingMask = UIViewAutoresizingFlexibleWidth; v.backgroundColor = [UIColor blackColor]; v.userInteractionEnabled = NO;
   [tv insertSubview:v atIndex:0];
 }
 + (UIColor *)navTint {
+  if (1) return WAGreen();
   static const int rgb[6][3] = {{22, 22, 24}, {109, 132, 162}, {44, 120, 70}, {104, 78, 140}, {160, 48, 48}, {92, 96, 104}};
   NSNumber *n = [[NSUserDefaults standardUserDefaults] objectForKey:@"wa_navcolor"];
   int i = n ? [n intValue] : 0; if (i < 0 || i > 5) i = 0;
@@ -130,7 +131,7 @@ static void ThemeWalk(UIViewController *vc, UIColor *tint, int depth) {
   CGColorSpaceRelease(cs);
 }
 
-+ (CGFloat)tailWidth { return 7; }
++ (CGFloat)tailWidth { return 6; }
 
 // 50x40 point bubble with a pointer tail at the bottom corner. Tail side: right = outgoing, left = incoming.
 // Cap insets keep the rounded corners and the tail in the fixed (unstretched) regions.
@@ -217,6 +218,11 @@ static NSString *sCurChat = nil;
   return [self bubbleIndex:i outgoing:out round:[[NSUserDefaults standardUserDefaults] boolForKey:@"wa_bubround"]];
 }
 + (UIImage *)bubbleIndex:(int)i outgoing:(BOOL)out round:(BOOL)round {
+  {                                                                  // iMessage: green out, dark grey in, whatever preset was chosen
+    static UIImage *im[2];
+    if (!im[out ? 1 : 0]) im[out ? 1 : 0] = WAMessageBubble(out ? WAGreen() : WAIncomingGray(), out);
+    if (1) return im[out ? 1 : 0];
+  }
   static UIImage *cache[2][2][10];
   int rs = round ? 1 : 0;
   if (i < 0 || i > 9) i = out ? 0 : 9;
@@ -398,6 +404,7 @@ static NSString *sCurChat = nil;
 
 // Original tiled doodle wallpaper (drawn in code, no third-party artwork): faint line icons on warm beige.
 + (UIColor *)chatWallpaper {
+  if (1) return [UIColor blackColor];                              // true black behind the bubbles, like Messages
   static UIColor *col = nil; static dispatch_once_t once;
   dispatch_once(&once, ^{
     const CGFloat T = 150;
@@ -834,95 +841,240 @@ BOOL WAFlatUIKit(void) {
   return r == 1;
 }
 
+#pragma mark - iMessage look: true black, green, glass
+
+UIColor *WAGreen(void) { return WA_RGB(48, 209, 88); }        // the green of an SMS bubble in iOS dark mode
+UIColor *WAIncomingGray(void) { return WA_RGB(38, 38, 41); }
+UIColor *WASecondaryText(void) { return WA_RGB(142, 142, 147); }
+
+// Frosted dark glass: blur, a faint white fill and a hairline rim, like the floating controls of iOS 26 Messages.
+UIView *WAGlassView(CGRect frame, CGFloat radius) {
+  UIVisualEffectView *v = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
+  v.frame = frame;
+  v.layer.cornerRadius = radius; v.clipsToBounds = YES;
+  v.layer.borderWidth = 0.75f; v.layer.borderColor = [[UIColor colorWithWhite:1 alpha:0.16f] CGColor];
+  v.contentView.backgroundColor = [UIColor colorWithWhite:1 alpha:0.07f];
+  CAGradientLayer *shine = [CAGradientLayer layer];                              // the light along the upper rim
+  shine.frame = CGRectMake(0, 0, frame.size.width, MIN(frame.size.height, 24));
+  shine.colors = [NSArray arrayWithObjects:(id)[[UIColor colorWithWhite:1 alpha:0.10f] CGColor], (id)[[UIColor colorWithWhite:1 alpha:0] CGColor], nil];
+  [v.contentView.layer addSublayer:shine];
+  v.userInteractionEnabled = NO;
+  return v;
+}
+
+// A round (or capsule) glass button with a drawn glyph.
+UIButton *WAGlassButton(CGRect frame, UIImage *glyph) {
+  UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
+  b.frame = frame;
+  UIView *g = WAGlassView(b.bounds, MIN(frame.size.width, frame.size.height) / 2);
+  g.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+  [b insertSubview:g atIndex:0];
+  if (glyph) [b setImage:glyph forState:UIControlStateNormal];
+  b.adjustsImageWhenHighlighted = YES;
+  return b;
+}
+
+// Line glyphs for the glass buttons (white, 2pt strokes, on a 24pt grid).
+UIImage *WAGlyph(NSString *name, CGFloat size, UIColor *color) {
+  UIGraphicsBeginImageContextWithOptions(CGSizeMake(size, size), NO, 0);
+  CGContextRef c = UIGraphicsGetCurrentContext();
+  CGFloat u = size / 24.0f;
+  CGContextScaleCTM(c, u, u);
+  [color setStroke]; [color setFill];
+  UIBezierPath *p = [UIBezierPath bezierPath];
+  p.lineWidth = 2.2f; p.lineCapStyle = kCGLineCapRound; p.lineJoinStyle = kCGLineJoinRound;
+  if ([name isEqualToString:@"back"]) { [p moveToPoint:CGPointMake(15, 4)]; [p addLineToPoint:CGPointMake(7, 12)]; [p addLineToPoint:CGPointMake(15, 20)]; p.lineWidth = 2.6f; [p stroke]; }
+  else if ([name isEqualToString:@"plus"]) { [p moveToPoint:CGPointMake(12, 4)]; [p addLineToPoint:CGPointMake(12, 20)]; [p moveToPoint:CGPointMake(4, 12)]; [p addLineToPoint:CGPointMake(20, 12)]; [p stroke]; }
+  else if ([name isEqualToString:@"video"]) {
+    UIBezierPath *body = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(2, 6.5, 13.5, 11) cornerRadius:2.8f]; body.lineWidth = 1.9f; [body stroke];
+    [p moveToPoint:CGPointMake(16.5, 10.5)]; [p addLineToPoint:CGPointMake(22, 7.5)]; [p addLineToPoint:CGPointMake(22, 16.5)]; [p addLineToPoint:CGPointMake(16.5, 13.5)]; [p closePath]; p.lineWidth = 1.9f; [p stroke];
+  }
+  else if ([name isEqualToString:@"search"]) { UIBezierPath *o = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(3.5, 3.5, 12.5, 12.5)]; o.lineWidth = 2.2f; [o stroke]; [p moveToPoint:CGPointMake(14.5, 14.5)]; [p addLineToPoint:CGPointMake(20.5, 20.5)]; [p stroke]; }
+  else if ([name isEqualToString:@"mic"]) {                                       // the waveform glyph at the end of the iMessage field
+    CGFloat hs[5] = {6, 12, 16, 10, 6}; int i;
+    for (i = 0; i < 5; i++) { CGFloat x = 4 + i * 4, h = hs[i]; [p moveToPoint:CGPointMake(x, 12 - h / 2)]; [p addLineToPoint:CGPointMake(x, 12 + h / 2)]; }
+    p.lineWidth = 2; [p stroke];
+  }
+  else if ([name isEqualToString:@"chevron"]) { [p moveToPoint:CGPointMake(9, 5)]; [p addLineToPoint:CGPointMake(16, 12)]; [p addLineToPoint:CGPointMake(9, 19)]; p.lineWidth = 2.4f; [p stroke]; }
+  UIImage *img = UIGraphicsGetImageFromCurrentImageContext();
+  UIGraphicsEndImageContext();
+  return img;
+}
+
+// The green send button: a filled circle with an up arrow.
+UIImage *WASendGlyph(CGFloat size) {
+  UIGraphicsBeginImageContextWithOptions(CGSizeMake(size, size), NO, 0);
+  [WAGreen() setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, size, size)] fill];
+  CGFloat u = size / 24.0f;
+  UIBezierPath *p = [UIBezierPath bezierPath];
+  [p moveToPoint:CGPointMake(12 * u, 18 * u)]; [p addLineToPoint:CGPointMake(12 * u, 6.5 * u)];
+  [p moveToPoint:CGPointMake(7 * u, 11 * u)]; [p addLineToPoint:CGPointMake(12 * u, 6 * u)]; [p addLineToPoint:CGPointMake(17 * u, 11 * u)];
+  p.lineWidth = 2.4f * u; p.lineCapStyle = kCGLineCapRound; p.lineJoinStyle = kCGLineJoinRound;
+  [[UIColor whiteColor] setStroke]; [p stroke];
+  UIImage *img = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
+  return img;
+}
+
+// An iMessage bubble: 18pt corners and the curled tail at the bottom corner (right = outgoing).
+UIImage *WAMessageBubble(UIColor *fill, BOOL right) {
+  CGFloat r = 18, tw = 6, W = 2 * r + tw + 2, H = 2 * r + 2;
+  UIGraphicsBeginImageContextWithOptions(CGSizeMake(W, H), NO, 0);
+  CGContextRef c = UIGraphicsGetCurrentContext();
+  if (!right) { CGContextTranslateCTM(c, W, 0); CGContextScaleCTM(c, -1, 1); }
+  CGFloat bx = W - tw;                                                            // right edge of the body
+  UIBezierPath *p = [UIBezierPath bezierPath];
+  [p moveToPoint:CGPointMake(r, 0)];
+  [p addLineToPoint:CGPointMake(bx - r, 0)];
+  [p addArcWithCenter:CGPointMake(bx - r, r) radius:r startAngle:-M_PI_2 endAngle:0 clockwise:YES];
+  [p addLineToPoint:CGPointMake(bx, H - 13)];
+  [p addCurveToPoint:CGPointMake(W, H) controlPoint1:CGPointMake(bx, H - 4) controlPoint2:CGPointMake(W - 2.5f, H - 0.5f)];       // the tail tip
+  [p addCurveToPoint:CGPointMake(bx - 7, H - 3) controlPoint1:CGPointMake(W - 5, H + 0.3f) controlPoint2:CGPointMake(bx - 3.5f, H - 0.8f)];
+  [p addCurveToPoint:CGPointMake(bx - r, H) controlPoint1:CGPointMake(bx - 10, H - 0.8f) controlPoint2:CGPointMake(bx - 13, H)];
+  [p addLineToPoint:CGPointMake(r, H)];
+  [p addArcWithCenter:CGPointMake(r, H - r) radius:r startAngle:M_PI_2 endAngle:M_PI clockwise:YES];
+  [p addLineToPoint:CGPointMake(0, r)];
+  [p addArcWithCenter:CGPointMake(r, r) radius:r startAngle:M_PI endAngle:M_PI * 1.5f clockwise:YES];
+  [p closePath];
+  [fill setFill]; [p fill];
+  UIImage *img = UIGraphicsGetImageFromCurrentImageContext();
+  UIGraphicsEndImageContext();
+  UIEdgeInsets ins = right ? UIEdgeInsetsMake(r, r, r, r + tw) : UIEdgeInsetsMake(r, r + tw, r, r);
+  return [img resizableImageWithCapInsets:ins resizingMode:UIImageResizingModeStretch];
+}
+
+// ---- dark everywhere -------------------------------------------------------------------------------------------
+// The screens were drawn for iOS 6: white tables, linen, black text. Colours are mapped as they are set: light
+// backgrounds and patterns become black (or the dark grey of an elevated panel), dark text becomes white (or the
+// secondary grey). Saturated colours (green, red, blue) stay. System alerts and the keyboard are left alone.
+static void WAComponents(UIColor *col, CGFloat *l, CGFloat *a, CGFloat *spread) {
+  CGFloat r = 0, g = 0, b = 0, w = 0; *a = 1;
+  if ([col getRed:&r green:&g blue:&b alpha:a]) { *l = 0.2126f * r + 0.7152f * g + 0.0722f * b; *spread = MAX(r, MAX(g, b)) - MIN(r, MIN(g, b)); }
+  else if ([col getWhite:&w alpha:a]) { *l = w; *spread = 0; }
+  else { *l = -1; *spread = 0; }
+}
+static BOOL WAIsPattern(UIColor *col) { return col && CGColorGetPattern([col CGColor]) != NULL; }
+static UIColor *WADarkBackground(UIColor *col) {
+  if (!col) return col;
+  if (WAIsPattern(col)) return [UIColor blackColor];
+  CGFloat l, a, sp; WAComponents(col, &l, &a, &sp);
+  if (l < 0 || a < 0.05f || sp > 0.22f) return col;
+  if (l >= 0.86f) return [UIColor colorWithWhite:0 alpha:a];
+  if (l >= 0.58f) return [UIColor colorWithRed:28 / 255.0f green:28 / 255.0f blue:30 / 255.0f alpha:a];
+  return col;
+}
+static UIColor *WADarkText(UIColor *col) {
+  if (!col) return col;
+  CGFloat l, a, sp; WAComponents(col, &l, &a, &sp);
+  if (l < 0 || a < 0.2f || sp > 0.3f) return col;
+  if (l <= 0.3f) return [UIColor colorWithWhite:1 alpha:a];
+  if (l <= 0.52f) return [WASecondaryText() colorWithAlphaComponent:a];
+  return col;
+}
+static BOOL WASystemOwned(UIView *v) {                                       // alerts, action sheets, keyboard, pickers keep their own colours
+  for (UIView *u = v; u; u = u.superview) {
+    NSString *n = NSStringFromClass([u class]);
+    if ([n rangeOfString:@"Alert"].location != NSNotFound || [n rangeOfString:@"ActionSheet"].location != NSNotFound ||
+        [n rangeOfString:@"Keyboard"].location != NSNotFound || [n rangeOfString:@"Picker"].location != NSNotFound ||
+        [n rangeOfString:@"Popover"].location != NSNotFound) return YES;
+  }
+  return NO;
+}
+
+@interface UIView (WADark)
+- (void)wa_setBackgroundColor:(UIColor *)c;
+- (void)wa_didMoveToWindow;
+@end
+@implementation UIView (WADark)
+- (void)wa_setBackgroundColor:(UIColor *)c {
+  if (c && (self.window ? !WASystemOwned(self) : YES) && ![self isKindOfClass:[UIImageView class]]) c = WADarkBackground(c);
+  [self wa_setBackgroundColor:c];
+}
+- (void)wa_didMoveToWindow {
+  [self wa_didMoveToWindow];
+  if (!self.window) return;
+  int sys = -1;
+  UIColor *bg = self.backgroundColor;
+  if (bg && ![self isKindOfClass:[UIImageView class]]) {
+    UIColor *d = WADarkBackground(bg);
+    if (d != bg) { sys = WASystemOwned(self); if (!sys) [self wa_setBackgroundColor:d]; }
+  }
+  if ([self isKindOfClass:[UILabel class]]) {
+    UILabel *l = (UILabel *)self; UIColor *t = l.textColor, *d = WADarkText(t);
+    if (d != t && !l.attributedText.length) { if (sys == -1) sys = WASystemOwned(self); if (!sys) l.textColor = d; }
+  }
+}
+@end
+
+@interface UILabel (WADark)
+- (void)wa_setTextColor:(UIColor *)c;
+@end
+@implementation UILabel (WADark)
+- (void)wa_setTextColor:(UIColor *)c {
+  if (c && !(self.window && WASystemOwned(self))) c = WADarkText(c);
+  [self wa_setTextColor:c];
+}
+@end
+
 @interface UINavigationBar (WAClassic)
 - (void)wa_setTintColor:(UIColor *)c;
 @end
 @implementation UINavigationBar (WAClassic)
-// After the swap this is setTintColor:. The app always passed the bar colour (iOS 6 meaning): use it as bar colour and keep buttons/titles white.
+// The app passes a bar colour here (iOS 6 meaning). Bars are black glass now: buttons green, no bar colour.
 - (void)wa_setTintColor:(UIColor *)c {
-  [self wa_setTintColor:[UIColor whiteColor]];
-  if (c) self.barTintColor = c;
-  self.translucent = NO;
+  [self wa_setTintColor:WAGreen()];
+  self.barStyle = UIBarStyleBlack; self.translucent = YES; self.barTintColor = nil;
 }
 @end
 
-
-@interface UIFont (WAClassic)
-+ (UIFont *)wa_systemFontOfSize:(CGFloat)s;
-+ (UIFont *)wa_boldSystemFontOfSize:(CGFloat)s;
-+ (UIFont *)wa_italicSystemFontOfSize:(CGFloat)s;
+@interface UIViewController (WADark)
+- (void)wa_viewDidLoad;
 @end
-@implementation UIFont (WAClassic)
-// iOS 7+ system font is Helvetica Neue (wider); iOS 6 used Helvetica. Use Helvetica so the layouts keep their iOS 6 widths.
-+ (UIFont *)wa_systemFontOfSize:(CGFloat)s { UIFont *f = [UIFont fontWithName:@"Helvetica" size:s]; return f ? f : [self wa_systemFontOfSize:s]; }
-+ (UIFont *)wa_boldSystemFontOfSize:(CGFloat)s { UIFont *f = [UIFont fontWithName:@"Helvetica-Bold" size:s]; return f ? f : [self wa_boldSystemFontOfSize:s]; }
-+ (UIFont *)wa_italicSystemFontOfSize:(CGFloat)s { UIFont *f = [UIFont fontWithName:@"Helvetica-Oblique" size:s]; return f ? f : [self wa_italicSystemFontOfSize:s]; }
-@end
-
-
-@interface UILabel (WAClassic)
-- (void)wa_setFont:(UIFont *)f;
-@end
-@interface UITableViewCell (WAClassic)
-- (void)wa_layoutSubviews;
-@end
-@implementation UITableViewCell (WAClassic)
-// iOS 7+ lays standard cells out tighter than iOS 6 (text glued to the icon, value glued to the arrow): restore the iOS 6 spacing.
-- (void)wa_layoutSubviews {
-  [self wa_layoutSubviews];
-  if ([self class] != [UITableViewCell class]) return;          // custom cells lay themselves out (and must not get unused standard labels created)
-  UILabel *tl = self.textLabel;
-  if (self.imageView.image && self.imageView.frame.size.width > 1 && [tl.text length]) {
-    CGFloat want = CGRectGetMaxX(self.imageView.frame) + 10; CGRect tr = tl.frame;
-    if (tr.origin.x < want) { tr.origin.x = want; CGFloat room = self.contentView.bounds.size.width - want - 8; if (tr.size.width > room) tr.size.width = MAX(20, room); tl.frame = tr; }
-  }
-  UILabel *dl = self.detailTextLabel;
-  if ([dl.text length] && dl.frame.size.width > 1) {
-    CGFloat lim = self.contentView.bounds.size.width - 10, mx = CGRectGetMaxX(dl.frame);
-    if (mx > lim) { CGRect dr = dl.frame; dr.origin.x -= (mx - lim); dl.frame = dr; if (CGRectGetMaxX(tl.frame) > dr.origin.x - 4 && [tl.text length]) { CGRect tr = tl.frame; tr.size.width = MAX(20, dr.origin.x - 4 - tr.origin.x); tl.frame = tr; } }
+@implementation UIViewController (WADark)
+// Bars are translucent glass: table screens scroll under them, screens laid out by hand start below them.
+- (void)wa_viewDidLoad {
+  [self wa_viewDidLoad];
+  if (![self isKindOfClass:[UITableViewController class]] && ![NSStringFromClass([self class]) isEqualToString:@"ChatViewController"] &&
+      [NSStringFromClass([self class]) rangeOfString:@"UI"].location != 0 && [NSStringFromClass([self class]) rangeOfString:@"_"].location != 0)
+    self.edgesForExtendedLayout = UIRectEdgeNone;
+  if (@available(iOS 11.0, *)) {
+    if (self.navigationItem.largeTitleDisplayMode == UINavigationItemLargeTitleDisplayModeAutomatic) self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
   }
 }
 @end
-@implementation UILabel (WAClassic)
-// UIKit sets Helvetica Neue on its own labels (table cells, buttons): map it to Helvetica, same size and weight, as on iOS 6.
-- (void)wa_setFont:(UIFont *)f {
-  if (f) {
-    NSString *n = f.fontName;
-    if ([n hasPrefix:@"HelveticaNeue"] || [n hasPrefix:@".HelveticaNeue"] || [n hasPrefix:@".SFUI"] || [n hasPrefix:@"SFUI"]) {
-      BOOL b = [n rangeOfString:@"Bold" options:NSCaseInsensitiveSearch].location != NSNotFound;
-      UIFont *h = [UIFont fontWithName:(b ? @"Helvetica-Bold" : @"Helvetica") size:f.pointSize];
-      if (h) f = h;
-    }
-  }
-  [self wa_setFont:f];
-}
-@end
 
-static void WASwapClass(SEL a, SEL b) {
-  Method m1 = class_getClassMethod([UIFont class], a), m2 = class_getClassMethod([UIFont class], b);
+static void WASwapInstance(Class k, SEL a, SEL b) {
+  Method m1 = class_getInstanceMethod(k, a), m2 = class_getInstanceMethod(k, b);
   if (m1 && m2) method_exchangeImplementations(m1, m2);
 }
 
 void WAInstallClassicLook(void) {
-  if ([[[UIDevice currentDevice] systemVersion] floatValue] >= 7.0f) {   // same text size as iOS 6
-    WASwapClass(@selector(systemFontOfSize:), @selector(wa_systemFontOfSize:));
-    WASwapClass(@selector(boldSystemFontOfSize:), @selector(wa_boldSystemFontOfSize:));
-    WASwapClass(@selector(italicSystemFontOfSize:), @selector(wa_italicSystemFontOfSize:));
-    { Method c1 = class_getInstanceMethod([UITableViewCell class], @selector(layoutSubviews)), c2 = class_getInstanceMethod([UITableViewCell class], @selector(wa_layoutSubviews)); if (c1 && c2) method_exchangeImplementations(c1, c2); }
-    { Method l1 = class_getInstanceMethod([UILabel class], @selector(setFont:)), l2 = class_getInstanceMethod([UILabel class], @selector(wa_setFont:)); if (l1 && l2) method_exchangeImplementations(l1, l2); }
-  }
-  if (!WAFlatUIKit()) return;
-  Method a = class_getInstanceMethod([UINavigationBar class], @selector(setTintColor:));
-  Method b = class_getInstanceMethod([UINavigationBar class], @selector(wa_setTintColor:));
-  if (a && b) method_exchangeImplementations(a, b);
-  UIColor *tint = [WAUI navTint];
+  WASwapInstance([UIView class], @selector(setBackgroundColor:), @selector(wa_setBackgroundColor:));
+  WASwapInstance([UIView class], @selector(didMoveToWindow), @selector(wa_didMoveToWindow));
+  WASwapInstance([UILabel class], @selector(setTextColor:), @selector(wa_setTextColor:));
+  WASwapInstance([UINavigationBar class], @selector(setTintColor:), @selector(wa_setTintColor:));
+  WASwapInstance([UIViewController class], @selector(viewDidLoad), @selector(wa_viewDidLoad));
+
+  UIColor *green = WAGreen(), *white = [UIColor whiteColor];
   UINavigationBar *nb = [UINavigationBar appearance];
-  [nb setBarTintColor:tint]; [nb setTranslucent:NO];
-  [nb setTitleTextAttributes:[NSDictionary dictionaryWithObject:[UIColor whiteColor] forKey:NSForegroundColorAttributeName]];
+  [nb setBarStyle:UIBarStyleBlack]; [nb setTranslucent:YES]; [nb setTintColor:green];
+  [nb setTitleTextAttributes:[NSDictionary dictionaryWithObjectsAndKeys:white, NSForegroundColorAttributeName, [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold], NSFontAttributeName, nil]];
+  if (@available(iOS 11.0, *)) [nb setLargeTitleTextAttributes:[NSDictionary dictionaryWithObjectsAndKeys:white, NSForegroundColorAttributeName, [UIFont systemFontOfSize:34 weight:UIFontWeightBold], NSFontAttributeName, nil]];
   UIToolbar *tb = [UIToolbar appearance];
-  [tb setBarTintColor:tint]; [tb setTintColor:[UIColor whiteColor]]; [tb setTranslucent:NO];
-  [[UISearchBar appearance] setBarTintColor:tint];
+  [tb setBarStyle:UIBarStyleBlack]; [tb setTranslucent:YES]; [tb setTintColor:green];
   UITabBar *tab = [UITabBar appearance];
-  [tab setBarTintColor:[UIColor colorWithWhite:0.1f alpha:1]]; [tab setTintColor:[UIColor colorWithRed:0.25f green:0.62f blue:1 alpha:1]]; [tab setTranslucent:NO];
+  [tab setBarStyle:UIBarStyleBlack]; [tab setTranslucent:YES]; [tab setTintColor:green];
+  if (@available(iOS 10.0, *)) [tab setUnselectedItemTintColor:WASecondaryText()];
+  UISearchBar *sb = [UISearchBar appearance];
+  [sb setBarStyle:UIBarStyleBlack]; [sb setSearchBarStyle:UISearchBarStyleMinimal]; [sb setTintColor:green]; [sb setKeyboardAppearance:UIKeyboardAppearanceDark];
+  [[UITextField appearance] setKeyboardAppearance:UIKeyboardAppearanceDark];
+  [[UITextView appearance] setKeyboardAppearance:UIKeyboardAppearanceDark];
+  [[UITextField appearanceWhenContainedInInstancesOfClasses:[NSArray arrayWithObject:[UISearchBar class]]] setDefaultTextAttributes:[NSDictionary dictionaryWithObject:white forKey:NSForegroundColorAttributeName]];
+  [[UISegmentedControl appearance] setTintColor:green];
+  [[UISwitch appearance] setOnTintColor:green];
+  [[UIProgressView appearance] setProgressTintColor:green];
+  UITableView *tv = [UITableView appearance];
+  [tv setBackgroundColor:[UIColor blackColor]]; [tv setSeparatorColor:WA_RGB(56, 56, 58)];
+  if (@available(iOS 11.0, *)) [[UITableView appearance] setSectionIndexColor:green];
+  [[UITableViewCell appearance] setBackgroundColor:[UIColor blackColor]];
   [[UIApplication sharedApplication] setStatusBarStyle:UIStatusBarStyleLightContent];
 }

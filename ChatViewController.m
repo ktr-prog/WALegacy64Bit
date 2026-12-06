@@ -8,6 +8,7 @@
 #import "WAEmoji.h"
 #import "WAPairing.h"
 #import "WAIcons.h"
+#import <QuartzCore/QuartzCore.h>
 #import "WAMultiPicker.h"
 #import <AVFoundation/AVFoundation.h>
 #import <AudioToolbox/AudioToolbox.h>
@@ -111,7 +112,7 @@ static NSURL *WithScheme(NSURL *u, NSString *http, NSString *https) {
 }
 @end
 
-static const CGFloat kBarH = 44;
+static const CGFloat kBarH = 50;            // the floating glass input row
 static const CGFloat kReplyH = 44;
 static const CGFloat kUnknownH = 46;
 static const CGFloat kRightW = 124;       // video + call + picture container in the navigation bar
@@ -373,7 +374,8 @@ static NSString *DocMimeFor(NSString *name) {
   CGFloat _lastTableW, _kbOver;
   BOOL _inTyping, _unknownShown, _unknownChecked;
   // header
-  UIView *_titleBox;
+  UIView *_titleBox, *_head; CAGradientLayer *_headFade; UIButton *_backBtn; UIView *_rightGlass; UIView *_fieldGlass;
+  CGFloat _headH;
   UILabel *_nameLabel, *_statusLabel;
   UIButton *_avatarBtn;
   NSTimer *_statusTimer;
@@ -474,7 +476,7 @@ static BOOL SameRun(WAMessage *a, WAMessage *b) {
   _table.backgroundColor = [UIColor clearColor];
   _table.opaque = NO;
   _table.separatorStyle = UITableViewCellSeparatorStyleNone;
-  _table.contentInset = UIEdgeInsetsMake(6, 0, 8, 0);       // last bubble never touches the input bar
+  if (@available(iOS 11.0, *)) _table.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;   // layoutChat sets the insets: bubbles scroll under the glass
   _table.dataSource = self; _table.delegate = self;
   [self.view addSubview:_table];
 
@@ -483,9 +485,6 @@ static BOOL SameRun(WAMessage *a, WAMessage *b) {
   [_table addGestureRecognizer:lp];
   UIPanGestureRecognizer *sw = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(swipeReply:)];
   sw.delegate = self; [_table addGestureRecognizer:sw];
-  UITapGestureRecognizer *dt = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(doubleTap:)];
-  dt.numberOfTapsRequired = 2; dt.cancelsTouchesInView = NO;
-  [_table addGestureRecognizer:dt];
   UITapGestureRecognizer *spy = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tapSpy:)];
   spy.cancelsTouchesInView = NO; [_table addGestureRecognizer:spy];
 
@@ -510,82 +509,75 @@ static BOOL SameRun(WAMessage *a, WAMessage *b) {
   [[NSNotificationCenter defaultCenter] removeObserver:self];
 }
 
-// Input bar: [round attach button] [pill text field] [mic | send]
+// Input row, Messages style: a glass (+) circle and a glass capsule with the field, the waveform (record) or the green send arrow.
+// Nothing behind them: the bubbles scroll under the glass.
 - (void)buildBar {
   CGFloat w = self.view.bounds.size.width;
   _bar = [[UIView alloc] initWithFrame:CGRectMake(0, self.view.bounds.size.height - kBarH, w, kBarH)];
-  _bar.backgroundColor = WA_RGB(212, 217, 225);
-  UIView *line = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, 1)];
-  line.backgroundColor = WA_RGB(160, 167, 178);
-  line.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-  [_bar addSubview:line];
+  _bar.backgroundColor = [UIColor clearColor];
 
-  _attachBtn = [UIButton buttonWithType:UIButtonTypeCustom];
-  _attachBtn.frame = CGRectMake(4, 6, 32, 32);
-  [_attachBtn setImage:[WAUI attachButtonImage] forState:UIControlStateNormal];
+  _attachBtn = WAGlassButton(CGRectMake(10, 7, 36, 36), WAGlyph(@"plus", 22, [UIColor whiteColor]));
   [_attachBtn addTarget:self action:@selector(attach) forControlEvents:UIControlEventTouchUpInside];
+  UILongPressGestureRecognizer *stk = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(plusHeld:)];   // hold (+): stickers
+  [_attachBtn addGestureRecognizer:stk];
   [_bar addSubview:_attachBtn];
 
-  _field = [[UITextField alloc] initWithFrame:CGRectMake(78, 7, w - 78 - 60, 30)];   // ends 94pt before the right edge: clear of sticker / mic / send
+  _fieldGlass = WAGlassView(CGRectMake(54, 7, w - 64, 36), 18);
+  _fieldGlass.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+  [_bar addSubview:_fieldGlass];
+
+  _field = [[UITextField alloc] initWithFrame:CGRectMake(68, 7, w - 64 - 14 - 40, 36)];
   _field.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-  _field.borderStyle = UITextBorderStyleNone;
-  _field.background = [WAUI pillImage];
-  _field.placeholder = WAT(@"Message");
-  _field.font = [UIFont systemFontOfSize:[WAUI fs:16]];
+  _field.borderStyle = UITextBorderStyleNone; _field.backgroundColor = [UIColor clearColor];
+  _field.textColor = [UIColor whiteColor]; _field.tintColor = WAGreen();
+  _field.keyboardAppearance = UIKeyboardAppearanceDark;
+  _field.attributedPlaceholder = [[NSAttributedString alloc] initWithString:WAT(@"WhatsApp") attributes:[NSDictionary dictionaryWithObject:[UIColor colorWithWhite:1 alpha:0.38f] forKey:NSForegroundColorAttributeName]];
+  _field.font = [UIFont systemFontOfSize:[WAUI fs:17]];
   _field.delegate = self; _field.returnKeyType = UIReturnKeySend;
   _field.contentVerticalAlignment = UIControlContentVerticalAlignmentCenter;
-  _field.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 12, 30)]; _field.leftViewMode = UITextFieldViewModeAlways;
-  _emojiBtn = [UIButton buttonWithType:UIButtonTypeCustom];
-  _emojiBtn.frame = CGRectMake(0, 0, 30, 30);
-  [_emojiBtn setImage:[WAIcons emojiButton:NO] forState:UIControlStateNormal];
-  [_emojiBtn addTarget:self action:@selector(toggleEmoji) forControlEvents:UIControlEventTouchUpInside];
-  _field.rightView = _emojiBtn; _field.rightViewMode = UITextFieldViewModeAlways;
   [_field addTarget:self action:@selector(fieldChanged) forControlEvents:UIControlEventEditingChanged];
   [_bar addSubview:_field];
-
-  UIButton *stk = [UIButton buttonWithType:UIButtonTypeCustom];
-  stk.frame = CGRectMake(38, 6, 34, 32);
-  [stk setImage:[WAUI stickerButtonImage] forState:UIControlStateNormal];
-  [stk addTarget:self action:@selector(pickSticker) forControlEvents:UIControlEventTouchUpInside];
-  [_bar addSubview:stk];
+  _emojiBtn = [UIButton buttonWithType:UIButtonTypeCustom];                    // the iOS keyboard has its own emoji now; kept for the old panel code
 
   _micBtn = [UIButton buttonWithType:UIButtonTypeCustom];
-  _micBtn.frame = CGRectMake(w - 46, 6, 36, 32);
+  _micBtn.frame = CGRectMake(w - 10 - 38, 7, 36, 36);
   _micBtn.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
-  [_micBtn setImage:[WAUI micImageActive:NO] forState:UIControlStateNormal];
+  [_micBtn setImage:WAGlyph(@"mic", 22, [UIColor colorWithWhite:1 alpha:0.55f]) forState:UIControlStateNormal];
   [_micBtn addTarget:self action:@selector(micTap) forControlEvents:UIControlEventTouchUpInside];
   [_bar addSubview:_micBtn];
 
   _sendBtn = [UIButton buttonWithType:UIButtonTypeCustom];
-  _sendBtn.frame = CGRectMake(w - 50, 7, 44, 30);   // 6pt right margin, 6pt gap to the text field
+  _sendBtn.frame = CGRectMake(w - 10 - 36, 9, 32, 32);
   _sendBtn.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
-  [_sendBtn setImage:[WAUI sendButtonImage] forState:UIControlStateNormal];
+  [_sendBtn setImage:WASendGlyph(30) forState:UIControlStateNormal];
   [_sendBtn addTarget:self action:@selector(sendText) forControlEvents:UIControlEventTouchUpInside];
   _sendBtn.hidden = YES;
   [_bar addSubview:_sendBtn];
   [self.view addSubview:_bar];
   [self buildBlockBar];
 }
+- (void)plusHeld:(UILongPressGestureRecognizer *)g { if (g.state == UIGestureRecognizerStateBegan) [self pickSticker]; }
 
 - (void)buildReplyBar {
   _replyBar = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width, kReplyH)];
-  _replyBar.backgroundColor = WA_RGB(232, 236, 241);
+  _replyBar.backgroundColor = [UIColor clearColor];
+  { UIView *g = WAGlassView(CGRectMake(10, 2, self.view.bounds.size.width - 20, kReplyH - 4), 14); g.autoresizingMask = UIViewAutoresizingFlexibleWidth; [_replyBar addSubview:g]; }
   _replyBar.clipsToBounds = YES;
   _replyBar.hidden = YES;
-  UIView *stripe = [[UIView alloc] initWithFrame:CGRectMake(8, 6, 3, kReplyH - 12)];
-  stripe.backgroundColor = WA_RGB(62, 172, 70);
+  UIView *stripe = [[UIView alloc] initWithFrame:CGRectMake(20, 9, 3, kReplyH - 18)];
+  stripe.backgroundColor = WAGreen(); stripe.layer.cornerRadius = 1.5f;
   [_replyBar addSubview:stripe];
-  _replyName = [[UILabel alloc] initWithFrame:CGRectMake(18, 5, self.view.bounds.size.width - 70, 16)];
+  _replyName = [[UILabel alloc] initWithFrame:CGRectMake(30, 6, self.view.bounds.size.width - 70, 16)];
   _replyName.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-  _replyName.font = [UIFont boldSystemFontOfSize:13]; _replyName.textColor = WA_RGB(56, 130, 60); _replyName.backgroundColor = [UIColor clearColor];
+  _replyName.font = [UIFont boldSystemFontOfSize:13]; _replyName.textColor = WAGreen(); _replyName.backgroundColor = [UIColor clearColor];
   [_replyBar addSubview:_replyName];
-  _replyText = [[UILabel alloc] initWithFrame:CGRectMake(18, 22, self.view.bounds.size.width - 70, 16)];
+  _replyText = [[UILabel alloc] initWithFrame:CGRectMake(30, 22, self.view.bounds.size.width - 70, 16)];
   _replyText.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-  _replyText.font = [UIFont systemFontOfSize:13]; _replyText.textColor = [UIColor grayColor]; _replyText.backgroundColor = [UIColor clearColor];
+  _replyText.font = [UIFont systemFontOfSize:13]; _replyText.textColor = WASecondaryText(); _replyText.backgroundColor = [UIColor clearColor];
   _replyText.lineBreakMode = NSLineBreakByTruncatingTail;
   [_replyBar addSubview:_replyText];
   UIButton *x = [UIButton buttonWithType:UIButtonTypeCustom];
-  x.frame = CGRectMake(self.view.bounds.size.width - 44, 0, 44, kReplyH);
+  x.frame = CGRectMake(self.view.bounds.size.width - 54, 0, 44, kReplyH);
   x.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
   x.titleLabel.font = [UIFont boldSystemFontOfSize:18];
   [x setTitle:@"✕" forState:UIControlStateNormal];
@@ -638,48 +630,67 @@ static UIImage *SearchGlyph(void) {
   return im;
 }
 
-// Header: [< Chats]   name / online-last seen   [video] [call] [picture]
-// The three right-hand controls live in ONE fixed-size container item, so the navigation bar can never mis-place them
-// (they used to jump to the left edge) and the centered title only has to avoid one known width.
+// Header, Messages style: no bar. A glass back circle on the left, the round picture in the middle with the name in a
+// glass capsule under it (tap: contact info), a glass capsule with search and video on the right. The bubbles scroll
+// under it and fade into the black at the top.
 - (void)buildHeader {
-  _titleBox = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 100, 36)];
+  _head = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width, 100)];
+  _head.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+  _head.backgroundColor = [UIColor clearColor];
+  _headFade = [CAGradientLayer layer];
+  _headFade.colors = [NSArray arrayWithObjects:(id)[[UIColor colorWithWhite:0 alpha:0.96f] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.75f] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0] CGColor], nil];
+  _headFade.locations = [NSArray arrayWithObjects:[NSNumber numberWithFloat:0], [NSNumber numberWithFloat:0.6f], [NSNumber numberWithFloat:1], nil];
+  [_head.layer addSublayer:_headFade];
+
+  _backBtn = WAGlassButton(CGRectMake(12, 0, 44, 44), WAGlyph(@"back", 22, [UIColor whiteColor]));
+  [_backBtn addTarget:self action:@selector(goBack) forControlEvents:UIControlEventTouchUpInside];
+  [_head addSubview:_backBtn];
+
+  _rightGlass = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 88, 44)];
+  _rightGlass.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+  UIView *rg = WAGlassView(_rightGlass.bounds, 22); [_rightGlass addSubview:rg];
+  UIButton *srch = [UIButton buttonWithType:UIButtonTypeCustom]; srch.frame = CGRectMake(2, 0, 42, 44);
+  [srch setImage:WAGlyph(@"search", 21, [UIColor whiteColor]) forState:UIControlStateNormal];
+  [srch addTarget:self action:@selector(toggleSearch) forControlEvents:UIControlEventTouchUpInside];
+  UIButton *video = [UIButton buttonWithType:UIButtonTypeCustom]; video.frame = CGRectMake(44, 0, 42, 44);
+  [video setImage:WAGlyph(@"video", 24, [UIColor whiteColor]) forState:UIControlStateNormal];
+  [video addTarget:self action:@selector(videoCall) forControlEvents:UIControlEventTouchUpInside];
+  [_rightGlass addSubview:srch]; [_rightGlass addSubview:video];
+  [_head addSubview:_rightGlass];
+
+  _avatarBtn = [UIButton buttonWithType:UIButtonTypeCustom];
+  _avatarBtn.frame = CGRectMake(0, 0, 52, 52);
+  _avatarBtn.layer.cornerRadius = 26; _avatarBtn.clipsToBounds = YES;
+  _avatarBtn.imageView.contentMode = UIViewContentModeScaleAspectFill;
+  [_avatarBtn addTarget:self action:@selector(showInfo) forControlEvents:UIControlEventTouchUpInside];
+  [_head addSubview:_avatarBtn];
+
+  _titleBox = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 100, 28)];          // the name capsule
+  UIView *pill = WAGlassView(_titleBox.bounds, 14); pill.tag = 71; pill.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+  [_titleBox addSubview:pill];
   _nameLabel = [[UILabel alloc] init];
-  _nameLabel.font = [UIFont boldSystemFontOfSize:16]; _nameLabel.textColor = [UIColor whiteColor];
-  _nameLabel.backgroundColor = [UIColor clearColor]; _nameLabel.textAlignment = NSTextAlignmentCenter;
-  _nameLabel.shadowColor = [UIColor colorWithRed:0 green:0 blue:0 alpha:0.5]; _nameLabel.shadowOffset = CGSizeMake(0, -1);
-  _nameLabel.lineBreakMode = NSLineBreakByTruncatingTail;
-  _nameLabel.adjustsFontSizeToFitWidth = YES; _nameLabel.minimumScaleFactor = 0.75f;
-  _statusLabel = [[UILabel alloc] init]; _statusLabel.adjustsFontSizeToFitWidth = YES; _statusLabel.minimumFontSize = 8;
-  _statusLabel.font = [UIFont systemFontOfSize:11]; _statusLabel.textColor = WA_RGB(222, 232, 245);
+  _nameLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold]; _nameLabel.textColor = [UIColor whiteColor];
+  _nameLabel.backgroundColor = [UIColor clearColor]; _nameLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+  [_titleBox addSubview:_nameLabel];
+  UIImageView *chev = [[UIImageView alloc] initWithImage:WAGlyph(@"chevron", 11, [UIColor colorWithWhite:1 alpha:0.55f])]; chev.tag = 72;
+  [_titleBox addSubview:chev];
+  [_titleBox addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(showInfo)]];
+  [_head addSubview:_titleBox];
+
+  _statusLabel = [[UILabel alloc] init];
+  _statusLabel.font = [UIFont systemFontOfSize:11]; _statusLabel.textColor = WASecondaryText();
   _statusLabel.backgroundColor = [UIColor clearColor]; _statusLabel.textAlignment = NSTextAlignmentCenter;
   _statusLabel.lineBreakMode = NSLineBreakByTruncatingTail;
-  [_titleBox addSubview:_nameLabel]; [_titleBox addSubview:_statusLabel];
-  UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(showInfo)];
-  [_titleBox addGestureRecognizer:tap];
-  self.navigationItem.titleView = _titleBox;
-
-  UIView *rg = [[UIView alloc] initWithFrame:CGRectMake(0, 0, kRightW, 30)];
-  rg.backgroundColor = [UIColor clearColor];
-  UIButton *srch = [UIButton buttonWithType:UIButtonTypeCustom]; srch.frame = CGRectMake(0, 1, 28, 28);
-  [srch setImage:SearchGlyph() forState:UIControlStateNormal]; srch.showsTouchWhenHighlighted = YES;
-  [srch addTarget:self action:@selector(toggleSearch) forControlEvents:UIControlEventTouchUpInside];
-  UIButton *video = [self navButton:1 action:@selector(videoCall)]; video.frame = CGRectMake(31, 1, 28, 28);
-  UIButton *voice = [self navButton:0 action:@selector(voiceCall)]; voice.frame = CGRectMake(62, 1, 28, 28);
-  _avatarBtn = [UIButton buttonWithType:UIButtonTypeCustom];
-  _avatarBtn.frame = CGRectMake(93, 0, 30, 30);
-  _avatarBtn.layer.cornerRadius = 5; _avatarBtn.clipsToBounds = YES;
-  _avatarBtn.layer.borderWidth = 1; _avatarBtn.layer.borderColor = [[UIColor colorWithRed:1 green:1 blue:1 alpha:0.7] CGColor];
-  [_avatarBtn addTarget:self action:@selector(showInfo) forControlEvents:UIControlEventTouchUpInside];
-  [rg addSubview:srch]; [rg addSubview:video]; [rg addSubview:voice]; [rg addSubview:_avatarBtn];
-  self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithCustomView:rg];
-  if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad) {                      // iPad: button to show this chat full screen (hides the chat list) and back
-    UIButton *fs = [UIButton buttonWithType:UIButtonTypeCustom]; fs.frame = CGRectMake(0, 0, 34, 30); fs.tag = 6601;
-    [fs setImage:[self fullScreenIcon:((AppDelegate *)[UIApplication sharedApplication].delegate).fullChat] forState:UIControlStateNormal];
-    [fs addTarget:self action:@selector(toggleFull:) forControlEvents:UIControlEventTouchUpInside];
-    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithCustomView:fs];
-  }
+  [_head addSubview:_statusLabel];
+  [self.view addSubview:_head];
   [self updateHeader];
 }
+- (void)goBack {
+  if ([self.navigationController.viewControllers count] > 1) [self.navigationController popViewControllerAnimated:YES];
+  else if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad) [self toggleFull:nil];         // iPad: the chat is the root of its pane
+}
+- (CGFloat)safeTop { if (@available(iOS 11.0, *)) return self.view.safeAreaInsets.top; return [UIApplication sharedApplication].statusBarHidden ? 0 : 20; }
+- (CGFloat)safeBottom { if (@available(iOS 11.0, *)) return self.view.safeAreaInsets.bottom; return 0; }
 - (UIImage *)fullScreenIcon:(BOOL)on {
   UIGraphicsBeginImageContextWithOptions(CGSizeMake(22, 22), NO, 0);
   CGContextRef g = UIGraphicsGetCurrentContext();
@@ -696,6 +707,7 @@ static UIImage *SearchGlyph(void) {
 - (void)toggleFull:(UIButton *)b {
   AppDelegate *ad = (AppDelegate *)[UIApplication sharedApplication].delegate;
   [ad toggleFullScreenChat];
+  if (!b) return;
   [UIView transitionWithView:b duration:0.3 options:UIViewAnimationOptionTransitionCrossDissolve animations:^{ [b setImage:[self fullScreenIcon:ad.fullChat] forState:UIControlStateNormal]; } completion:nil];
   b.transform = CGAffineTransformMakeScale(0.6, 0.6);
   [UIView animateWithDuration:0.15 animations:^{ b.transform = CGAffineTransformMakeScale(1.2, 1.2); } completion:^(BOOL f) { [UIView animateWithDuration:0.15 animations:^{ b.transform = CGAffineTransformIdentity; }]; }];
@@ -717,29 +729,28 @@ static UIImage *SearchGlyph(void) {
   return [WAUI lastSeen:lastIn.date];
 }
 
-// The title view is centered by UINavigationBar, so it may only use the width that is free on BOTH sides:
-// the back button on the left (~88pt incl. margin) and the fixed right container (kRightW + margins).
+// Places the header for the current width and safe area, and fills in name, status and picture.
 - (void)updateHeader {
-  UINavigationBar *nb = self.navigationController.navigationBar;
-  CGFloat navW = nb.bounds.size.width, navH = nb.bounds.size.height;
-  if (navW < 1) navW = self.view.bounds.size.width;
-  if (navH < 1) navH = 44;
-  CGFloat side = MAX(kRightW + 16, 88);
-  CGFloat tw = MIN(300, MAX(70, navW - 2 * side));
-  CGFloat th = MIN(36, navH - 2);
-  { CGRect old = _titleBox.frame;
-    if (fabs(old.size.width - tw) > 0.5 || fabs(old.size.height - th) > 0.5 || !self.navigationItem.titleView) {
-      _titleBox.frame = CGRectMake(0, 0, tw, th);                 // only on a size change: the bar owns the x position
-      self.navigationItem.titleView = nil; self.navigationItem.titleView = _titleBox;
-      [nb setNeedsLayout]; [nb layoutIfNeeded];
-    } }
-  BOOL two = th >= 30;                                       // landscape bar is short: name only
-  _nameLabel.frame = CGRectMake(0, two ? 1 : (th - 20) / 2, tw, 20);
-  _statusLabel.frame = CGRectMake(0, 20, tw, 14);
-  _statusLabel.hidden = !two;
+  if (!_head) return;
+  CGFloat w = self.view.bounds.size.width, top = [self safeTop] + 4;
+  _backBtn.hidden = [self.navigationController.viewControllers count] <= 1 && UI_USER_INTERFACE_IDIOM() != UIUserInterfaceIdiomPad;
+  _backBtn.frame = CGRectMake(12, top + 4, 44, 44);
+  _rightGlass.frame = CGRectMake(w - 12 - 88, top + 4, 88, 44);
+  _avatarBtn.frame = CGRectMake(floorf((w - 52) / 2), top, 52, 52);
   _nameLabel.text = _chat.name;
+  CGFloat nw = MIN(ceilf([_nameLabel.text ? _nameLabel.text : @"" sizeWithFont:_nameLabel.font].width), w - 2 * 112 - 30);
+  CGFloat pw = nw + 14 + 14 + 10;
+  _titleBox.frame = CGRectMake(floorf((w - pw) / 2), top + 52 - 6, pw, 28);
+  _nameLabel.frame = CGRectMake(14, 0, nw, 28);
+  [_titleBox viewWithTag:72].frame = CGRectMake(14 + nw + 3, 8.5f, 11, 11);
   _statusLabel.text = [self statusLine];
-  UIImage *av = _chat.groupPhoto ? _chat.groupPhoto : [WAUI avatarForName:_chat.name size:30];
+  _statusLabel.frame = CGRectMake(60, top + 52 + 24, w - 120, 14);
+  _headH = top + 52 + 24 + 16;
+  _head.frame = CGRectMake(0, 0, w, _headH);
+  [CATransaction begin]; [CATransaction setDisableActions:YES];
+  _headFade.frame = CGRectMake(0, 0, w, _headH + 18);
+  [CATransaction commit];
+  UIImage *av = _chat.groupPhoto ? _chat.groupPhoto : [WAUI avatarForName:_chat.name size:52];
   [_avatarBtn setImage:av forState:UIControlStateNormal];
   _avatarBtn.imageView.contentMode = UIViewContentModeScaleAspectFill;
   self.title = _chat.name;
@@ -757,6 +768,7 @@ static UIImage *SearchGlyph(void) {
 - (void)viewWillAppear:(BOOL)animated {
   [WAUI setCurrentChat:_chat.chatId];
   [super viewWillAppear:animated];
+  [self.navigationController setNavigationBarHidden:YES animated:animated];     // the chat draws its own glass header
   [WAStore shared].openChatId = _chat.chatId;
   { UIImage *wp = [WASettings chatWallpaperForId:_chat.chatId]; _wpView.image = wp; _wpView.hidden = (wp == nil); }
   _chat.unread = 0;
@@ -769,7 +781,6 @@ static UIImage *SearchGlyph(void) {
   [self scrollBottom:NO];
   [self checkUnknownContact];
   [self updateBlockedBar];
-  _titleBox.alpha = 0;                                           // hidden until the bar has placed it (no flash over the back button)
   [[NSNotificationCenter defaultCenter] removeObserver:self name:WAPresenceChanged object:nil];
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(refreshStatus) name:WAPresenceChanged object:nil];
   if (!_chat.isGroup && [_chat.phone length]) { [[WAPairing live] subscribePresenceOf:_chat.phone]; if (![WAPairing aboutForPhone:_chat.phone]) [[WAPairing live] fetchAboutOf:_chat.phone]; }
@@ -777,13 +788,16 @@ static UIImage *SearchGlyph(void) {
 
 - (void)viewDidAppear:(BOOL)animated {
   [super viewDidAppear:animated];
-  [UIView animateWithDuration:0.15 animations:^{ _titleBox.alpha = 1; }];
+  self.navigationController.interactivePopGestureRecognizer.delegate = nil;     // swipe from the edge still goes back without the bar
+  self.navigationController.interactivePopGestureRecognizer.enabled = YES;
 }
 
 - (void)refreshStatus { _statusLabel.text = [self statusLine]; }
+- (UIStatusBarStyle)preferredStatusBarStyle { return UIStatusBarStyleLightContent; }
 
 - (void)viewWillDisappear:(BOOL)animated {
   [super viewWillDisappear:animated];
+  if (![self.navigationController.topViewController isKindOfClass:[ChatViewController class]]) [self.navigationController setNavigationBarHidden:NO animated:animated];
   if ([[WAStore shared].openChatId isEqualToString:_chat.chatId]) [WAStore shared].openChatId = nil;
   [_statusTimer invalidate]; _statusTimer = nil;
   [[NSNotificationCenter defaultCenter] removeObserver:self name:WAPresenceChanged object:nil];
@@ -907,11 +921,18 @@ static UIImage *SearchGlyph(void) {
   CGFloat w = self.view.bounds.size.width, h = self.view.bounds.size.height;
   CGFloat rh = _replyTo ? kReplyH : 0;
   CGFloat uh = _unknownShown ? kUnknownH : 0;
-  CGFloat barY = h - kBarH - _kbOver;
+  CGFloat sh = _searchBox ? 44 : 0;
+  CGFloat below = MAX(_kbOver, [self safeBottom]);
+  CGFloat barY = h - kBarH - below;
+  if (!_headH) [self updateHeader];
   _bar.frame = CGRectMake(0, barY, w, kBarH);
   _replyBar.frame = CGRectMake(0, barY - rh, w, rh);
-  _unknownBar.frame = CGRectMake(0, 0, w, uh);
-  _table.frame = CGRectMake(0, uh, w, MAX(0, barY - rh - uh));          // never extends under the input bar / reply bar
+  _unknownBar.frame = CGRectMake(0, _headH, w, uh);
+  if (_searchBox) _searchBox.frame = CGRectMake(0, _headH + uh, w, 44);
+  _table.frame = CGRectMake(0, 0, w, h);                                       // under the glass at both ends
+  UIEdgeInsets ins = UIEdgeInsetsMake(_headH + uh + sh + 6, 0, h - barY + rh + 8, 0);
+  if (!UIEdgeInsetsEqualToEdgeInsets(ins, _table.contentInset)) { _table.contentInset = ins; _table.scrollIndicatorInsets = ins; }
+  [self.view bringSubviewToFront:_head];
 }
 
 - (void)willRotateToInterfaceOrientation:(UIInterfaceOrientation)o duration:(NSTimeInterval)d {
@@ -924,6 +945,12 @@ static UIImage *SearchGlyph(void) {
   _lastTableW = 0;                 // force bubble heights/frames to be recomputed for the new width
   [self updateHeader];
   [self.view setNeedsLayout];
+}
+
+- (void)viewSafeAreaInsetsDidChange {
+  [super viewSafeAreaInsetsDidChange];
+  [self updateHeader];
+  [self layoutChat];
 }
 
 - (void)viewDidLayoutSubviews {
@@ -1193,8 +1220,8 @@ static BOOL Owned(WAChat *c, WAMessage *m) { return m.kind == WAKindAlbum ? ([m.
   if (_searchBox) { [self closeSearch]; return; }
   [_field resignFirstResponder];
   CGFloat w = self.view.bounds.size.width;
-  _searchBox = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, 44)];
-  _searchBox.autoresizingMask = UIViewAutoresizingFlexibleWidth; _searchBox.backgroundColor = [UIColor colorWithWhite:0.1 alpha:0.96];
+  _searchBox = [[UIView alloc] initWithFrame:CGRectMake(0, _headH, w, 44)];
+  _searchBox.autoresizingMask = UIViewAutoresizingFlexibleWidth; _searchBox.backgroundColor = [UIColor blackColor];
   _sbar = [[UISearchBar alloc] initWithFrame:CGRectMake(0, 0, w - 100, 44)];
   _sbar.autoresizingMask = UIViewAutoresizingFlexibleWidth; _sbar.delegate = self; _sbar.barStyle = UIBarStyleBlack; _sbar.placeholder = WAT(@"Cerca nella chat");
   _sbar.autocapitalizationType = UITextAutocapitalizationTypeNone;
@@ -1206,10 +1233,12 @@ static BOOL Owned(WAChat *c, WAMessage *m) { return m.kind == WAKindAlbum ? ([m.
     [b addTarget:self action:sels[i] forControlEvents:UIControlEventTouchUpInside]; [_searchBox addSubview:b];
   }
   [self.view addSubview:_searchBox];
+  [self layoutChat];
   [_sbar becomeFirstResponder];
 }
 - (void)closeSearch {
   [_sbar resignFirstResponder]; [_searchBox removeFromSuperview]; _searchBox = nil; _sbar = nil; _hits = nil;
+  [self layoutChat];
 }
 - (void)runSearch:(NSString *)q {
   q = [q stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];

@@ -27,24 +27,28 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 @implementation WAChatCell {
   UIImageView *_avatar, *_tick;
   UILabel *_name, *_preview, *_date, *_badge, *_mute;
-  UIImageView *_pvIcon;
+  UIImageView *_pvIcon, *_chev;
 }
 
 - (id)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)rid {
   self = [super initWithStyle:style reuseIdentifier:rid];
   if (self) {
     _avatar = [[UIImageView alloc] init];
+    _avatar.layer.cornerRadius = 22; _avatar.clipsToBounds = YES; _avatar.contentMode = UIViewContentModeScaleAspectFill;
+    self.backgroundColor = [UIColor blackColor];
+    UIView *sel = [[UIView alloc] init]; sel.backgroundColor = WA_RGB(44, 44, 46); self.selectedBackgroundView = sel;
     _tick = [[UIImageView alloc] init]; _tick.contentMode = UIViewContentModeScaleAspectFit;
     _name = [[UILabel alloc] init]; _name.backgroundColor = [UIColor clearColor];
-    _name.font = [UIFont boldSystemFontOfSize:[WAUI fs:17]]; _name.lineBreakMode = NSLineBreakByTruncatingTail;
+    _name.font = [UIFont systemFontOfSize:[WAUI fs:17] weight:UIFontWeightSemibold]; _name.textColor = [UIColor whiteColor]; _name.lineBreakMode = NSLineBreakByTruncatingTail;
     _preview = [[UILabel alloc] init]; _preview.backgroundColor = [UIColor clearColor];
-    _preview.font = [UIFont systemFontOfSize:[WAUI fs:14]]; _preview.textColor = WA_RGB(110, 112, 118);
+    _preview.font = [UIFont systemFontOfSize:[WAUI fs:15]]; _preview.textColor = WASecondaryText();
     _preview.lineBreakMode = NSLineBreakByTruncatingTail;
     _date = [[UILabel alloc] init]; _date.backgroundColor = [UIColor clearColor];
-    _date.font = [UIFont systemFontOfSize:[WAUI fs:13]]; _date.textAlignment = NSTextAlignmentRight;
+    _date.font = [UIFont systemFontOfSize:[WAUI fs:15]]; _date.textAlignment = NSTextAlignmentRight;
+    _chev = [[UIImageView alloc] initWithImage:WAGlyph(@"chevron", 13, WA_RGB(90, 90, 94))]; [self.contentView addSubview:_chev];
     _badge = [[UILabel alloc] init];
     _badge.font = [UIFont boldSystemFontOfSize:12]; _badge.textColor = [UIColor whiteColor]; _badge.textAlignment = NSTextAlignmentCenter;
-    _badge.backgroundColor = WA_RGB(62, 172, 70); _badge.layer.cornerRadius = 10; _badge.clipsToBounds = YES; _badge.layer.shouldRasterize = YES; _badge.layer.rasterizationScale = [UIScreen mainScreen].scale;
+    _badge.backgroundColor = WAGreen(); _badge.layer.cornerRadius = 5; _badge.clipsToBounds = YES; _badge.layer.shouldRasterize = YES; _badge.layer.rasterizationScale = [UIScreen mainScreen].scale;
     _mute = [[UILabel alloc] init]; _mute.backgroundColor = [UIColor clearColor]; _mute.font = [UIFont systemFontOfSize:13];
     _mute.text = @"\U0001F515";
     _pvIcon = [[UIImageView alloc] init]; _pvIcon.contentMode = UIViewContentModeScaleAspectFit; _pvIcon.hidden = YES;
@@ -55,10 +59,10 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 
 - (void)configureWithChat:(WAChat *)ch {
   WAMessage *last = [ch lastMessage];
-  _avatar.image = ch.groupPhoto ? WAThumb(ch.groupPhoto, 52) : [WAUI avatarForName:ch.name size:52];
+  _avatar.image = ch.groupPhoto ? WAThumb(ch.groupPhoto, 44) : [WAUI avatarForName:ch.name size:44];
   _name.text = [[ch.name stringByReplacingOccurrencesOfString:@"\n" withString:@" "] stringByReplacingOccurrencesOfString:@"\r" withString:@" "];
   _preview.text = [[[ch preview] stringByReplacingOccurrencesOfString:@"\n" withString:@" "] stringByReplacingOccurrencesOfString:@"\r" withString:@" "];
-  _name.numberOfLines = 1; _preview.numberOfLines = 1;
+  _name.numberOfLines = 1; _preview.numberOfLines = 2;
   UIImage *pi = nil;
   if (last) switch (last.kind) {
     case WAKindImage: pi = last.videoPath ? [WAIcons videoIcon] : [WAIcons cameraIcon]; break;
@@ -69,33 +73,34 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   }
   _pvIcon.image = pi; _pvIcon.hidden = (pi == nil);
   BOOL showTick = (last && last.outgoing && last.kind != WAKindSystem);
-  _tick.hidden = !showTick;
+  _tick.hidden = YES; (void)showTick;                                          // Messages shows no ticks in the list
   if (showTick) _tick.image = [WAUI ticksForState:last.state];
   _date.text = last ? [WAUI listDate:[ch lastDate]] : @"";
-  _date.textColor = ch.unread ? WA_RGB(42, 130, 60) : WA_RGB(120, 122, 128);
+  _date.textColor = WASecondaryText();
   _badge.hidden = (ch.unread <= 0);
-  _badge.text = ch.unread > 99 ? @"99+" : [NSString stringWithFormat:@"%ld", (long)ch.unread];
+  _badge.text = @"";                                                          // unread: a green dot left of the picture, like Messages
   _mute.hidden = !ch.muted;
   [self setNeedsLayout];
 }
 
+// Messages: [dot] (picture) Name ........ date >
+//                        two lines of preview
 - (void)layoutSubviews {
   [super layoutSubviews];
   CGFloat w = self.contentView.bounds.size.width, h = self.contentView.bounds.size.height;
-  CGFloat ah = 52, ay = floorf((h - ah) / 2);
-  _avatar.frame = CGRectMake(8, ay, ah, ah);
+  CGFloat ah = 44, ay = floorf((h - ah) / 2), tx = 24 + ah + 12;
+  _badge.frame = CGRectMake(8, floorf((h - 10) / 2), 10, 10);
+  _avatar.frame = CGRectMake(24, ay, ah, ah);
+  _chev.frame = CGRectMake(w - 16 - 8, 12, 8, 13);
   CGFloat dw = MIN(110, ceilf([_date.text sizeWithFont:_date.font].width) + 2);
-  _date.frame = CGRectMake(w - 8 - dw, ay + 2, dw, 18);
-  _name.frame = CGRectMake(68, ay, MAX(20, w - 68 - 8 - dw - 6), 22);
-  CGFloat bw = _badge.hidden ? 0 : MAX(22, [_badge.text sizeWithFont:_badge.font].width + 12);
-  _badge.frame = CGRectMake(w - 8 - bw, ay + 26, bw, 20);
+  _date.frame = CGRectMake(w - 16 - 8 - 6 - dw, 9, dw, 20);
   CGFloat mw = _mute.hidden ? 0 : 20;
-  _mute.frame = CGRectMake(w - 8 - bw - (bw ? 4 : 0) - mw, ay + 28, mw, 18);
-  CGFloat px = 68;
-  if (!_tick.hidden) { _tick.frame = CGRectMake(px, ay + 31, 20, 12); px += 23; }
-  CGFloat right = w - 8 - bw - (bw ? 4 : 0) - mw - (mw ? 2 : 0);
-  if (!_pvIcon.hidden) { CGSize is = _pvIcon.image.size; _pvIcon.frame = CGRectMake(px, ay + 26 + (22 - is.height) / 2, is.width, is.height); px += is.width + 4; }
-  _preview.frame = CGRectMake(px, ay + 26, MAX(20, right - px), 22);
+  _mute.frame = CGRectMake(_date.frame.origin.x - mw - 2, 10, mw, 18);
+  _name.frame = CGRectMake(tx, 9, MAX(20, _date.frame.origin.x - mw - 6 - tx), 21);
+  CGFloat px = tx;
+  if (!_pvIcon.hidden) { CGSize is = _pvIcon.image.size; _pvIcon.frame = CGRectMake(px, 33 + (18 - is.height) / 2, is.width, is.height); px += is.width + 4; }
+  _preview.frame = CGRectMake(px, 30, MAX(20, w - 16 - px), 38);
+  self.separatorInset = UIEdgeInsetsMake(0, tx, 0, 0);
 }
 @end
 
@@ -198,7 +203,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   CGFloat w = self.view.bounds.size.width;
   UIView *head = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, 82)];
   head.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-  head.backgroundColor = [UIColor colorWithRed:0.86 green:0.87 blue:0.89 alpha:1];
+  head.backgroundColor = [UIColor blackColor];
   _search = [[UISearchBar alloc] initWithFrame:CGRectMake(0, 0, w, 44)];
   _search.delegate = self; _search.placeholder = WAT(@"Search"); _search.tintColor = [WAUI navTint];
   _search.autoresizingMask = UIViewAutoresizingFlexibleWidth;
@@ -213,10 +218,11 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   [head addSubview:_seg];
   self.tableView.tableHeaderView = head;
   [WAUI darkOverscrollFor:self.tableView];
-  self.tableView.rowHeight = 64;
+  self.tableView.rowHeight = 76;
   self.tableView.allowsSelectionDuringEditing = YES;
   _query = @"";
-  self.navigationItem.titleView = [WAUI titleViewWithText:WAT(@"Chats")];
+  self.title = WAT(@"Chats");                                                  // big title over the list, like Messages
+  if (@available(iOS 11.0, *)) { self.navigationController.navigationBar.prefersLargeTitles = YES; self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways; }
 
   UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(longPress:)];
   lp.minimumPressDuration = 0.6;
@@ -335,7 +341,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 - (void)searchBarSearchButtonClicked:(UISearchBar *)sb { [sb resignFirstResponder]; }
 
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return [_visible count]; }
-- (CGFloat)tableView:(UITableView *)t heightForRowAtIndexPath:(NSIndexPath *)ip { return 64; }
+- (CGFloat)tableView:(UITableView *)t heightForRowAtIndexPath:(NSIndexPath *)ip { return 76; }
 
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
   WAChatCell *c = (WAChatCell *)[t dequeueReusableCellWithIdentifier:@"chat"];

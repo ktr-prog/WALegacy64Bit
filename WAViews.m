@@ -524,15 +524,15 @@ NSString *WAClipText(WAMessage *m, NSString *t) {
     _gloss = [CAGradientLayer layer];
     _gloss.colors = [NSArray arrayWithObjects:(id)[[UIColor colorWithWhite:1 alpha:0.5] CGColor], (id)[[UIColor colorWithWhite:1 alpha:0.0] CGColor], nil];
     _gloss.cornerRadius = 4; [_bubble.layer addSublayer:_gloss];
-    _lpCard = [[UIView alloc] init]; _lpCard.hidden = YES; _lpCard.backgroundColor = [UIColor colorWithWhite:1 alpha:0.55]; _lpCard.layer.cornerRadius = 5; _lpCard.layer.borderWidth = 1; _lpCard.layer.borderColor = [[UIColor colorWithWhite:0 alpha:0.15] CGColor]; _lpCard.clipsToBounds = YES;
+    _lpCard = [[UIView alloc] init]; _lpCard.hidden = YES; _lpCard.backgroundColor = [UIColor colorWithWhite:1 alpha:0.10f]; _lpCard.layer.cornerRadius = 12; _lpCard.layer.borderWidth = 0; _lpCard.clipsToBounds = YES;
     _lpImg = [[UIImageView alloc] initWithFrame:CGRectMake(0, 0, 76, 76)]; _lpImg.contentMode = UIViewContentModeScaleAspectFill; _lpImg.clipsToBounds = YES; _lpImg.backgroundColor = [UIColor colorWithWhite:0.85 alpha:1]; [_lpCard addSubview:_lpImg];
-    _lpTitle = [[UILabel alloc] init]; _lpTitle.numberOfLines = 2; _lpTitle.font = [UIFont boldSystemFontOfSize:13]; _lpTitle.backgroundColor = [UIColor clearColor]; _lpTitle.textColor = [UIColor blackColor]; [_lpCard addSubview:_lpTitle];
-    _lpHost = [[UILabel alloc] init]; _lpHost.font = [UIFont systemFontOfSize:11]; _lpHost.backgroundColor = [UIColor clearColor]; _lpHost.textColor = [UIColor colorWithWhite:0.35 alpha:1]; _lpHost.lineBreakMode = NSLineBreakByTruncatingTail; [_lpCard addSubview:_lpHost];
+    _lpTitle = [[UILabel alloc] init]; _lpTitle.numberOfLines = 2; _lpTitle.font = [UIFont boldSystemFontOfSize:13]; _lpTitle.backgroundColor = [UIColor clearColor]; _lpTitle.textColor = [UIColor whiteColor]; [_lpCard addSubview:_lpTitle];
+    _lpHost = [[UILabel alloc] init]; _lpHost.font = [UIFont systemFontOfSize:11]; _lpHost.backgroundColor = [UIColor clearColor]; _lpHost.textColor = WASecondaryText(); _lpHost.lineBreakMode = NSLineBreakByTruncatingTail; [_lpCard addSubview:_lpHost];
     _text = [[UILabel alloc] init];
     _text.numberOfLines = 0; _text.font = [WAMessageCell textFont]; _text.backgroundColor = [UIColor clearColor];
     _tiles = [NSMutableArray array];
     for (int ti = 0; ti < 4; ti++) {
-      UIImageView *tv = [[UIImageView alloc] init]; tv.clipsToBounds = YES; tv.contentMode = UIViewContentModeScaleAspectFill; tv.hidden = YES; tv.backgroundColor = WA_RGB(210, 214, 220);
+      UIImageView *tv = [[UIImageView alloc] init]; tv.clipsToBounds = YES; tv.contentMode = UIViewContentModeScaleAspectFill; tv.hidden = YES; tv.backgroundColor = WAIncomingGray();
       UILabel *pl = [[UILabel alloc] initWithFrame:CGRectMake(6, 6, 26, 20)]; pl.tag = 7; pl.text = @"▶"; pl.textColor = [UIColor whiteColor]; pl.font = [UIFont boldSystemFontOfSize:13]; pl.backgroundColor = [UIColor colorWithWhite:0 alpha:0.5]; pl.textAlignment = NSTextAlignmentCenter; pl.hidden = YES; [tv addSubview:pl];
       [_tiles addObject:tv];
     }
@@ -543,30 +543,30 @@ NSString *WAClipText(WAMessage *m, NSString *t) {
     _audioHolder = [[UIView alloc] init]; _audioHolder.clipsToBounds = YES;
     _time = [[UILabel alloc] init];
     _time.font = [UIFont systemFontOfSize:[WAUI fs:11]]; _time.textAlignment = NSTextAlignmentRight;
-    _time.backgroundColor = [UIColor clearColor]; _time.textColor = [UIColor colorWithRed:0 green:0 blue:0 alpha:0.5];
+    _time.backgroundColor = [UIColor clearColor]; _time.textColor = WASecondaryText();
     _check = [[UIImageView alloc] init];
     _check.contentMode = UIViewContentModeScaleAspectFit;
     _icon = [[UIImageView alloc] initWithImage:[WAUI unsupportedIcon]];
     _icon.hidden = YES;
     _quoteBar = [[UIView alloc] init];
-    _quoteBar.backgroundColor = [UIColor colorWithRed:0.0 green:0.0 blue:0.0 alpha:0.06];
-    _quoteBar.layer.cornerRadius = 4;
+    _quoteBar.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12f];
+    _quoteBar.layer.cornerRadius = 10;
     _quoteThumb = [[UIImageView alloc] init]; _quoteThumb.contentMode = UIViewContentModeScaleAspectFill; _quoteThumb.clipsToBounds = YES; _quoteThumb.layer.cornerRadius = 4; _quoteThumb.hidden = YES;
     _quoteName = [[UILabel alloc] init];
     _quoteName.font = [UIFont boldSystemFontOfSize:12]; _quoteName.backgroundColor = [UIColor clearColor];
-    _quoteName.textColor = WA_RGB(56, 130, 60);
+    _quoteName.textColor = [UIColor whiteColor];
     _quoteText = [[UILabel alloc] init];
     _quoteText.font = [UIFont systemFontOfSize:12]; _quoteText.backgroundColor = [UIColor clearColor];
-    _quoteText.textColor = [UIColor colorWithRed:0 green:0 blue:0 alpha:0.6];
+    _quoteText.textColor = [UIColor colorWithWhite:1 alpha:0.7f];
     _quoteText.lineBreakMode = NSLineBreakByTruncatingTail;
     _react = [[UILabel alloc] init];
     _react.font = [UIFont systemFontOfSize:14]; _react.textAlignment = NSTextAlignmentCenter;
-    _react.backgroundColor = [UIColor whiteColor]; _react.layer.cornerRadius = 6; _react.layer.borderWidth = 1;
-    _react.layer.borderColor = [WA_RGB(184, 184, 184) CGColor]; _react.clipsToBounds = YES; _react.layer.shouldRasterize = YES; _react.layer.rasterizationScale = [UIScreen mainScreen].scale;
+    _react.backgroundColor = WA_RGB(44, 44, 46); _react.layer.cornerRadius = 10; _react.layer.borderWidth = 2;     // a tapback bubble
+    _react.layer.borderColor = [[UIColor blackColor] CGColor]; _react.textColor = [UIColor whiteColor]; _react.clipsToBounds = YES; _react.layer.shouldRasterize = YES; _react.layer.rasterizationScale = [UIScreen mainScreen].scale;
     _action = [[UILabel alloc] init];
     _action.font = [UIFont boldSystemFontOfSize:14]; _action.textAlignment = NSTextAlignmentCenter;
-    _action.textColor = WA_RGB(30, 100, 190); _action.backgroundColor = [UIColor colorWithRed:1 green:1 blue:1 alpha:0.55];
-    _action.layer.cornerRadius = 5; _action.layer.borderWidth = 1; _action.layer.borderColor = [WA_RGB(150, 170, 200) CGColor];
+    _action.textColor = [UIColor whiteColor]; _action.backgroundColor = [UIColor colorWithWhite:1 alpha:0.14f];
+    _action.layer.cornerRadius = 15; _action.layer.borderWidth = 0;
     _action.clipsToBounds = YES; _action.hidden = YES;
     _play = [[UIImageView alloc] initWithImage:[WAUI playBadge]];
     _play.hidden = YES;
@@ -739,19 +739,12 @@ NSString *WAClipText(WAMessage *m, NSString *t) {
   if (m.kind == WAKindSystem || m.kind == WAKindDate) {
     BOOL isDate = (m.kind == WAKindDate);
     _bubble.hidden = YES; _time.hidden = YES; _sys.hidden = NO; _avatar.hidden = YES;
-    if (isDate) {                                   // light-blue centered pill, like classic iOS WhatsApp
-      _sys.font = [UIFont boldSystemFontOfSize:[WAUI fs:13]];
-      _sys.textColor = WA_RGB(52, 76, 108);
-      _sys.backgroundColor = WA_RGB(206, 228, 242);
-      _sys.layer.borderWidth = 1; _sys.layer.borderColor = [WA_RGB(160, 196, 222) CGColor];
-      _sys.shadowColor = [UIColor colorWithRed:1 green:1 blue:1 alpha:0.7]; _sys.shadowOffset = CGSizeMake(0, 1);
-    } else {
-      _sys.font = [UIFont systemFontOfSize:[WAUI fs:12]];
-      _sys.textColor = [UIColor whiteColor];
-      _sys.backgroundColor = [UIColor colorWithRed:0.31 green:0.35 blue:0.43 alpha:0.7];
-      _sys.layer.borderWidth = 0;
-      _sys.shadowColor = nil;
-    }
+    // Messages: centered grey text, no pill
+    _sys.font = isDate ? [UIFont systemFontOfSize:[WAUI fs:12] weight:UIFontWeightSemibold] : [UIFont systemFontOfSize:[WAUI fs:12]];
+    _sys.textColor = WASecondaryText();
+    _sys.backgroundColor = [UIColor clearColor];
+    _sys.layer.borderWidth = 0;
+    _sys.shadowColor = nil;
     _sys.text = m.text;
     CGSize s = [m.text ? m.text : @"" sizeWithFont:_sys.font];
     CGFloat sw = MIN(s.width + 28, w - 20), sh = ceilf(s.height) + 8;
@@ -773,8 +766,11 @@ NSString *WAClipText(WAMessage *m, NSString *t) {
   if (hasAv) { UIImage *pi = [m.senderPhone length] ? [WAStore personPhotoForPhone:m.senderPhone] : nil; _avatar.image = pi ? pi : [WAUI avatarForName:(m.senderName ? m.senderName : @"?") size:30]; _avatar.frame = CGRectMake(8, 4, 30, 30); }
   bx = floorf(bx); bw = ceilf(bw); bh = ceilf(bh);          // whole pixels: a fractional stretched image shows light hairlines
   _bubble.frame = CGRectMake(bx, 4, bw, bh);
-  _bubble.image = m.sticker ? nil : (m.outgoing ? [WAUI bubbleOutgoing] : [WAUI bubbleIncoming]);
-  _gloss.hidden = m.sticker; _pic.contentMode = m.sticker ? UIViewContentModeScaleAspectFit : UIViewContentModeScaleAspectFill;
+  BOOL bare = m.sticker || m.kind == WAKindImage || m.kind == WAKindAlbum || m.kind == WAKindLocation;     // photos stand alone with round corners, like Messages
+  _bubble.image = bare ? nil : (m.outgoing ? [WAUI bubbleOutgoing] : [WAUI bubbleIncoming]);
+  _gloss.hidden = YES;
+  _pic.layer.cornerRadius = m.sticker ? 0 : 18;
+  for (UIView *tv in _tiles) tv.layer.cornerRadius = 12; _pic.contentMode = m.sticker ? UIViewContentModeScaleAspectFit : UIViewContentModeScaleAspectFill;
   [CATransaction begin]; [CATransaction setDisableActions:YES];
   _gloss.masksToBounds = YES; _gloss.cornerRadius = [[NSUserDefaults standardUserDefaults] boolForKey:@"wa_bubround"] ? 14 : 3;      // the shine is clipped to the bubble corners (no square outline)
   _gloss.frame = CGRectMake((m.outgoing ? 1 : tw + 1), 1, bw - tw - 2, floorf((bh - 2) * 0.48));
@@ -786,7 +782,7 @@ NSString *WAClipText(WAMessage *m, NSString *t) {
   if (sh > 0) {
     NSUInteger hh = 0, i; for (i = 0; i < [m.senderName length]; i++) hh = hh * 31 + [m.senderName characterAtIndex:i];
     NSArray *pal = [NSArray arrayWithObjects:WA_RGB(196, 62, 54), WA_RGB(44, 120, 168), WA_RGB(52, 140, 70), WA_RGB(160, 90, 170), WA_RGB(200, 120, 30), WA_RGB(30, 130, 130), nil];
-    _who.textColor = [pal objectAtIndex:hh % 6]; _who.text = m.senderName; _who.frame = CGRectMake(cx, 10, c.width, 16);
+    _who.textColor = WASecondaryText(); (void)pal; _who.font = [UIFont systemFontOfSize:12]; _who.text = m.senderName; _who.frame = CGRectMake(cx, 10, c.width, 16);
   }
   if ([m.replyText length]) {
     _quoteBar.hidden = _quoteName.hidden = _quoteText.hidden = NO;
@@ -801,7 +797,7 @@ NSString *WAClipText(WAMessage *m, NSString *t) {
     }
   }
   if (m.kind == WAKindImage) {
-    _pic.hidden = NO; _pic.image = [self displayImageFor:m size:c into:_pic]; _pic.backgroundColor = m.sticker ? [UIColor clearColor] : WA_RGB(210, 214, 220); _pic.frame = CGRectMake(cx, cy, c.width, c.height);
+    _pic.hidden = NO; _pic.image = [self displayImageFor:m size:c into:_pic]; _pic.backgroundColor = m.sticker ? [UIColor clearColor] : WAIncomingGray(); _pic.frame = CGRectMake(cx, cy, c.width, c.height);
     if (m.sticker && [m.mediaFile length]) [self animateSticker:m];
     if ([m.videoPath length]) { _play.hidden = NO; _play.frame = CGRectMake(cx + (c.width - 44) / 2, cy + (c.height - 44) / 2, 44, 44); }
   } else if (m.kind == WAKindAlbum) {
@@ -816,7 +812,7 @@ NSString *WAClipText(WAMessage *m, NSString *t) {
   } else if (m.kind == WAKindContact) {
     _text.hidden = NO; _text.numberOfLines = 2;
     _text.text = [NSString stringWithFormat:@"%@\n%@", m.contactName ? m.contactName : @"", m.contactPhone ? m.contactPhone : @""];
-    _text.font = [UIFont systemFontOfSize:[WAUI fs:15]]; _text.textColor = [UIColor blackColor];
+    _text.font = [UIFont systemFontOfSize:[WAUI fs:15]]; _text.textColor = [UIColor whiteColor];
     _text.frame = CGRectMake(cx, cy, c.width, 40);
     if (!m.contactSaved && [m.contactPhone length]) {
       WAMessage *mm = m;
@@ -833,7 +829,7 @@ NSString *WAClipText(WAMessage *m, NSString *t) {
     double sz = m.docSize; NSString *ss = sz <= 0 ? @"" : (sz < 1024 ? [NSString stringWithFormat:@"%.0f B", sz] : (sz < 1048576 ? [NSString stringWithFormat:@"%.0f KB", sz / 1024] : [NSString stringWithFormat:@"%.1f MB", sz / 1048576]));
     NSString *info = [m.docError length] ? m.docError : ([ss length] ? [NSString stringWithFormat:@"%@ \u00b7 %@", [m docKindLabel], ss] : [m docKindLabel]);
     _text.text = [NSString stringWithFormat:@"%@\n%@", m.docName ? m.docName : @"", info];
-    _text.font = [UIFont systemFontOfSize:[WAUI fs:15]]; _text.textColor = [UIColor blackColor];
+    _text.font = [UIFont systemFontOfSize:[WAUI fs:15]]; _text.textColor = [UIColor whiteColor];
     _text.frame = CGRectMake(cx, cy, c.width, 40);
     _action.hidden = NO;
     _action.text = [m docFullPath] ? WAT(@"Apri") : (m.dlBusy ? WAT(@"Download in corso...") : ([m.docError length] ? WAT(@"Riprova") : WAT(@"Scarica")));
@@ -867,13 +863,13 @@ NSString *WAClipText(WAMessage *m, NSString *t) {
   } else {
     _text.hidden = NO; _text.text = WAClipText(m, [WAUI emojiFix:m.text]);
     _text.font = [WAMessageCell textFont];
-    _text.textColor = [UIColor blackColor];
+    _text.textColor = [UIColor whiteColor];
     _text.frame = CGRectMake(cx, cy, c.width, c.height);
     if (m.kind == WAKindText && [m.text length] > 5 && [m.text rangeOfString:@"."].location != NSNotFound) {
       NSString *shown = WAClipText(m, [WAUI emojiFix:m.text]); NSArray *rs = [WALinkPreview linkResults:shown];
       if ([rs count]) {                                                          // links look highlighted with a blue marker
-        NSMutableAttributedString *as = [[NSMutableAttributedString alloc] initWithString:shown attributes:[NSDictionary dictionaryWithObjectsAndKeys:[WAMessageCell textFont], NSFontAttributeName, [UIColor blackColor], NSForegroundColorAttributeName, nil]];
-        for (NSTextCheckingResult *r in rs) [as addAttributes:[NSDictionary dictionaryWithObjectsAndKeys:[UIColor colorWithRed:0.02 green:0.28 blue:0.78 alpha:1], NSForegroundColorAttributeName, [UIColor colorWithRed:0.25 green:0.55 blue:1.0 alpha:0.25], NSBackgroundColorAttributeName, nil] range:r.range];
+        NSMutableAttributedString *as = [[NSMutableAttributedString alloc] initWithString:shown attributes:[NSDictionary dictionaryWithObjectsAndKeys:[WAMessageCell textFont], NSFontAttributeName, [UIColor whiteColor], NSForegroundColorAttributeName, nil]];
+        for (NSTextCheckingResult *r in rs) [as addAttributes:[NSDictionary dictionaryWithObjectsAndKeys:[UIColor whiteColor], NSForegroundColorAttributeName, [NSNumber numberWithInt:NSUnderlineStyleSingle], NSUnderlineStyleAttributeName, nil] range:r.range];     // links: underlined, like Messages
         _text.attributedText = as;
       }
       NSURL *lu = [WALinkPreview firstURL:m.text];
@@ -889,12 +885,12 @@ NSString *WAClipText(WAMessage *m, NSString *t) {
       }
     }
     if (WAIsClipped(m)) {                                   // "Continua a leggere": bold + underlined so it is clearly a button (black text + blue line on iOS 7+, blue text on iOS 6)
-      NSMutableAttributedString *cas = _text.attributedText ? [_text.attributedText mutableCopy] : [[NSMutableAttributedString alloc] initWithString:(_text.text ? _text.text : @"") attributes:[NSDictionary dictionaryWithObjectsAndKeys:[WAMessageCell textFont], NSFontAttributeName, [UIColor blackColor], NSForegroundColorAttributeName, nil]];
+      NSMutableAttributedString *cas = _text.attributedText ? [_text.attributedText mutableCopy] : [[NSMutableAttributedString alloc] initWithString:(_text.text ? _text.text : @"") attributes:[NSDictionary dictionaryWithObjectsAndKeys:[WAMessageCell textFont], NSFontAttributeName, [UIColor whiteColor], NSForegroundColorAttributeName, nil]];
       NSRange cr = [[cas string] rangeOfString:WAT(@"Continua a leggere") options:NSBackwardsSearch];
       if (cr.location != NSNotFound) {
         UIColor *blue = [UIColor colorWithRed:0.02 green:0.28 blue:0.78 alpha:1];
         BOOL modern = ([[[UIDevice currentDevice] systemVersion] floatValue] >= 7.0);
-        NSMutableDictionary *ca = [NSMutableDictionary dictionaryWithObjectsAndKeys:[UIFont boldSystemFontOfSize:[WAMessageCell textFont].pointSize], NSFontAttributeName, (modern ? [UIColor blackColor] : blue), NSForegroundColorAttributeName, [NSNumber numberWithInt:1], NSUnderlineStyleAttributeName, [UIColor clearColor], NSBackgroundColorAttributeName, nil];
+        NSMutableDictionary *ca = [NSMutableDictionary dictionaryWithObjectsAndKeys:[UIFont boldSystemFontOfSize:[WAMessageCell textFont].pointSize], NSFontAttributeName, (modern ? [UIColor whiteColor] : blue), NSForegroundColorAttributeName, [NSNumber numberWithInt:1], NSUnderlineStyleAttributeName, [UIColor clearColor], NSBackgroundColorAttributeName, nil];
         if (modern) [ca setObject:blue forKey:@"NSUnderlineColor"];
         [cas addAttributes:ca range:cr];
         _text.attributedText = cas;
@@ -910,6 +906,8 @@ NSString *WAClipText(WAMessage *m, NSString *t) {
   }
   _time.text = m.edited ? [WAT(@"Modificato ") stringByAppendingString:[WAUI clock:m.date]] : [WAUI clock:m.date];
   if (m.starred) _time.text = [@"\u2605 " stringByAppendingString:_time.text];
+  _time.textColor = bare ? [UIColor whiteColor] : (m.outgoing ? [UIColor colorWithWhite:1 alpha:0.72f] : WASecondaryText());
+  _time.shadowColor = bare ? [UIColor colorWithWhite:0 alpha:0.6f] : nil; _time.shadowOffset = CGSizeMake(0, 1);
   CGFloat right = bx + bw - (m.outgoing ? tw : 0) - 14;
   CGFloat ty = 4 + bh - 18;
   if (m.outgoing) {
