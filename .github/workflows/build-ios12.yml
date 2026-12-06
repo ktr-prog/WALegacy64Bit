@@ -81,6 +81,18 @@ jobs:
           file "ipa/Payload/WALegacy.app/WALegacy"
           ls -la ipa
 
+      - name: Inspect the binary
+        run: |
+          bin=ipa/Payload/WALegacy.app/WALegacy
+          t="$THEOS/toolchain/linux/iphone/bin"
+          echo "== libraries"; "$t/otool" -L "$bin"
+          echo "== load commands"; "$t/otool" -l "$bin" | grep -E '^ +cmd ' | sort | uniq -c
+          echo "== weak imports"; "$t/nm" -m "$bin" | grep -c "weak external" || true
+          echo "== imports from libraries newer than iOS 12 (non weak)"; "$t/nm" -m -u "$bin" | grep -v weak | head -400 | awk '{print $NF, $(NF-1)}' | sort | uniq | head -400
+          echo "== signature"; "$t/ldid" -h "$bin" 2>&1 | head -20 || true
+          echo "== entitlements"; "$t/ldid" -e "$bin" || true
+          plutil -p ipa/Payload/WALegacy.app/Info.plist 2>/dev/null || cat ipa/Payload/WALegacy.app/Info.plist | head -5
+
       - uses: actions/upload-artifact@v4
         with:
           name: WALegacy-iOS12
