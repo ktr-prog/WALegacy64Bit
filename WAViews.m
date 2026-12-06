@@ -924,21 +924,48 @@ NSString *WAClipText(WAMessage *m, NSString *t) {
     _time.frame = CGRectMake(right - 110, ty, 110, 13);
   }
   if ([m.reactions count]) {
-    NSMutableString *s = [NSMutableString string];
-    NSMutableArray *seen = [NSMutableArray array];
+    // Messages tapbacks: round bubbles (mine green, the others grey) overlapping each other on the upper corner of the
+    // message, with the two small "thought" dots trailing outwards; the message moves down to make room for them
+    NSMutableArray *emo = [NSMutableArray array], *mineE = [NSMutableArray array];
     for (NSDictionary *r in m.reactions) {
-      NSString *e = [r objectForKey:@"emoji"];
-      if (e && ![seen containsObject:e]) { [seen addObject:e]; [s appendString:e]; }
+      NSString *e = [r objectForKey:@"emoji"]; if (![e length]) continue;
+      if (![emo containsObject:e]) [emo addObject:e];
+      if ([[r objectForKey:@"who"] isEqualToString:WAT(@"You")]) [mineE addObject:e];
     }
-    if ([m.reactions count] > 1) [s appendFormat:@" %lu", (unsigned long)[m.reactions count]];
-    _react.hidden = NO; _react.text = s;
-    // a Messages tapback: a small grey bubble on the upper corner of the message (left on mine, right on theirs); the
-    // message moves down to make room for it
-    CGFloat rw = MAX(32, [s sizeWithFont:_react.font].width + 16), dy = 16;
+    while ([emo count] > 3) [emo removeObjectAtIndex:0];
+    CGFloat D = 30, step = 21, pad = 11, n = MAX(1, [emo count]);
+    CGFloat iw = D + step * (n - 1) + pad, ih = D + 11;
+    BOOL left = m.outgoing;                                                       // on my messages the tapback sits top-left, its dots trail left
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(iw, ih), NO, 0);
+    NSUInteger k;
+    for (k = 0; k < [emo count]; k++) {
+      NSString *e = [emo objectAtIndex:k]; BOOL mine = [mineE containsObject:e];
+      CGFloat x = left ? pad + k * step : k * step;
+      UIColor *fill = mine ? WAGreen() : WA_RGB(58, 58, 60);
+      BOOL tailHere = left ? (k == 0) : (k == [emo count] - 1);
+      if (tailHere) {                                                             // the dots, behind the bubble
+        CGFloat tx = left ? x - 4 : x + D - 5;
+        [[UIColor blackColor] setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(tx - 1.5f, D - 7.5f, 12, 12)] fill];
+        [fill setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(tx, D - 6, 9, 9)] fill];
+        CGFloat t2 = left ? x - 9 : x + D + 4;
+        [[UIColor blackColor] setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(t2 - 1, D + 4, 6.5f, 6.5f)] fill];
+        [fill setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(t2, D + 5, 4.5f, 4.5f)] fill];
+      }
+      [[UIColor blackColor] setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(x - 2, -2 + 2, D + 4, D + 4)] fill];   // a black rim separates the bubbles
+      [fill setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(x, 2, D, D)] fill];
+      NSDictionary *at = [NSDictionary dictionaryWithObject:[UIFont systemFontOfSize:17] forKey:NSFontAttributeName];
+      CGSize es = [e sizeWithAttributes:at];
+      [e drawAtPoint:CGPointMake(x + (D - es.width) / 2, 2 + (D - es.height) / 2) withAttributes:at];
+    }
+    UIImage *tap = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
+    CGFloat dy = 16;
     for (UIView *v in self.contentView.subviews) if (v != _react) { CGRect f = v.frame; f.origin.y += dy; v.frame = f; }
-    _react.textAlignment = NSTextAlignmentCenter; _react.layer.cornerRadius = 15; _react.clipsToBounds = YES;
-    _react.backgroundColor = WA_RGB(58, 58, 60); _react.layer.borderWidth = 2.5f; _react.layer.borderColor = [[UIColor blackColor] CGColor];
-    _react.frame = CGRectMake(m.outgoing ? bx - rw * 0.45f : bx + bw - rw * 0.55f, 4, rw, 30);
+    _react.hidden = NO; _react.text = nil; _react.backgroundColor = [UIColor clearColor];
+    _react.layer.borderWidth = 0; _react.layer.cornerRadius = 0; _react.clipsToBounds = NO;
+    _react.frame = left ? CGRectMake(bx - pad + 2, 0, iw, ih) : CGRectMake(bx + bw - iw + pad - 2, 0, iw, ih);
+    UIImageView *tiv = (UIImageView *)[_react viewWithTag:4242];
+    if (!tiv) { tiv = [[UIImageView alloc] init]; tiv.tag = 4242; [_react addSubview:tiv]; }
+    tiv.image = tap; tiv.frame = _react.bounds;
     [self.contentView bringSubviewToFront:_react];
   }
 }
