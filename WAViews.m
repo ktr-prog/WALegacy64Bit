@@ -731,6 +731,7 @@ NSString *WAClipText(WAMessage *m, NSString *t) {
   _msg = m; _cfgW = w;
   for (UIView *v in [_audioHolder subviews]) [v removeFromSuperview];
   _text.hidden = _pic.hidden = _audioHolder.hidden = _react.hidden = YES; _who.hidden = YES; _lpCard.hidden = YES;
+  [self.contentView viewWithTag:4242].hidden = YES;
   for (UIView *tv in _tiles) tv.hidden = YES; _more.hidden = YES;
   _text.numberOfLines = 0; _text.lineBreakMode = NSLineBreakByWordWrapping;
   _quoteBar.hidden = _quoteName.hidden = _quoteText.hidden = _check.hidden = _icon.hidden = YES;
@@ -959,14 +960,14 @@ NSString *WAClipText(WAMessage *m, NSString *t) {
     }
     UIImage *tap = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
     CGFloat dy = 16;
-    for (UIView *v in self.contentView.subviews) if (v != _react) { CGRect f = v.frame; f.origin.y += dy; v.frame = f; }
-    _react.hidden = NO; _react.text = nil; _react.backgroundColor = [UIColor clearColor];
-    _react.layer.borderWidth = 0; _react.layer.cornerRadius = 0; _react.clipsToBounds = NO;
+    for (UIView *v in self.contentView.subviews) if (v != _react && v.tag != 4242) { CGRect f = v.frame; f.origin.y += dy; v.frame = f; }
+    _react.hidden = NO; _react.text = nil; _react.backgroundColor = [UIColor clearColor];   // invisible: only marks where a tap shows who reacted
+    _react.layer.borderWidth = 0; _react.layer.shouldRasterize = NO;
     _react.frame = left ? CGRectMake(bx - pad + 2, 0, iw, ih) : CGRectMake(bx + bw - iw + pad - 2, 0, iw, ih);
-    UIImageView *tiv = (UIImageView *)[_react viewWithTag:4242];
-    if (!tiv) { tiv = [[UIImageView alloc] init]; tiv.tag = 4242; [_react addSubview:tiv]; }
-    tiv.image = tap; tiv.frame = _react.bounds;
-    [self.contentView bringSubviewToFront:_react];
+    UIImageView *tiv = (UIImageView *)[self.contentView viewWithTag:4242];
+    if (!tiv) { tiv = [[UIImageView alloc] init]; tiv.tag = 4242; [self.contentView addSubview:tiv]; }
+    tiv.hidden = NO; tiv.image = tap; tiv.frame = _react.frame;
+    [self.contentView bringSubviewToFront:tiv];
   }
 }
 @end

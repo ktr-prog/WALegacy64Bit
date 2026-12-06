@@ -208,6 +208,7 @@ typedef void (^WAContactsBlock)(NSArray *contacts);
 @property (nonatomic, strong) NSMutableArray *items;   // newest first, expired items removed
 + (WAStatusStore *)shared;
 - (void)purgeExpired;
+- (void)persist;
 + (UIImage *)sampleImage:(int)i caption:(NSString *)cap;
 - (void)addMine:(UIImage *)img;
 - (void)addMine:(UIImage *)img sid:(NSString *)sid;

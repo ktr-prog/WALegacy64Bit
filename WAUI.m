@@ -1108,6 +1108,10 @@ static BOOL WASystemOwned(UIView *v) {                                       // 
     UIColor *d = WADarkBackground(bg);
     if (d != bg) { sys = WASystemOwned(self); if (!sys) [self wa_setBackgroundColor:d]; }
   }
+  if ([self isKindOfClass:[UITextField class]]) {
+    UITextField *tf = (UITextField *)self; UIColor *t = tf.textColor ? tf.textColor : [UIColor blackColor], *d = WADarkText(t);
+    if (d != t && !WASystemOwned(self)) tf.textColor = d;
+  }
   if ([self isKindOfClass:[UILabel class]] || [self isKindOfClass:[UITextView class]]) {
     UIColor *t = [(UILabel *)self textColor]; NSAttributedString *as = [(UILabel *)self attributedText];
     if (sys == -1) sys = WASystemOwned(self);
@@ -1135,6 +1139,16 @@ static BOOL WASystemOwned(UIView *v) {                                       // 
 - (void)wa_setTextColor:(UIColor *)c {
   if (c && !(self.window && WASystemOwned(self))) c = WADarkText(c);
   [self wa_setTextColor:c];
+}
+@end
+
+@interface UIButton (WADark)
+- (void)wa_setTitleColor:(UIColor *)c forState:(UIControlState)st;
+@end
+@implementation UIButton (WADark)
+- (void)wa_setTitleColor:(UIColor *)c forState:(UIControlState)st {
+  if (c && !(self.window && WASystemOwned(self))) c = WADarkText(c);
+  [self wa_setTitleColor:c forState:st];
 }
 @end
 
@@ -1180,6 +1194,7 @@ void WAInstallClassicLook(void) {
   WASwapInstance([UIView class], @selector(setBackgroundColor:), @selector(wa_setBackgroundColor:));
   WASwapInstance([UIView class], @selector(didMoveToWindow), @selector(wa_didMoveToWindow));
   WASwapInstance([UILabel class], @selector(setTextColor:), @selector(wa_setTextColor:));
+  WASwapInstance([UIButton class], @selector(setTitleColor:forState:), @selector(wa_setTitleColor:forState:));
   WASwapInstance([UINavigationBar class], @selector(setTintColor:), @selector(wa_setTintColor:));
   WASwapInstance([UIViewController class], @selector(viewDidLoad), @selector(wa_viewDidLoad));
 

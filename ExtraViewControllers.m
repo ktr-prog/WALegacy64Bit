@@ -550,7 +550,7 @@ static UIImage *StatusRing(UIImage *pic, BOOL seen, BOOL plus) {
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(rebuildStatuses) name:WAStoreChanged object:nil];   // new statuses show up while the screen is open
   self.tableView.rowHeight = 72; self.tableView.backgroundColor = [UIColor blackColor]; self.tableView.separatorInset = UIEdgeInsetsMake(0, 84, 0, 0);
   self.tableView.tableFooterView = [[UIView alloc] init];
-  if (@available(iOS 11.0, *)) { self.navigationController.navigationBar.prefersLargeTitles = YES; self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways; }
+  if (@available(iOS 11.0, *)) self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;   // compact title, no gap
   if ([UIRefreshControl class]) {                               // pull down: reconnect, fetch what the server kept for us, refresh the list
     UIRefreshControl *rc = [[UIRefreshControl alloc] init];
     [rc addTarget:self action:@selector(pullRefresh:) forControlEvents:UIControlEventValueChanged];
@@ -643,7 +643,7 @@ static NSString *Ago(NSDate *d) {
   l.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold]; l.textColor = WASecondaryText();
   return l;
 }
-- (CGFloat)tableView:(UITableView *)t heightForHeaderInSection:(NSInteger)s { return 34; }
+- (CGFloat)tableView:(UITableView *)t heightForHeaderInSection:(NSInteger)s { return s == 0 ? 0.01f : 34; }
 
 - (BOOL)tableView:(UITableView *)t canEditRowAtIndexPath:(NSIndexPath *)ip { return ip.section == 0 && ip.row < (NSInteger)[_mine count]; }
 - (NSString *)tableView:(UITableView *)t titleForDeleteConfirmationButtonForRowAtIndexPath:(NSIndexPath *)ip { return WAT(@"Elimina"); }
@@ -1181,6 +1181,11 @@ static const NSTimeInterval kStoryDuration = 5.0;
 - (void)tapped:(UITapGestureRecognizer *)g {
   if (_animating) return;
   CGPoint pt = [g locationInView:self.view];
+  if ([_caption.text length] && CGRectContainsPoint(_caption.frame, pt)) {      // a link in the caption opens in Safari
+    NSDataDetector *dd = [NSDataDetector dataDetectorWithTypes:NSTextCheckingTypeLink error:NULL];
+    NSTextCheckingResult *r = [dd firstMatchInString:_caption.text options:0 range:NSMakeRange(0, [_caption.text length])];
+    if (r.URL) { [self pauseTimer]; [[UIApplication sharedApplication] openURL:r.URL]; return; }
+  }
   if (pt.x > self.view.bounds.size.width * 0.33) [self showIndex:_idx + 1 direction:1];
   else if (_idx > 0) [self showIndex:_idx - 1 direction:-1];
   else [self showIndex:0 direction:0];
@@ -1206,6 +1211,8 @@ static const NSTimeInterval kStoryDuration = 5.0;
 - (void)finish {
   if (_closing) return; _closing = YES;
   [_timer invalidate]; _timer = nil;
+  [[WAStatusStore shared] persist];
+  [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:nil];     // the list greys the rings of what was seen
   [self dismissViewControllerAnimated:YES completion:nil];
 }
 - (void)dealloc { [_timer invalidate]; [[NSNotificationCenter defaultCenter] removeObserver:self]; }

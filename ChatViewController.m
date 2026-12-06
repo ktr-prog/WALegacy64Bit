@@ -374,6 +374,7 @@ static NSString *DocMimeFor(NSString *name) {
   CGFloat _lastTableW, _kbOver;
   BOOL _inTyping, _unknownShown, _unknownChecked;
   // header
+  UIVisualEffectView *_barBlur;
   UIView *_titleBox, *_head; CAGradientLayer *_headFade; UIButton *_backBtn; UIView *_rightGlass; UIView *_fieldGlass;
   CGFloat _headH;
   UILabel *_nameLabel, *_statusLabel;
@@ -419,9 +420,13 @@ static BOOL SameRun(WAMessage *a, WAMessage *b) {
   else if (n > _winLastN && _winLastN) _winLimit += n - _winLastN;      // new messages must not push older ones out of the window
   _winLastN = n;
   if (n > _winLimit) { msgs = [msgs subarrayWithRange:NSMakeRange(n - _winLimit, _winLimit)]; n = _winLimit; }
-  NSMutableSet *used = [NSMutableSet set];
+  NSMutableSet *used = [NSMutableSet set], *seenIds = [NSMutableSet set];
   while (i < n) {
     WAMessage *m = [msgs objectAtIndex:i];
+    if ([m.msgId length] && m.kind != WAKindSystem) {                              // the same message twice (history + live): shown once
+      if ([seenIds containsObject:m.msgId]) { i++; continue; }
+      [seenIds addObject:m.msgId];
+    }
     NSDate *d = m.date ? m.date : [NSDate date];
     if (!prev || !SameDay(prev, d)) [a addObject:[WAMessage dateSeparator:d]];
     if (!m.outgoing && !m.senderPhone && !_chat.isGroup && [_chat.phone length] && m.kind == WAKindAudio) m.senderPhone = _chat.phone;   // thumbnail of the voice note
@@ -553,6 +558,9 @@ static BOOL SameRun(WAMessage *a, WAMessage *b) {
   [_sendBtn addTarget:self action:@selector(sendText) forControlEvents:UIControlEventTouchUpInside];
   _sendBtn.hidden = YES;
   [_bar addSubview:_sendBtn];
+  _barBlur = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];     // the bubbles blur behind the input row
+  _barBlur.userInteractionEnabled = NO;
+  [self.view addSubview:_barBlur];
   [self.view addSubview:_bar];
   [self buildBlockBar];
 }
@@ -928,6 +936,7 @@ static UIImage *SearchGlyph(void) {
   CGFloat barY = h - kBarH - below;
   if (!_headH) [self updateHeader];
   _bar.frame = CGRectMake(0, barY, w, kBarH);
+  _barBlur.frame = CGRectMake(0, barY - rh - 2, w, h - barY + rh + 2);
   _replyBar.frame = CGRectMake(0, barY - rh, w, rh);
   _unknownBar.frame = CGRectMake(0, _headH, w, uh);
   if (_searchBox) _searchBox.frame = CGRectMake(0, _headH + uh, w, 44);
@@ -1000,6 +1009,12 @@ static BOOL sSwipeDeleting;
     return;
   }
   NSArray *old = _items;
+  // where the reader is: near the bottom (new messages scroll into view), else the first message on screen stays put
+  CGFloat fromBottom = _table.contentSize.height + _table.contentInset.bottom - _table.contentOffset.y - _table.bounds.size.height;
+  BOOL atBottom = fromBottom < 140;
+  NSIndexPath *anchorIp = [[_table indexPathsForVisibleRows] count] > 1 ? [[_table indexPathsForVisibleRows] objectAtIndex:1] : [[_table indexPathsForVisibleRows] firstObject];
+  id anchor = (anchorIp && (NSUInteger)anchorIp.row < [old count]) ? [old objectAtIndex:anchorIp.row] : nil;
+  CGFloat anchorY = anchorIp ? [_table rectForRowAtIndexPath:anchorIp].origin.y - _table.contentOffset.y : 0;
   [self rebuildItems];
   NSUInteger oc = [old count], nc = [_items count];
   BOOL visible = (self.view.window != nil);
@@ -1008,6 +1023,11 @@ static BOOL sSwipeDeleting;
   for (NSUInteger i = 0; i < MIN(oc, nc) && prefix; i++) prefix = SameItem([old objectAtIndex:i], [_items objectAtIndex:i]);
   if (!consistent || !prefix || nc < oc) {
     [_table reloadData];
+    if (atBottom) [self scrollBottom:NO];
+    else if (anchor) {                                                            // keep the same message at the same place
+      NSUInteger ni = [_items indexOfObjectIdenticalTo:anchor];
+      if (ni != NSNotFound) { [_table layoutIfNeeded]; CGFloat y = [_table rectForRowAtIndexPath:[NSIndexPath indexPathForRow:ni inSection:0]].origin.y - anchorY; [_table setContentOffset:CGPointMake(0, y) animated:NO]; }
+    }
   } else if (nc > oc) {            // insert only the new rows: existing bubbles never reload, so none flicker
     if ((NSUInteger)[_table numberOfRowsInSection:0] == oc) {
       NSMutableArray *ips = [NSMutableArray array];
@@ -1016,7 +1036,7 @@ static BOOL sSwipeDeleting;
     } else {
       [_table reloadData];
     }
-    [self scrollBottom:YES];
+    if (atBottom) [self scrollBottom:YES];                                         // reading further up: stay there
   } else {                         // same rows: delivery ticks / map preview changed, refresh the visible bubbles only
     NSArray *vis = [_table indexPathsForVisibleRows];
     if ([vis count]) { CGPoint ko = _table.contentOffset; [_table reloadRowsAtIndexPaths:vis withRowAnimation:UITableViewRowAnimationNone]; if (_table.contentOffset.y != ko.y) [_table setContentOffset:ko animated:NO]; }
@@ -1028,9 +1048,10 @@ static BOOL sSwipeDeleting;
 - (void)typingChanged:(NSNotification *)n {
   if (n.object != _chat) return;
   _inTyping = [[[n userInfo] objectForKey:@"typing"] boolValue];
+  CGFloat fromBottom = _table.contentSize.height + _table.contentInset.bottom - _table.contentOffset.y - _table.bounds.size.height;
   [self updateFooter];
   [self refreshStatus];
-  [self scrollBottom:YES];
+  if (fromBottom < 140) [self scrollBottom:YES];                                // only when the reader is at the end
 }
 
 - (void)toggleEmoji {

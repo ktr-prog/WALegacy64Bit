@@ -366,14 +366,23 @@ static int sSaveGen = 0; static BOOL sSaveBusy = NO, sSaveAgain = NO;
   [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:c];
   return c;
 }
+static NSString *WAPicDir(void);
 static NSString *PicPath(WAChat *c) {
   NSString *k = c.isGroup ? c.groupJid : c.phone; if (![k length]) return nil;
   NSMutableString *s = [NSMutableString string]; NSUInteger i;
   for (i = 0; i < [k length]; i++) { unichar ch = [k characterAtIndex:i]; if ((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) [s appendFormat:@"%C", ch]; }
-  return [[WASettings documentsPath] stringByAppendingPathComponent:[NSString stringWithFormat:@"pp_%@.jpg", s]];
+  return [WAPicDir() stringByAppendingPathComponent:[NSString stringWithFormat:@"pp_%@.jpg", s]];
 }
 static NSMutableDictionary *gPeople;
-static NSString *PersonPath(NSString *d) { return [[WASettings documentsPath] stringByAppendingPathComponent:[NSString stringWithFormat:@"pp_%@.jpg", d]]; }
+// Profile pictures live in Documents/Profile Pictures (moved there from the top folder on first use).
+static NSString *WAPicDir(void) {
+  NSString *d = [[WASettings documentsPath] stringByAppendingPathComponent:@"Profile Pictures"];
+  static BOOL made = NO; if (!made) { made = YES; [[NSFileManager defaultManager] createDirectoryAtPath:d withIntermediateDirectories:YES attributes:nil error:NULL];
+    for (NSString *f in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:[WASettings documentsPath] error:NULL])
+      if ([f hasPrefix:@"pp_"] && [f hasSuffix:@".jpg"]) [[NSFileManager defaultManager] moveItemAtPath:[[WASettings documentsPath] stringByAppendingPathComponent:f] toPath:[d stringByAppendingPathComponent:f] error:NULL]; }
+  return d;
+}
+static NSString *PersonPath(NSString *d) { return [WAPicDir() stringByAppendingPathComponent:[NSString stringWithFormat:@"pp_%@.jpg", d]]; }
 + (UIImage *)personPhotoForPhone:(NSString *)digits {
   if (![digits length]) return nil;
   if (!gPeople) gPeople = [NSMutableDictionary dictionary];
@@ -390,7 +399,7 @@ static NSString *PersonPath(NSString *d) { return [[WASettings documentsPath] st
 + (void)setPersonPhoto:(UIImage *)img forPhone:(NSString *)digits {
   if (!img || ![digits length]) return;
   if (!gPeople) gPeople = [NSMutableDictionary dictionary];
-  UIImage *sc = (img.size.width <= 160 && img.size.height <= 160) ? img : [WAUI scaled:img max:160]; if (!sc) sc = img;
+  UIImage *sc = (img.size.width <= 640 && img.size.height <= 640) ? img : [WAUI scaled:img max:640]; if (!sc) sc = img;     // the full picture
   [gPeople setObject:sc forKey:digits];
   NSString *pp = PersonPath(digits);
   dispatch_async(WAPhotoIOQueue(), ^{ @autoreleasepool { [UIImageJPEGRepresentation(sc, 0.8) writeToFile:pp atomically:YES]; } });     // encoding + writing on the main thread made the app stutter after a sync
@@ -418,7 +427,7 @@ static NSString *PersonPath(NSString *d) { return [[WASettings documentsPath] st
 }
 - (void)setPhoto:(UIImage *)img forChat:(WAChat *)c {
   if (!img || !c) return;
-  UIImage *sc = (img.size.width <= 160 && img.size.height <= 160) ? img : [WAUI scaled:img max:160]; if (!sc) sc = img;
+  UIImage *sc = (img.size.width <= 640 && img.size.height <= 640) ? img : [WAUI scaled:img max:640]; if (!sc) sc = img;
   c.groupPhoto = sc;
   NSString *p = PicPath(c); if (p) dispatch_async(WAPhotoIOQueue(), ^{ @autoreleasepool { [UIImageJPEGRepresentation(sc, 0.8) writeToFile:p atomically:YES]; } });
   [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:c];
@@ -998,7 +1007,12 @@ static NSString *const kWASessionOldFallback = @"waSessionFallback";   // plaint
   for (WAStatus *e in self.items) if (!e.mine && [e.name isEqualToString:name] && [e.date isEqualToDate:d]) return;
   WAStatus *s = [[WAStatus alloc] init];
   s.name = name; s.caption = cap; s.image = img; s.date = d ? d : [NSDate date]; s.mine = [name isEqualToString:WAT(@"Tu")]; s.viewed = s.mine; s.sid = sid; s.phone = phone; s.videoPath = videoPath;
-  NSString *p = [[WASettings documentsPath] stringByAppendingPathComponent:[NSString stringWithFormat:@"status_rx_%.0f_%u.jpg", [[NSDate date] timeIntervalSince1970] * 1000, arc4random() % 1000]];
+  // in the contact's media folder: Media/<name>/Status
+  NSString *who = [[[name ? name : @"?" stringByReplacingOccurrencesOfString:@"/" withString:@"-"] stringByReplacingOccurrencesOfString:@":" withString:@"-"] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+  if (![who length] || [who hasPrefix:@"."]) who = @"Status";
+  NSString *sdir = [[[[WASettings documentsPath] stringByAppendingPathComponent:@"Media"] stringByAppendingPathComponent:who] stringByAppendingPathComponent:@"Status"];
+  [[NSFileManager defaultManager] createDirectoryAtPath:sdir withIntermediateDirectories:YES attributes:nil error:NULL];
+  NSString *p = [sdir stringByAppendingPathComponent:[NSString stringWithFormat:@"status_%.0f_%u.jpg", [[NSDate date] timeIntervalSince1970] * 1000, arc4random() % 1000]];
   [UIImageJPEGRepresentation(img, 0.8) writeToFile:p atomically:YES]; s.path = p;
   [self.items addObject:s]; [self sort]; [self persist];
   [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:nil];

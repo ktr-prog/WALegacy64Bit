@@ -73,9 +73,25 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   }
   _pvIcon.image = pi; _pvIcon.hidden = (pi == nil);
   BOOL showTick = (last && last.outgoing && last.kind != WAKindSystem);
-  _tick.hidden = !showTick;                                                    // tick(s) before my last message, like WhatsApp
+  _tick.hidden = YES;
   if (showTick) _tick.image = [WAUI ticksForState:last.state];
-  if (showTick) _tick.image = [WAUI ticksForState:last.state];
+  // ticks and the media icon go inside the preview text: a second line starts at the left edge, like any two-line preview
+  { NSMutableAttributedString *pv = [[NSMutableAttributedString alloc] init];
+    UIFont *pf = _preview.font;
+    NSArray *ims = [NSArray arrayWithObjects:(showTick ? [WAUI ticksForState:last.state] : [NSNull null]), (pi ? pi : (id)[NSNull null]), nil];
+    for (id im in ims) {
+      if (![im isKindOfClass:[UIImage class]]) continue;
+      NSTextAttachment *ta = [[NSTextAttachment alloc] init]; ta.image = im;
+      CGSize is = [(UIImage *)im size];
+      ta.bounds = CGRectMake(0, roundf((pf.capHeight - is.height) / 2), is.width, is.height);      // on the middle of the capitals
+      [pv appendAttributedString:[NSAttributedString attributedStringWithAttachment:ta]];
+      [pv appendAttributedString:[[NSAttributedString alloc] initWithString:@" " attributes:[NSDictionary dictionaryWithObject:pf forKey:NSFontAttributeName]]];
+    }
+    [pv appendAttributedString:[[NSAttributedString alloc] initWithString:(_preview.text ? _preview.text : @"") attributes:[NSDictionary dictionaryWithObjectsAndKeys:pf, NSFontAttributeName, WASecondaryText(), NSForegroundColorAttributeName, nil]]];
+    NSMutableParagraphStyle *ps = [[NSMutableParagraphStyle alloc] init]; ps.lineBreakMode = NSLineBreakByTruncatingTail;
+    [pv addAttribute:NSParagraphStyleAttributeName value:ps range:NSMakeRange(0, [pv length])];
+    _preview.attributedText = pv;
+    _tick.hidden = YES; _pvIcon.hidden = YES; }
   _date.text = last ? [WAUI listDate:[ch lastDate]] : @"";
   _date.textColor = WASecondaryText();
   _badge.hidden = (ch.unread <= 0);
@@ -100,8 +116,6 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   _name.frame = CGRectMake(tx, 9, MAX(20, _date.frame.origin.x - mw - 6 - tx), 21);
   // ticks and the media icon sit on the middle of the first preview line; the preview is top-aligned (one or two lines)
   CGFloat px = tx, ly = 31, lh = ceilf(_preview.font.lineHeight);
-  if (!_tick.hidden) { _tick.frame = CGRectMake(px, ly + floorf((lh - 12) / 2), 18, 12); px += 21; }
-  if (!_pvIcon.hidden) { CGSize is = _pvIcon.image.size; _pvIcon.frame = CGRectMake(px, ly + floorf((lh - is.height) / 2), is.width, is.height); px += is.width + 4; }
   CGFloat pw = MAX(20, w - 16 - px);
   CGFloat ph = MIN(ceilf([_preview sizeThatFits:CGSizeMake(pw, 100)].height), lh * 2 + 1);
   _preview.frame = CGRectMake(px, ly, pw, MAX(lh, ph));
@@ -237,7 +251,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   self.tableView.allowsSelectionDuringEditing = YES;
   _query = @"";
   self.title = WAT(@"Chats");                                                  // big title over the list, like Messages
-  if (@available(iOS 11.0, *)) { self.navigationController.navigationBar.prefersLargeTitles = YES; self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways; }
+  if (@available(iOS 11.0, *)) self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;      // compact title, no gap above the list
 
   UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(longPress:)];
   lp.minimumPressDuration = 0.6;
@@ -248,6 +262,22 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 - (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; }
 
 - (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; _search.tintColor = WAGreen(); [self reload]; }
+// The search field hides above the list: scrolled away at first, it shows when the list is pulled down, and a half-shown
+// field snaps open or shut, like Messages.
+- (void)viewDidAppear:(BOOL)animated {
+  [super viewDidAppear:animated];
+  static BOOL hidOnce = NO;
+  if (!hidOnce && ![_query length] && self.tableView.contentOffset.y <= -self.tableView.adjustedContentInset.top + 1) {
+    hidOnce = YES; [self.tableView setContentOffset:CGPointMake(0, -self.tableView.adjustedContentInset.top + 44) animated:NO];
+  }
+}
+- (void)scrollViewDidEndDragging:(UIScrollView *)sv willDecelerate:(BOOL)dec { if (!dec) [self snapSearch]; }
+- (void)scrollViewDidEndDecelerating:(UIScrollView *)sv { [self snapSearch]; }
+- (void)snapSearch {
+  if ([_search isFirstResponder]) return;
+  CGFloat top = -self.tableView.adjustedContentInset.top, y = self.tableView.contentOffset.y - top;
+  if (y > 0 && y < 44) [self.tableView setContentOffset:CGPointMake(0, top + (y < 22 ? 0 : 44)) animated:YES];
+}
 
 - (void)scheduleReload {
   [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(reload) object:nil];
