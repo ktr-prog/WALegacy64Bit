@@ -72,7 +72,7 @@ jobs:
           # or AppSync install is an ordinary app in its own container
           "$THEOS/toolchain/linux/iphone/bin/ldid" -S "ipa/Payload/WALegacy.app/WALegacy"
           # the symbols, to read the backtraces of Documents/startup.log
-          dsym=$(find .theos/obj -name 'WALegacy.app.dSYM' -type d | head -1)
+          dsym=$(find .theos/obj -name '*.dSYM' -type d | head -1)
           [ -n "$dsym" ] && (cd "$(dirname "$dsym")" && zip -qr9 "$GITHUB_WORKSPACE/ipa/WALegacy.dSYM.zip" "$(basename "$dsym")")
           (cd ipa && zip -qr9 "WALegacy-$version-iOS12.ipa" Payload)
           cp packages/*.deb ipa/ 2>/dev/null || true
