@@ -2145,7 +2145,8 @@ static NSData *Inflate(NSData *in) {
       NSString *dn = [name length] ? name : Str(PBGetBytes(cv, 38));
       if ([dn length]) { NSString *u = UserOf(jid), *nn = dn; dispatch_async(dispatch_get_main_queue(), ^{ [WAContacts setWAName:nn forPhone:u]; }); }
     }
-    NSMutableArray *msgs = [NSMutableArray array];
+    NSMutableArray *msgs = [NSMutableArray array], *loose = [NSMutableArray array];   // loose: reactions stored as messages of their own
+    NSString *cjid = jid;
     // cheap first pass: only the timestamps; then decode just the newest ones (a chat can hold thousands of messages)
     NSMutableData *refs = [NSMutableData data];
     PBEach(cv, 2, ^BOOL(const uint8_t *mq, size_t ml) {
@@ -2160,7 +2161,26 @@ static NSData *Inflate(NSData *in) {
       NSData *wmi = PBGetBytes(hm, 1); if (!wmi) continue;
       NSData *key = PBGetBytes(wmi, 1), *body = PBGetBytes(wmi, 2); if (!body) continue;
       uint64_t fm = 0, ts = 0; if (key) PBGetUInt(key, 2, &fm); PBGetUInt(wmi, 3, &ts);
-      int mt = 0; NSString *dest = nil; NSString *text = MsgText(body, &dest, &mt, 0); if (![text length]) continue;
+      int mt = 0; NSString *dest = nil; NSString *text = MsgText(body, &dest, &mt, 0);
+      if (![text length]) {                                                  // a reaction kept as its own history entry
+        NSData *rm = PBGetBytes(UnwrapMsg(body), 46), *rk = rm ? PBGetBytes(rm, 1) : nil;
+        NSString *rid = rk ? Str(PBGetBytes(rk, 3)) : nil, *re = rm ? Str(PBGetBytes(rm, 2)) : nil;
+        if ([rid length] && [re length]) {
+          NSString *rpart = key ? Str(PBGetBytes(key, 4)) : nil; if (![rpart length]) rpart = Str(PBGetBytes(wmi, 5)); if (![rpart length]) rpart = Str(PBGetBytes(key, 1));
+          NSString *who = fm ? WAT(@"You") : PartName(rpart, nil), *ph = fm ? @"" : ResolvePhone(rpart, nil);
+          [loose addObject:[NSDictionary dictionaryWithObjectsAndKeys:rid, @"rid", re, @"emoji", (who ? who : @"?"), @"who", (ph ? ph : @""), @"phone", nil]];
+        }
+        continue;
+      }
+      NSMutableArray *reacts = [NSMutableArray array];                       // WebMessageInfo.reactions: the tapbacks the phone already knows
+      for (NSData *rx in PBAll(wmi, 41)) {
+        NSData *rk = PBGetBytes(rx, 1); NSString *re = Str(PBGetBytes(rx, 2)); if (![re length]) continue;
+        uint64_t rfm = 0; if (rk) PBGetUInt(rk, 2, &rfm);
+        NSString *rpart = rk ? Str(PBGetBytes(rk, 4)) : nil; if (![rpart length] && rk) rpart = Str(PBGetBytes(rk, 1)); if (![rpart length]) rpart = cjid;
+        NSString *who = rfm ? WAT(@"You") : PartName(rpart, nil), *ph = rfm ? @"" : ResolvePhone(rpart, nil);
+        NSMutableArray *dup = [NSMutableArray array]; for (NSDictionary *o in reacts) if ([[o objectForKey:@"who"] isEqualToString:who]) [dup addObject:o]; [reacts removeObjectsInArray:dup];
+        [reacts addObject:[NSDictionary dictionaryWithObjectsAndKeys:(who ? who : @"?"), @"who", re, @"emoji", (ph ? ph : @""), @"phone", nil]];
+      }
       NSDictionary *hmed = nil;
       { NSDictionary *pm = ParseMedia(body, 0); NSString *pk = [pm objectForKey:@"kind"];
         if (([pk isEqualToString:@"image"] || [pk isEqualToString:@"video"] || [pk isEqualToString:@"audio"]) && [[pm objectForKey:@"mediaKey"] length] && ([[pm objectForKey:@"directPath"] length] || [[pm objectForKey:@"url"] length])) {
@@ -2171,7 +2191,7 @@ static NSData *Inflate(NSData *in) {
         if ([[pmed objectForKey:@"kind"] isEqualToString:@"poll"] && [[pmed objectForKey:@"secret"] length] == 32) {
           polld = [NSMutableDictionary dictionaryWithObjectsAndKeys:[pmed objectForKey:@"name"], @"pname", [pmed objectForKey:@"options"], @"popts", [pmed objectForKey:@"secret"], @"psec", nil];
           NSMutableArray *pv = [NSMutableArray array];
-          for (NSData *u in PBAll(wmi, 65)) {                        // WebMessageInfo.pollUpdates: votes already decrypted by the phone
+          for (NSData *u in [PBAll(wmi, 45) arrayByAddingObjectsFromArray:PBAll(wmi, 65)]) {                        // WebMessageInfo.pollUpdates: votes already decrypted by the phone
             NSData *uk = PBGetBytes(u, 1), *vt = PBGetBytes(u, 2); if (!vt) continue;
             uint64_t ufm = 0; if (uk) PBGetUInt(uk, 2, &ufm);
             NSString *upart = uk ? Str(PBGetBytes(uk, 4)) : nil; if (![upart length]) upart = Str(PBGetBytes(u, 5));
@@ -2181,12 +2201,12 @@ static NSData *Inflate(NSData *in) {
           [polld setObject:pv forKey:@"pvotes"];
         } }
       [msgs addObject:[NSDictionary dictionaryWithObjectsAndKeys:(hmed ? hmed : [NSDictionary dictionary]), @"media", (polld ? polld : [NSDictionary dictionary]), @"poll", text, @"text", [NSNumber numberWithBool:fm != 0], @"mine", [NSNumber numberWithUnsignedLongLong:ts], @"ts", [NSNumber numberWithInt:mt], @"tag",
-        (key ? (Str(PBGetBytes(key, 3)) ? Str(PBGetBytes(key, 3)) : @"") : @""), @"id", (part ? part : @""), @"part", nil]];
+        (key ? (Str(PBGetBytes(key, 3)) ? Str(PBGetBytes(key, 3)) : @"") : @""), @"id", (part ? part : @""), @"part", reacts, @"reacts", nil]];
     }
     [msgs sortUsingComparator:^NSComparisonResult(id a, id b) { return [[a objectForKey:@"ts"] compare:[b objectForKey:@"ts"]]; }];
     if ([msgs count] > 40) [msgs removeObjectsInRange:NSMakeRange(0, [msgs count] - 40)];
     total += (int)[msgs count];
-    [convs addObject:[NSDictionary dictionaryWithObjectsAndKeys:jid, @"jid", (name ? name : @""), @"name", msgs, @"msgs", nil]];
+    [convs addObject:[NSDictionary dictionaryWithObjectsAndKeys:jid, @"jid", (name ? name : @""), @"name", msgs, @"msgs", loose, @"loose", nil]];
   } return YES; });
   LiveLog([NSString stringWithFormat:@"cronologia: %lu chat, %d messaggi da importare (%d senza numero)", (unsigned long)[convs count], total, skipped]);
   dispatch_async(dispatch_get_main_queue(), ^{ [self applyHistConvs:convs from:0 total:total]; });
@@ -2233,11 +2253,21 @@ static NSData *Inflate(NSData *in) {
             m.mediaTag = 0; m.pendingDl = hm;
           } }
         if ([xid length]) m.msgId = xid;
+        if ([[md objectForKey:@"reacts"] count]) m.reactions = [NSMutableArray arrayWithArray:[md objectForKey:@"reacts"]];
         if (mine) m.state = WAMsgDelivered;
         else if (grp && [[md objectForKey:@"part"] length]) { m.senderPhone = ResolvePhone([md objectForKey:@"part"], nil); m.senderName = PartName([md objectForKey:@"part"], nil); m.showSender = YES; }
         [c.messages addObject:m]; added = YES;
       }
       if (added) [c.messages sortUsingComparator:^NSComparisonResult(WAMessage *a, WAMessage *b) { return [a.date compare:b.date]; }];
+      for (NSDictionary *lr in [cv objectForKey:@"loose"]) {                   // reactions that came as their own entries: onto their message
+        for (WAMessage *x in c.messages) {
+          if (![x.msgId isEqualToString:[lr objectForKey:@"rid"]]) continue;
+          NSMutableArray *keep = [NSMutableArray array];
+          for (NSDictionary *r in x.reactions) if (![[r objectForKey:@"who"] isEqualToString:[lr objectForKey:@"who"]]) [keep addObject:r];
+          [keep addObject:[NSDictionary dictionaryWithObjectsAndKeys:[lr objectForKey:@"who"], @"who", [lr objectForKey:@"emoji"], @"emoji", [lr objectForKey:@"phone"], @"phone", nil]];
+          x.reactions = keep; break;
+        }
+      }
       }
 }
 - (void)applyHistConvs:(NSArray *)convs from:(NSUInteger)from total:(int)total {

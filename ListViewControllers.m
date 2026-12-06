@@ -87,7 +87,9 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
       [pv appendAttributedString:[NSAttributedString attributedStringWithAttachment:ta]];
       [pv appendAttributedString:[[NSAttributedString alloc] initWithString:@" " attributes:[NSDictionary dictionaryWithObject:pf forKey:NSFontAttributeName]]];
     }
-    [pv appendAttributedString:[[NSAttributedString alloc] initWithString:(_preview.text ? _preview.text : @"") attributes:[NSDictionary dictionaryWithObjectsAndKeys:pf, NSFontAttributeName, WASecondaryText(), NSForegroundColorAttributeName, nil]]];
+    { NSString *pt = _preview.text ? _preview.text : @"";
+      NSAttributedString *ea = [WAUI emojiAttributed:pt font:pf color:WASecondaryText()];          // emoji newer than iOS 12: pictures here too
+      [pv appendAttributedString:ea ? ea : [[NSAttributedString alloc] initWithString:pt attributes:[NSDictionary dictionaryWithObjectsAndKeys:pf, NSFontAttributeName, WASecondaryText(), NSForegroundColorAttributeName, nil]]]; }
     NSMutableParagraphStyle *ps = [[NSMutableParagraphStyle alloc] init]; ps.lineBreakMode = NSLineBreakByTruncatingTail;
     [pv addAttribute:NSParagraphStyleAttributeName value:ps range:NSMakeRange(0, [pv length])];
     _preview.attributedText = pv;
@@ -251,7 +253,8 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   self.tableView.allowsSelectionDuringEditing = YES;
   _query = @"";
   self.title = WAT(@"Chats");                                                  // big title over the list, like Messages
-  if (@available(iOS 11.0, *)) self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
+  if (@available(iOS 11.0, *)) { self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever; self.tableView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentAlways; }   // the title lives in the list itself
+  self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;   // drag the list down: the search keyboard follows and closes
 
   UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(longPress:)];
   lp.minimumPressDuration = 0.6;
@@ -291,7 +294,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   CGFloat W = host.bounds.size.width, H = host.bounds.size.height, sb = 0;
   if (@available(iOS 11.0, *)) sb = host.safeAreaInsets.bottom;
   CGFloat capTop = H - sb - 7 - 50;                                                // the tab capsule's top edge
-  _composeBtn.frame = CGRectMake(W - 16 - 56, capTop - 6 - 56, 56, 56);
+  _composeBtn.frame = CGRectMake(W - 16 - 56, capTop - 2 - 56, 56, 56);
   [host bringSubviewToFront:_composeBtn];
 }
 

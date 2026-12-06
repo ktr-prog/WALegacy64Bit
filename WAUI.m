@@ -863,8 +863,12 @@ static void WAFetchTwemoji(NSString *cluster) {
       UIImage *img = [UIImage imageWithContentsOfFile:path];
       if (img) {
         NSTextAttachment *ta = [[NSTextAttachment alloc] init]; ta.image = img;
-        CGFloat h = font.lineHeight * 0.92f;
-        ta.bounds = CGRectMake(0, font.descender * 0.6f, h, h);
+        // as big as the system's own emoji in this font, on the same middle line
+        static NSMutableDictionary *sW; if (!sW) sW = [NSMutableDictionary dictionary];
+        NSNumber *kw = [sW objectForKey:[NSNumber numberWithFloat:font.pointSize]];
+        if (!kw) { kw = [NSNumber numberWithFloat:[@"\U0001F600" sizeWithAttributes:[NSDictionary dictionaryWithObject:font forKey:NSFontAttributeName]].width]; [sW setObject:kw forKey:[NSNumber numberWithFloat:font.pointSize]]; }
+        CGFloat h = [kw floatValue]; if (h < font.pointSize) h = font.pointSize * 1.2f;
+        ta.bounds = CGRectMake(0, roundf((font.ascender + font.descender - h) / 2), h, h);
         [out appendAttributedString:[NSAttributedString attributedStringWithAttachment:ta]];
       } else { WAFetchTwemoji(cl); [out appendAttributedString:[[NSAttributedString alloc] initWithString:@"\u25CC" attributes:at]]; }
       replaced = YES;
@@ -1190,6 +1194,13 @@ void WALayoutTabCapsule(UITabBar *tb) {
   fade.frame = CGRectMake(0, capY - 10, w, h - capY + 10 + 40);
   CAGradientLayer *g = (CAGradientLayer *)[fade.layer.sublayers firstObject];
   [CATransaction begin]; [CATransaction setDisableActions:YES]; g.frame = fade.bounds; [CATransaction commit];
+  if (@available(iOS 10.0, *)) {                                                     // the items a little in from the capsule's ends
+    NSUInteger n = MAX((NSUInteger)1, [tb.items count]);
+    CGFloat iw = floorf((w - 24 - 2 * 16) / n);
+    if (tb.itemPositioning != UITabBarItemPositioningCentered) tb.itemPositioning = UITabBarItemPositioningCentered;
+    if (fabs(tb.itemWidth - iw) > 0.5) tb.itemWidth = iw;
+    if (tb.itemSpacing < 0.00005f) tb.itemSpacing = 0.0001f;
+  }
   CGFloat shift = (49 - 25) - (capY + 25);                                         // items sit centred in the top 49 pt: move them into the capsule
   for (UITabBarItem *it in tb.items) {
     if (fabs(it.titlePositionAdjustment.vertical + shift) > 0.5) {
@@ -1229,7 +1240,11 @@ void WALayoutTabCapsule(UITabBar *tb) {
     }
     WALayoutTabCapsule(tb);
   }
-  if ([self isKindOfClass:[UITableViewController class]]) self.extendedLayoutIncludesOpaqueBars = YES;   // otherwise the big title snaps instead of shrinking
+  if ([self isKindOfClass:[UITableViewController class]]) {
+    self.extendedLayoutIncludesOpaqueBars = YES;
+    UITableView *tv = ((UITableViewController *)self).tableView;                   // real heights only: estimates make the list jump near the top
+    tv.estimatedRowHeight = 0; tv.estimatedSectionHeaderHeight = 0; tv.estimatedSectionFooterHeight = 0;
+  }   // otherwise the big title snaps instead of shrinking
   if (![self isKindOfClass:[UITableViewController class]] && ![NSStringFromClass([self class]) isEqualToString:@"ChatViewController"] &&
       [NSStringFromClass([self class]) rangeOfString:@"UI"].location != 0 && [NSStringFromClass([self class]) rangeOfString:@"_"].location != 0)
     self.edgesForExtendedLayout = UIRectEdgeNone;
