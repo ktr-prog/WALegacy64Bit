@@ -3,6 +3,7 @@ name: Build iOS 12 IPA
 on:
   push:
     branches: [main, master]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -10,6 +11,8 @@ jobs:
   build:
     # 22.04: the Theos toolchain for Linux links against libtinfo5, which 24.04 no longer ships
     runs-on: ubuntu-22.04
+    permissions:
+      contents: write
     env:
       THEOS: ${{ github.workspace }}/theos
     steps:
@@ -104,3 +107,12 @@ jobs:
             ipa/*.deb
             ipa/*.dSYM.zip
           if-no-files-found: error
+
+      # a tag v... publishes the IPA and the deb as a GitHub release
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" ipa/*.ipa ipa/*.deb \
+            --repo "$GITHUB_REPOSITORY" --title "WALegacy $GITHUB_REF_NAME" --notes-file .github/release-notes.md
