@@ -796,6 +796,8 @@ static UIImage *SearchGlyph(void) {
 - (UIStatusBarStyle)preferredStatusBarStyle { return UIStatusBarStyleLightContent; }
 
 - (void)viewWillDisappear:(BOOL)animated {
+  [self.view endEditing:YES];                                                  // the keyboard leaves with the chat (no keyboard sliding over the list)
+  [_field resignFirstResponder];
   [super viewWillDisappear:animated];
   if (![self.navigationController.topViewController isKindOfClass:[ChatViewController class]]) [self.navigationController setNavigationBarHidden:NO animated:animated];
   if ([[WAStore shared].openChatId isEqualToString:_chat.chatId]) [WAStore shared].openChatId = nil;
@@ -1096,6 +1098,13 @@ static BOOL sSwipeDeleting;
   if (!c) c = [[WAMessageCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"m"];
   WAMessage *m = [self itemAtRow:ip.row];
   if (m) [c configure:m width:t.bounds.size.width];
+  // an old photo / video / voice note from the history: fetched now that it is on screen (or read from Documents/Media)
+  NSArray *parts = (m.kind == WAKindAlbum) ? m.albumItems : (m ? [NSArray arrayWithObject:m] : nil);
+  for (WAMessage *pm in parts)
+    if (pm.pendingDl && !pm.dlBusy && ![pm.mediaFile length] && [[pm.pendingDl objectForKey:@"lazy"] boolValue] && [WAPairing live]) {
+      NSMutableDictionary *md = [NSMutableDictionary dictionaryWithDictionary:pm.pendingDl]; [md removeObjectForKey:@"lazy"];
+      [[WAPairing live] startMediaDownload:pm chat:_chat media:md];
+    }
   return c;
 }
 

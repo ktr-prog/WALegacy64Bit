@@ -66,4 +66,5 @@ UIImage *WAMessageBubble(UIColor *fill, BOOL right);
 extern BOOL gWARecording;                                   // a voice note is being recorded: no incoming-message sounds
 @interface WAUI (Emoji)
 + (NSString *)emojiFix:(NSString *)s;     // emoji newer than iOS 6 -> the nearest one iOS 6 can draw (no more empty squares)
++ (NSAttributedString *)emojiAttributed:(NSString *)text font:(UIFont *)font color:(UIColor *)color;   // newer emoji as Twemoji pictures (nil: none needed)
 @end

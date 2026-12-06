@@ -295,24 +295,25 @@ static NSString *sCurChat = nil;
   NSString *key = [NSString stringWithFormat:@"%@|%.0f", name ? name : @"", s];
   UIImage *hit = [cache objectForKey:key];
   if (hit) return hit;
-  static const CGFloat pal[6][6] = {
-    {240,176,96, 224,144,58}, {124,199,133, 74,154,85}, {176,138,224, 138,95,192},
-    {224,120,144, 201,80,107}, {111,176,224, 63,143,196}, {168,184,96, 123,138,58}};
-  NSUInteger idx = [name length] ? ([name characterAtIndex:0] % 6) : 0;
-  const CGFloat *q = pal[idx];
-  UIGraphicsBeginImageContextWithOptions(CGSizeMake(s, s), NO, 0);
-  CGContextRef c = UIGraphicsGetCurrentContext();
-  UIBezierPath *p = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(0.5, 0.5, s - 1, s - 1) cornerRadius:s * 0.12];
-  CGContextSaveGState(c);
-  [p addClip];
-  [self fillRect:CGRectMake(0, 0, s, s) top:WA_RGB(q[0], q[1], q[2]) bottom:WA_RGB(q[3], q[4], q[5])];
-  CGContextRestoreGState(c);
-  [[UIColor colorWithRed:0 green:0 blue:0 alpha:0.35] setStroke];
-  [p stroke];
-  NSString *ini = [name length] ? [[name substringToIndex:1] uppercaseString] : @"?";
-  [[UIColor whiteColor] set];
-  [ini drawInRect:CGRectMake(0, s * 0.2, s, s * 0.7) withFont:[UIFont boldSystemFontOfSize:s * 0.5]
-    lineBreakMode:NSLineBreakByClipping alignment:NSTextAlignmentCenter];
+  // Messages monogram: grey gradient filling the whole square (the views clip it round), white initials
+  UIGraphicsBeginImageContextWithOptions(CGSizeMake(s, s), YES, 0);
+  [self fillRect:CGRectMake(0, 0, s, s) top:WA_RGB(166, 171, 184) bottom:WA_RGB(132, 137, 150)];
+  NSMutableString *ini = [NSMutableString string];
+  for (NSString *w in [[name ? name : @"" stringByReplacingOccurrencesOfString:@"~" withString:@""] componentsSeparatedByString:@" "]) {
+    if (![w length] || [ini length] >= 2) continue;
+    unichar ch = [w characterAtIndex:0];
+    if ([[NSCharacterSet letterCharacterSet] characterIsMember:ch]) [ini appendString:[[w substringToIndex:1] uppercaseString]];
+  }
+  UIFont *f = [UIFont systemFontOfSize:s * 0.42f weight:UIFontWeightSemibold];
+  if (![ini length]) {                                                          // no letters (a number): the person silhouette
+    [[UIColor whiteColor] setFill];
+    [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(s * 0.34f, s * 0.2f, s * 0.32f, s * 0.32f)] fill];
+    [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(s * 0.17f, s * 0.58f, s * 0.66f, s * 0.6f)] fill];
+  } else {
+    NSDictionary *at = [NSDictionary dictionaryWithObjectsAndKeys:f, NSFontAttributeName, [UIColor whiteColor], NSForegroundColorAttributeName, nil];
+    CGSize ts = [ini sizeWithAttributes:at];
+    [ini drawAtPoint:CGPointMake((s - ts.width) / 2, (s - ts.height) / 2) withAttributes:at];
+  }
   UIImage *img = UIGraphicsGetImageFromCurrentImageContext();
   UIGraphicsEndImageContext();
   if (img) [cache setObject:img forKey:key];
@@ -398,8 +399,16 @@ static NSString *sCurChat = nil;
 
 #pragma mark - Chat chrome (wallpaper, ticks, input bar, header icons)
 
+// Text follows the system text size (Settings > Display & Brightness > Text Size), as in Messages.
 + (CGFloat)fs:(CGFloat)size {
-  return (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad) ? floorf(size * 1.12f) : size;
+  static CGFloat k = 0; static NSString *lastCat = nil;
+  NSString *cat = [UIApplication sharedApplication].preferredContentSizeCategory;
+  if (!k || ![cat isEqualToString:lastCat]) {
+    lastCat = cat;
+    k = [UIFont preferredFontForTextStyle:UIFontTextStyleBody].pointSize / 17.0f;
+    k = MAX(0.82f, MIN(1.4f, k));
+  }
+  return roundf(size * k * ((UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad) ? 1.1f : 1));
 }
 
 // Original tiled doodle wallpaper (drawn in code, no third-party artwork): faint line icons on warm beige.
@@ -769,8 +778,81 @@ static BOOL EmojiOK(UTF32Char cp) {
   return ok;
 }
 @implementation WAUI (Emoji)
+
+// Emoji newer than the phone's font (iOS 12 knows Unicode 11): drawn as Twemoji pictures (CC-BY 4.0, jdecked/twemoji),
+// downloaded once into Documents/Emoji and read from there afterwards. Returns nil when the text needs none.
+static NSString *WAEmojiDir(void) {
+  NSString *d = [[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) objectAtIndex:0] stringByAppendingPathComponent:@"Emoji"];
+  [[NSFileManager defaultManager] createDirectoryAtPath:d withIntermediateDirectories:YES attributes:nil error:NULL];
+  return d;
+}
+static NSString *WATwemojiName(NSString *cluster, BOOL keepFE0F) {
+  NSMutableArray *parts = [NSMutableArray array]; NSUInteger i, n = [cluster length];
+  for (i = 0; i < n; i++) {
+    unichar c = [cluster characterAtIndex:i]; UTF32Char cp = c;
+    if (c >= 0xD800 && c <= 0xDBFF && i + 1 < n) { unichar lo = [cluster characterAtIndex:i + 1]; cp = 0x10000 + (((UTF32Char)c - 0xD800) << 10) + ((UTF32Char)lo - 0xDC00); i++; }
+    if (cp == 0xFE0F && !keepFE0F) continue;
+    [parts addObject:[NSString stringWithFormat:@"%x", (unsigned)cp]];
+  }
+  return [parts componentsJoinedByString:@"-"];
+}
+static BOOL WAClusterMissing(NSString *cluster) {
+  NSUInteger i, n = [cluster length];
+  for (i = 0; i + 1 < n; i++) {
+    unichar c = [cluster characterAtIndex:i];
+    if (c >= 0xD83C && c <= 0xD83E) { unichar lo = [cluster characterAtIndex:i + 1]; if (lo < 0xDC00 || lo > 0xDFFF) continue;
+      UTF32Char cp = 0x10000 + (((UTF32Char)c - 0xD800) << 10) + ((UTF32Char)lo - 0xDC00);
+      if (!(cp >= 0x1F3FB && cp <= 0x1F3FF) && !EmojiOK(cp)) return YES; i++; }
+  }
+  return NO;
+}
+static NSMutableSet *sEmojiBusy;
+static void WAFetchTwemoji(NSString *cluster) {
+  NSString *name = WATwemojiName(cluster, [cluster rangeOfString:@"\u200d"].location != NSNotFound);
+  if (!sEmojiBusy) sEmojiBusy = [NSMutableSet set];
+  if ([sEmojiBusy containsObject:name]) return;
+  [sEmojiBusy addObject:name];
+  NSString *alt = WATwemojiName(cluster, NO), *path = [WAEmojiDir() stringByAppendingPathComponent:[WATwemojiName(cluster, NO) stringByAppendingString:@".png"]];
+  dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_LOW, 0), ^{
+    NSData *d = nil;
+    for (NSString *nm in [NSArray arrayWithObjects:name, alt, nil]) {
+      NSURL *u = [NSURL URLWithString:[NSString stringWithFormat:@"https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.1.0/assets/72x72/%@.png", nm]];
+      NSHTTPURLResponse *r = nil; NSData *got = [NSURLConnection sendSynchronousRequest:[NSURLRequest requestWithURL:u cachePolicy:NSURLRequestUseProtocolCachePolicy timeoutInterval:20] returningResponse:&r error:NULL];
+      if ([r statusCode] == 200 && [got length] > 32) { d = got; break; }
+    }
+    if (d) [d writeToFile:path atomically:YES];
+    dispatch_async(dispatch_get_main_queue(), ^{
+      if (d) [[NSNotificationCenter defaultCenter] postNotificationName:@"WAStoreChanged" object:nil];
+    });
+  });
+}
++ (NSAttributedString *)emojiAttributed:(NSString *)text font:(UIFont *)font color:(UIColor *)color {
+  if (!text || [[[UIDevice currentDevice] systemVersion] floatValue] < 10.0f) return nil;
+  BOOL any = NO; NSUInteger i, n = [text length];
+  for (i = 0; i < n; i++) { unichar ch = [text characterAtIndex:i]; if (ch >= 0xD83C && ch <= 0xD83E) { any = YES; break; } }
+  if (!any) return nil;
+  NSDictionary *at = [NSDictionary dictionaryWithObjectsAndKeys:font, NSFontAttributeName, color, NSForegroundColorAttributeName, nil];
+  NSMutableAttributedString *out = [[NSMutableAttributedString alloc] init];
+  __block BOOL replaced = NO;
+  [text enumerateSubstringsInRange:NSMakeRange(0, n) options:NSStringEnumerationByComposedCharacterSequences usingBlock:^(NSString *cl, NSRange r, NSRange er, BOOL *stop) {
+    if ([cl length] >= 2 && WAClusterMissing(cl)) {
+      NSString *path = [WAEmojiDir() stringByAppendingPathComponent:[WATwemojiName(cl, NO) stringByAppendingString:@".png"]];
+      UIImage *img = [UIImage imageWithContentsOfFile:path];
+      if (img) {
+        NSTextAttachment *ta = [[NSTextAttachment alloc] init]; ta.image = img;
+        CGFloat h = font.lineHeight * 0.92f;
+        ta.bounds = CGRectMake(0, font.descender * 0.6f, h, h);
+        [out appendAttributedString:[NSAttributedString attributedStringWithAttachment:ta]];
+      } else { WAFetchTwemoji(cl); [out appendAttributedString:[[NSAttributedString alloc] initWithString:@"\u25CC" attributes:at]]; }
+      replaced = YES;
+    } else [out appendAttributedString:[[NSAttributedString alloc] initWithString:cl attributes:at]];
+  }];
+  return replaced ? out : nil;
+}
 + (NSString *)emojiFix:(NSString *)s {
   NSUInteger n = [s length]; if (n < 2) return s;
+  // iOS 10+ draws skin tones and combined emoji itself; the few it lacks are drawn as Twemoji pictures (emojiAttributed:)
+  if ([[[UIDevice currentDevice] systemVersion] floatValue] >= 10.0f) return s;
   BOOL any = NO; NSUInteger i;
   for (i = 0; i < n; i++) { unichar ch = [s characterAtIndex:i]; if (ch >= 0xD83C && ch <= 0xD83E) { any = YES; break; } }
   if (!any) return s;
@@ -843,7 +925,7 @@ BOOL WAFlatUIKit(void) {
 
 #pragma mark - iMessage look: true black, green, glass
 
-UIColor *WAGreen(void) { return WA_RGB(48, 209, 88); }        // the green of an SMS bubble in iOS dark mode
+UIColor *WAGreen(void) { return WA_RGB(36, 168, 72); }        // SMS green, a shade darker so white text reads well
 UIColor *WAIncomingGray(void) { return WA_RGB(38, 38, 41); }
 UIColor *WASecondaryText(void) { return WA_RGB(142, 142, 147); }
 
@@ -861,9 +943,14 @@ UIView *WAGlassView(CGRect frame, CGFloat radius) {
 UIButton *WAGlassButton(CGRect frame, UIImage *glyph) {
   UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
   b.frame = frame;
-  UIView *g = WAGlassView(b.bounds, MIN(frame.size.width, frame.size.height) / 2);
-  g.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-  [b insertSubview:g atIndex:0];
+  CGFloat d = MIN(frame.size.width, frame.size.height);
+  UIGraphicsBeginImageContextWithOptions(CGSizeMake(d, d), NO, 0);             // the disc as background image: always under the glyph
+  UIBezierPath *disc = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(0.25f, 0.25f, d - 0.5f, d - 0.5f)];
+  [WA_RGB(28, 28, 30) setFill]; [disc fill];
+  [[UIColor colorWithWhite:1 alpha:0.14f] setStroke]; disc.lineWidth = 0.5f; [disc stroke];
+  UIImage *bg = [UIGraphicsGetImageFromCurrentImageContext() resizableImageWithCapInsets:UIEdgeInsetsMake(d / 2, d / 2, d / 2, d / 2)];
+  UIGraphicsEndImageContext();
+  [b setBackgroundImage:bg forState:UIControlStateNormal];
   if (glyph) [b setImage:glyph forState:UIControlStateNormal];
   b.adjustsImageWhenHighlighted = YES;
   return b;

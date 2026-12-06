@@ -69,8 +69,32 @@ static NSData *Expand(NSData *mediaKey, NSString *info) {
   return ct;
 }
 
+// Every photo, video, voice note and sticker, once downloaded, is kept decrypted in Documents/Media (visible in the Files
+// app) under a name made from its media key: seen again, it is read from there and never downloaded again.
++ (NSString *)localPathFor:(NSDictionary *)media {
+  NSString *kind = [media objectForKey:@"kind"]; NSData *key = [media objectForKey:@"mediaKey"];
+  if (![key isKindOfClass:[NSData class]] || [key length] < 16) return nil;
+  NSString *dir = nil, *ext = nil;
+  BOOL sticker = [[media objectForKey:@"sticker"] boolValue];
+  if ([kind isEqualToString:@"image"]) { dir = sticker ? @"Stickers" : @"Photos"; ext = sticker ? @"webp" : @"jpg"; }
+  else if ([kind isEqualToString:@"video"]) { dir = @"Videos"; ext = @"mp4"; }
+  else if ([kind isEqualToString:@"audio"]) { dir = @"Audio"; ext = @"ogg"; }
+  else if ([kind isEqualToString:@"sticker"]) { dir = @"Stickers"; ext = @"webp"; }
+  else return nil;                                                              // documents have their own folder, history is not media
+  NSData *h = [self sha256:key]; const uint8_t *b = [h bytes]; NSMutableString *hex = [NSMutableString string]; int i;
+  for (i = 0; i < 10; i++) [hex appendFormat:@"%02x", b[i]];
+  NSString *docs = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) objectAtIndex:0];
+  NSString *folder = [[docs stringByAppendingPathComponent:@"Media"] stringByAppendingPathComponent:dir];
+  [[NSFileManager defaultManager] createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:NULL];
+  return [folder stringByAppendingPathComponent:[NSString stringWithFormat:@"WA-%@.%@", hex, ext]];
+}
+
 + (void)download:(NSDictionary *)media completion:(void (^)(NSData *, NSString *))done {
   dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+    NSString *local = [self localPathFor:media];
+    NSData *kept = local ? [NSData dataWithContentsOfFile:local] : nil;
+    if ([kept length]) { dispatch_async(dispatch_get_main_queue(), ^{ done(kept, nil); }); return; }
+
     NSString *url = [media objectForKey:@"url"], *dp = [media objectForKey:@"directPath"];
     NSMutableArray *cands = [NSMutableArray array];
     if ([url length]) [cands addObject:url];
@@ -92,6 +116,7 @@ static NSData *Expand(NSData *mediaKey, NSString *info) {
         if (!plain) err = e2;
       }
     }
+    if ([plain length] && local) [plain writeToFile:local atomically:YES];
     dispatch_async(dispatch_get_main_queue(), ^{ done(plain, err); });
   });
 }

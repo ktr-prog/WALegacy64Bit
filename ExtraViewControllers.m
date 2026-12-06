@@ -9,10 +9,34 @@
 #import "WAPairing.h"
 #import "WASignal.h"
 #import "AppDelegate.h"
+#import <Contacts/Contacts.h>
+#import <ContactsUI/ContactsUI.h>
+
+// A picture full screen on black: pinch to zoom, tap to close.
+@interface WAFullPhotoViewController : UIViewController <UIScrollViewDelegate> { UIImage *_img; UIScrollView *_sv; UIImageView *_iv; }
+- (id)initWithImage:(UIImage *)img;
+@end
+@implementation WAFullPhotoViewController
+- (id)initWithImage:(UIImage *)img { self = [super init]; if (self) { _img = img; self.modalTransitionStyle = UIModalTransitionStyleCrossDissolve; } return self; }
+- (void)viewDidLoad {
+  [super viewDidLoad];
+  self.view.backgroundColor = [UIColor blackColor];
+  _sv = [[UIScrollView alloc] initWithFrame:self.view.bounds];
+  _sv.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+  _sv.delegate = self; _sv.minimumZoomScale = 1; _sv.maximumZoomScale = 4; _sv.showsVerticalScrollIndicator = _sv.showsHorizontalScrollIndicator = NO;
+  _iv = [[UIImageView alloc] initWithImage:_img]; _iv.frame = _sv.bounds; _iv.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+  _iv.contentMode = UIViewContentModeScaleAspectFit;
+  [_sv addSubview:_iv]; [self.view addSubview:_sv];
+  [self.view addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(close)]];
+}
+- (UIView *)viewForZoomingInScrollView:(UIScrollView *)sv { return _iv; }
+- (void)close { [self dismissViewControllerAnimated:YES completion:nil]; }
+- (BOOL)prefersStatusBarHidden { return YES; }
+@end
 
 #pragma mark - Contact info
 
-@interface ContactInfoViewController () <UIActionSheetDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate, UIAlertViewDelegate> {
+@interface ContactInfoViewController () <UIActionSheetDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate, UIAlertViewDelegate, CNContactViewControllerDelegate> {
   UIPopoverController *_pop;
 }
 @end
@@ -76,6 +100,8 @@ static UIImage *WAStatusThumb(UIImage *im) {
   UIImageView *iv = [[UIImageView alloc] initWithImage:pic];
   iv.frame = CGRectMake(0, 0, W, PH); iv.contentMode = UIViewContentModeScaleAspectFill; iv.clipsToBounds = YES;
   iv.tag = 9001; [h addSubview:iv];
+  iv.userInteractionEnabled = YES;                                               // tap the picture: full screen
+  [iv addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(photoTapped)]];
   // dark gradient for the caption
   UIView *shade = [[UIView alloc] initWithFrame:CGRectMake(0, PH - 90, W, 90)]; shade.tag = 9002;
   CAGradientLayer *gl = [CAGradientLayer layer]; gl.frame = CGRectMake(0, 0, 2000, 90);
@@ -120,6 +146,48 @@ static UIImage *WAStatusThumb(UIImage *im) {
 
 - (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; }
 
+- (void)photoTapped {
+  UIImage *pic = _chat.groupPhoto;
+  if (!pic && [[self phoneDigits] length]) pic = [WAStore personPhotoForPhone:[self phoneDigits]];
+  if (!pic) return;                                                             // only a monogram: nothing to enlarge
+  [self presentViewController:[[WAFullPhotoViewController alloc] initWithImage:pic] animated:YES completion:nil];
+}
+
+// The phone number: save it to the phone's contacts (new or existing), call it, or copy it.
+- (void)phoneTapped {
+  NSString *ph = [self phone]; if (![ph length]) return;
+  UIAlertController *ac = [UIAlertController alertControllerWithTitle:ph message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+  __weak ContactInfoViewController *ws = self;
+  [ac addAction:[UIAlertAction actionWithTitle:WAT(@"Neuen Kontakt erstellen") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { [ws saveContact:NO]; }]];
+  [ac addAction:[UIAlertAction actionWithTitle:WAT(@"Zu Kontakt hinzuf\u00fcgen") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { [ws saveContact:YES]; }]];
+  [ac addAction:[UIAlertAction actionWithTitle:WAT(@"Anrufen") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+    NSString *d = [[ph componentsSeparatedByCharactersInSet:[[NSCharacterSet characterSetWithCharactersInString:@"+0123456789"] invertedSet]] componentsJoinedByString:@""];
+    [[UIApplication sharedApplication] openURL:[NSURL URLWithString:[@"tel:" stringByAppendingString:d]]]; }]];
+  [ac addAction:[UIAlertAction actionWithTitle:WAT(@"Kopieren") style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { [UIPasteboard generalPasteboard].string = ph; }]];
+  [ac addAction:[UIAlertAction actionWithTitle:WAT(@"Annulla") style:UIAlertActionStyleCancel handler:nil]];
+  if (ac.popoverPresentationController) { ac.popoverPresentationController.sourceView = self.view; ac.popoverPresentationController.sourceRect = CGRectMake(self.view.bounds.size.width / 2, 300, 1, 1); }
+  [self presentViewController:ac animated:YES completion:nil];
+}
+- (void)saveContact:(BOOL)existing {
+  NSString *ph = [self phone];
+  CNMutableContact *ct = [[CNMutableContact alloc] init];
+  ct.phoneNumbers = [NSArray arrayWithObject:[CNLabeledValue labeledValueWithLabel:CNLabelPhoneNumberMobile value:[CNPhoneNumber phoneNumberWithStringValue:ph]]];
+  NSString *nm = [_chat.name stringByReplacingOccurrencesOfString:@"~" withString:@""];
+  if ([nm length] && ![nm hasPrefix:@"+"]) {
+    NSRange sp = [nm rangeOfString:@" "];
+    if (sp.location == NSNotFound) ct.givenName = nm; else { ct.givenName = [nm substringToIndex:sp.location]; ct.familyName = [nm substringFromIndex:sp.location + 1]; }
+  }
+  CNContactViewController *cv = existing ? [CNContactViewController viewControllerForUnknownContact:ct] : [CNContactViewController viewControllerForNewContact:ct];
+  cv.delegate = self; cv.contactStore = [[CNContactStore alloc] init]; cv.allowsActions = NO;
+  if (existing) { cv.allowsEditing = YES; [self.navigationController pushViewController:cv animated:YES]; return; }
+  UINavigationController *nc = [[UINavigationController alloc] initWithRootViewController:cv];
+  [self presentViewController:nc animated:YES completion:nil];
+}
+- (void)contactViewController:(CNContactViewController *)vc didCompleteWithContact:(CNContact *)contact {
+  if (vc.presentingViewController) [vc dismissViewControllerAnimated:YES completion:nil];
+  if (contact) [WAContacts load:^(NSArray *c) { [[WAStore shared] refreshNames]; }];        // the new name shows in the chats
+}
+
 - (void)callTapped { [WAUI alert:WAT(@"Le chiamate vocali e video non sono ancora supportate: rispondi o chiama dal telefono.")]; }
 - (void)videoTapped { [WAUI alert:WAT(@"Le chiamate vocali e video non sono ancora supportate: rispondi o chiama dal telefono.")]; }
 - (void)muteTapped:(UIButton *)b {
@@ -131,11 +199,11 @@ static UIImage *WAStatusThumb(UIImage *im) {
 // Sections: 0 participants / info, 1 All Media + Archive, 2 Block
 - (BOOL)realGroup { return _chat.isGroup && [_chat.groupJid length]; }
 - (NSInteger)baseSections { return _chat.isGroup ? ([self realGroup] ? 3 : 2) : 3; }
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return [self baseSections] + 1; }       // last section: bubble colours for this chat
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return [self baseSections]; }          // one look: no bubble colours
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s {
   if (s == [self baseSections]) return 2;
   if (s == 0) return _chat.isGroup ? MAX(1, [_chat.members count]) + ([self realGroup] ? 1 : 0) : 3;
-  if (s == 1) return [WASettings chatWallpaperForId:_chat.chatId] ? 4 : 3;   // All Media, Archive, wallpaper (+ reset)
+  if (s == 1) return 2;                                                        // All Media, Archive (one look: no wallpaper)
   return 1;
 }
 - (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s { return (s == 0 && _chat.isGroup) ? WAT(@"Partecipanti") : nil; }
@@ -173,7 +241,7 @@ static UIImage *WAStatusThumb(UIImage *im) {
       if ([ab length]) c.selectionStyle = UITableViewCellSelectionStyleBlue; else c.selectionStyle = UITableViewCellSelectionStyleNone;
       return c;
     }
-    else if (r == 1) { c.textLabel.text = WAT(@"Telefono"); c.detailTextLabel.text = [[self phone] length] ? [self phone] : @"—"; }
+    else if (r == 1) { c.textLabel.text = WAT(@"Telefono"); c.detailTextLabel.text = [[self phone] length] ? [self phone] : @"—"; c.detailTextLabel.textColor = WAGreen(); c.selectionStyle = UITableViewCellSelectionStyleDefault; }
     else {
       c.textLabel.text = WAT(@"Avvisami quando è online"); c.textLabel.font = [UIFont boldSystemFontOfSize:15];
       UISwitch *sw = [[UISwitch alloc] init]; sw.on = [WAPairing notifyOnlineForPhone:[self phoneDigits]];
@@ -229,6 +297,7 @@ static UIImage *WAStatusThumb(UIImage *im) {
     [as showInView:self.view]; return;
   }
   if (ip.section == 1 && ip.row == 2) { [self.navigationController pushViewController:[[WAWallpaperViewController alloc] initWithChatId:_chat.chatId] animated:YES]; return; }
+  if (ip.section == 0 && !_chat.isGroup && ip.row == 1) { [self phoneTapped]; return; }
   if (ip.section == 0 && !_chat.isGroup && ip.row == 0) {                      // read the whole Info text
     NSString *ab = [WAPairing aboutForPhone:[self phoneDigits]];
     if ([ab length]) { UIAlertView *av = [[UIAlertView alloc] initWithTitle:_chat.name message:ab delegate:nil cancelButtonTitle:@"OK" otherButtonTitles:nil]; [av show]; }

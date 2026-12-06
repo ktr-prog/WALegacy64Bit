@@ -637,7 +637,7 @@ NSString *WAClipText(WAMessage *m, NSString *t) {
   if (m.expanded) key = [key stringByAppendingString:@"|x"];
   NSNumber *hit = [hc objectForKey:key]; if (hit) return (CGFloat)[hit floatValue];
   CGSize c = [self contentSize:m width:w];
-  CGFloat hh = c.height + [self quoteHeight:m] + 16 + 14 + 8 + ([m.reactions count] ? 24 : 0);
+  CGFloat hh = c.height + [self quoteHeight:m] + 16 + 14 + 8 + ([m.reactions count] ? 18 : 0);
   [hc setObject:[NSNumber numberWithFloat:(float)hh] forKey:key];
   return hh;
 }
@@ -884,6 +884,8 @@ NSString *WAClipText(WAMessage *m, NSString *t) {
         _lpHost.text = [li objectForKey:@"host"]; _lpHost.frame = CGRectMake(tx, 41, c.width - tx - 5, 16);
       }
     }
+    { NSAttributedString *ea = [WAUI emojiAttributed:_text.text font:_text.font color:_text.textColor];     // emoji newer than iOS 12: Twemoji pictures
+      if (ea) _text.attributedText = ea; }
     if (WAIsClipped(m)) {                                   // "Continua a leggere": bold + underlined so it is clearly a button (black text + blue line on iOS 7+, blue text on iOS 6)
       NSMutableAttributedString *cas = _text.attributedText ? [_text.attributedText mutableCopy] : [[NSMutableAttributedString alloc] initWithString:(_text.text ? _text.text : @"") attributes:[NSDictionary dictionaryWithObjectsAndKeys:[WAMessageCell textFont], NSFontAttributeName, [UIColor whiteColor], NSForegroundColorAttributeName, nil]];
       NSRange cr = [[cas string] rangeOfString:WAT(@"Continua a leggere") options:NSBackwardsSearch];
@@ -926,8 +928,14 @@ NSString *WAClipText(WAMessage *m, NSString *t) {
     }
     if ([m.reactions count] > 1) [s appendFormat:@" %lu", (unsigned long)[m.reactions count]];
     _react.hidden = NO; _react.text = s;
-    CGFloat rw = MAX(36, [s sizeWithFont:_react.font].width + 18);
-    _react.frame = CGRectMake(m.outgoing ? bx + bw - tw - rw - 6 : bx + tw + 6, 4 + bh + 2, rw, 20);   // fully below the bubble: never covers text or time
+    // a Messages tapback: a small grey bubble on the upper corner of the message (left on mine, right on theirs); the
+    // message moves down to make room for it
+    CGFloat rw = MAX(32, [s sizeWithFont:_react.font].width + 16), dy = 16;
+    for (UIView *v in self.contentView.subviews) if (v != _react) { CGRect f = v.frame; f.origin.y += dy; v.frame = f; }
+    _react.textAlignment = NSTextAlignmentCenter; _react.layer.cornerRadius = 15; _react.clipsToBounds = YES;
+    _react.backgroundColor = WA_RGB(58, 58, 60); _react.layer.borderWidth = 2.5f; _react.layer.borderColor = [[UIColor blackColor] CGColor];
+    _react.frame = CGRectMake(m.outgoing ? bx - rw * 0.45f : bx + bw - rw * 0.55f, 4, rw, 30);
+    [self.contentView bringSubviewToFront:_react];
   }
 }
 @end

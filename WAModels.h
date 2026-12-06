@@ -167,6 +167,8 @@ typedef void (^WAContactsBlock)(NSArray *contacts);
 + (NSArray *)cached;                  // array of NSDictionary: name, phone
 + (NSString *)pushNameForPhone:(NSString *)digits;
 + (void)setPushName:(NSString *)n forPhone:(NSString *)digits;
++ (void)setWAName:(NSString *)n forPhone:(NSString *)digits;   // the name WhatsApp on the phone shows (history)
++ (NSString *)waNameForPhone:(NSString *)digits;
 + (NSString *)nameForPhone:(NSString *)digits;   // address-book name for a phone number, nil if not saved
 @end
 

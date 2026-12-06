@@ -73,7 +73,8 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   }
   _pvIcon.image = pi; _pvIcon.hidden = (pi == nil);
   BOOL showTick = (last && last.outgoing && last.kind != WAKindSystem);
-  _tick.hidden = YES; (void)showTick;                                          // Messages shows no ticks in the list
+  _tick.hidden = !showTick;                                                    // tick(s) before my last message, like WhatsApp
+  if (showTick) _tick.image = [WAUI ticksForState:last.state];
   if (showTick) _tick.image = [WAUI ticksForState:last.state];
   _date.text = last ? [WAUI listDate:[ch lastDate]] : @"";
   _date.textColor = WASecondaryText();
@@ -98,6 +99,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   _mute.frame = CGRectMake(_date.frame.origin.x - mw - 2, 10, mw, 18);
   _name.frame = CGRectMake(tx, 9, MAX(20, _date.frame.origin.x - mw - 6 - tx), 21);
   CGFloat px = tx;
+  if (!_tick.hidden) { _tick.frame = CGRectMake(px, 33, 18, 12); px += 21; }
   if (!_pvIcon.hidden) { CGSize is = _pvIcon.image.size; _pvIcon.frame = CGRectMake(px, 33 + (18 - is.height) / 2, is.width, is.height); px += is.width + 4; }
   _preview.frame = CGRectMake(px, 30, MAX(20, w - 16 - px), 38);
   self.separatorInset = UIEdgeInsetsMake(0, tx, 0, 0);
@@ -196,7 +198,6 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 - (void)viewDidLoad {
   [super viewDidLoad];
   self.navigationItem.backBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:WAT(@"Chats") style:UIBarButtonItemStyleBordered target:nil action:nil];
-  self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:WAT(@"Edit") style:UIBarButtonItemStyleBordered target:self action:@selector(toggleEdit)];
   self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCompose target:self action:@selector(compose)];
 
   // header: search bar + All / Unread / Groups
@@ -205,12 +206,23 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   head.autoresizingMask = UIViewAutoresizingFlexibleWidth;
   head.backgroundColor = [UIColor blackColor];
   _search = [[UISearchBar alloc] initWithFrame:CGRectMake(0, 0, w, 44)];
-  _search.delegate = self; _search.placeholder = WAT(@"Search"); _search.tintColor = [WAUI navTint];
+  _search.delegate = self; _search.placeholder = WAT(@"Search"); _search.tintColor = WAGreen();
+  _search.barStyle = UIBarStyleBlack; _search.searchBarStyle = UISearchBarStyleMinimal; _search.keyboardAppearance = UIKeyboardAppearanceDark;
+  { UITextField *sf = [_search valueForKey:@"searchField"]; if ([sf isKindOfClass:[UITextField class]]) { sf.textColor = [UIColor whiteColor]; sf.backgroundColor = WA_RGB(28, 28, 30); sf.layer.cornerRadius = 10; sf.clipsToBounds = YES; } }
   _search.autoresizingMask = UIViewAutoresizingFlexibleWidth;
   [head addSubview:_search];
   _seg = [[UISegmentedControl alloc] initWithItems:[NSArray arrayWithObjects:WAT(@"All"), WAT(@"Unread"), WAT(@"Groups"), nil]];
-  _seg.segmentedControlStyle = UISegmentedControlStyleBar;
-  _seg.tintColor = [WAUI navTint];
+  // filters as Messages-style pills: plain grey words, the chosen one on a dark capsule
+  { UIGraphicsBeginImageContextWithOptions(CGSizeMake(31, 30), NO, 0);
+    [WA_RGB(44, 44, 46) setFill]; [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, 31, 30) cornerRadius:15] fill];
+    UIImage *on = [UIGraphicsGetImageFromCurrentImageContext() resizableImageWithCapInsets:UIEdgeInsetsMake(15, 15, 15, 15)]; UIGraphicsEndImageContext();
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(1, 30), NO, 0); UIImage *off = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
+    [_seg setBackgroundImage:off forState:UIControlStateNormal barMetrics:UIBarMetricsDefault];
+    [_seg setBackgroundImage:on forState:UIControlStateSelected barMetrics:UIBarMetricsDefault];
+    [_seg setDividerImage:off forLeftSegmentState:UIControlStateNormal rightSegmentState:UIControlStateNormal barMetrics:UIBarMetricsDefault];
+    [_seg setTitleTextAttributes:[NSDictionary dictionaryWithObjectsAndKeys:WASecondaryText(), NSForegroundColorAttributeName, [UIFont systemFontOfSize:15 weight:UIFontWeightMedium], NSFontAttributeName, nil] forState:UIControlStateNormal];
+    [_seg setTitleTextAttributes:[NSDictionary dictionaryWithObjectsAndKeys:[UIColor whiteColor], NSForegroundColorAttributeName, [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold], NSFontAttributeName, nil] forState:UIControlStateSelected]; }
+  _seg.tintColor = [UIColor clearColor];
   _seg.selectedSegmentIndex = 0;
   _seg.frame = CGRectMake(8, 46, w - 16, 30);
   _seg.autoresizingMask = UIViewAutoresizingFlexibleWidth;
@@ -232,7 +244,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 
 - (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; }
 
-- (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; _seg.tintColor = [WAUI navTint]; _search.tintColor = [WAUI navTint]; [self reload]; }
+- (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; _search.tintColor = WAGreen(); [self reload]; }
 
 - (void)scheduleReload {
   [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(reload) object:nil];
@@ -358,6 +370,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 }
 
 // swipe / Edit mode: delete
+- (BOOL)tableView:(UITableView *)t canEditRowAtIndexPath:(NSIndexPath *)ip { return NO; }     // no Edit button, no swipe to delete
 - (NSString *)tableView:(UITableView *)t titleForDeleteConfirmationButtonForRowAtIndexPath:(NSIndexPath *)ip { return WAT(@"Delete"); }
 - (void)tableView:(UITableView *)t commitEditingStyle:(UITableViewCellEditingStyle)st forRowAtIndexPath:(NSIndexPath *)ip {
   if (st != UITableViewCellEditingStyleDelete || (NSUInteger)ip.row >= [_visible count]) return;

@@ -42,6 +42,7 @@
 + (void)appendLog:(NSString *)s;
 - (void)rejectCall:(NSString *)cid creator:(NSString *)creator;
 - (void)resumePendingMedia;
+- (void)startMediaDownload:(WAMessage *)m chat:(WAChat *)c media:(NSDictionary *)media;   // also for old media from the history, when it is shown
 - (void)downloadDocument:(WAMessage *)m chat:(WAChat *)c;     // tap on a document bubble: download + decrypt + save to Documents/WALegacy Downloads
 - (BOOL)sendPollVote:(NSArray *)idxs forPoll:(WAMessage *)pm toUser:(NSString *)user group:(NSString *)gjid;
 - (BOOL)sendReaction:(NSString *)emoji toMessageId:(NSString *)orig fromMe:(BOOL)fm participant:(NSString *)part toUser:(NSString *)user group:(NSString *)gjid;   // empty emoji removes the reaction

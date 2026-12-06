@@ -194,7 +194,7 @@ void WACustomizeWarmUp(void);
   CGFloat need = 8 + ih + 36 + h1 + 12 + 34 + 30 + MAX(h3, 18) + panelH + 8, room = H - top;
   BOOL tight = (need > room);
   if (tight) { iw = MAX(150, iw - 2 * (need - room)); ih = iw / 2; need = 8 + ih + 36 + h1 + 12 + 34 + 30 + MAX(h3, 18) + panelH + 8; }
-  _setup.hidden = (need > room + 0.5);
+  _setup.hidden = YES;                                                          // one look: nothing to customise
   if (two) { CGFloat block = ih + 36 + h1 + 12 + 34 + 30 + h3; y = top + floorf(MAX(20, (H - top - block) / 2)); }
   else y = top + MIN((H - top) * 0.12, MAX(8, room - need - 8));
   _icons.frame = CGRectMake((lw - iw) / 2, y, iw, ih);

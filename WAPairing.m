@@ -1469,7 +1469,7 @@ static void DlPump(void) {
 
 - (void)resumePendingMedia {
   dispatch_async(dispatch_get_main_queue(), ^{
-    for (WAChat *c in [WAStore shared].chats) for (WAMessage *m in c.messages) if (m.pendingDl && !m.dlBusy && ![m.mediaFile length]) [self startMediaDownload:m chat:c media:m.pendingDl];
+    for (WAChat *c in [WAStore shared].chats) for (WAMessage *m in c.messages) if (m.pendingDl && !m.dlBusy && ![m.mediaFile length] && ![[m.pendingDl objectForKey:@"lazy"] boolValue]) [self startMediaDownload:m chat:c media:m.pendingDl];
   });
 }
 
@@ -2135,6 +2135,10 @@ static NSData *Inflate(NSData *in) {
       jid = [real stringByAppendingString:@"@s.whatsapp.net"];
     }
     if (!grp && [jid rangeOfString:@"@s.whatsapp.net"].location == NSNotFound) return YES;
+    if (!grp) {                                                                    // the name the phone shows for this person
+      NSString *dn = [name length] ? name : Str(PBGetBytes(cv, 38));
+      if ([dn length]) { NSString *u = UserOf(jid), *nn = dn; dispatch_async(dispatch_get_main_queue(), ^{ [WAContacts setWAName:nn forPhone:u]; }); }
+    }
     NSMutableArray *msgs = [NSMutableArray array];
     // cheap first pass: only the timestamps; then decode just the newest ones (a chat can hold thousands of messages)
     NSMutableData *refs = [NSMutableData data];
@@ -2151,6 +2155,10 @@ static NSData *Inflate(NSData *in) {
       NSData *key = PBGetBytes(wmi, 1), *body = PBGetBytes(wmi, 2); if (!body) continue;
       uint64_t fm = 0, ts = 0; if (key) PBGetUInt(key, 2, &fm); PBGetUInt(wmi, 3, &ts);
       int mt = 0; NSString *dest = nil; NSString *text = MsgText(body, &dest, &mt, 0); if (![text length]) continue;
+      NSDictionary *hmed = nil;
+      { NSDictionary *pm = ParseMedia(body, 0); NSString *pk = [pm objectForKey:@"kind"];
+        if (([pk isEqualToString:@"image"] || [pk isEqualToString:@"video"] || [pk isEqualToString:@"audio"]) && [[pm objectForKey:@"mediaKey"] length] && ([[pm objectForKey:@"directPath"] length] || [[pm objectForKey:@"url"] length])) {
+          NSMutableDictionary *lz = [NSMutableDictionary dictionaryWithDictionary:pm]; [lz setObject:[NSNumber numberWithBool:YES] forKey:@"lazy"]; hmed = lz; } }
       NSString *part = key ? Str(PBGetBytes(key, 4)) : nil; if (![part length]) part = Str(PBGetBytes(wmi, 5));
       NSMutableDictionary *polld = nil;
       { NSDictionary *pmed = ParseMedia(body, 0);
@@ -2166,7 +2174,7 @@ static NSData *Inflate(NSData *in) {
           }
           [polld setObject:pv forKey:@"pvotes"];
         } }
-      [msgs addObject:[NSDictionary dictionaryWithObjectsAndKeys:(polld ? polld : [NSDictionary dictionary]), @"poll", text, @"text", [NSNumber numberWithBool:fm != 0], @"mine", [NSNumber numberWithUnsignedLongLong:ts], @"ts", [NSNumber numberWithInt:mt], @"tag",
+      [msgs addObject:[NSDictionary dictionaryWithObjectsAndKeys:(hmed ? hmed : [NSDictionary dictionary]), @"media", (polld ? polld : [NSDictionary dictionary]), @"poll", text, @"text", [NSNumber numberWithBool:fm != 0], @"mine", [NSNumber numberWithUnsignedLongLong:ts], @"ts", [NSNumber numberWithInt:mt], @"tag",
         (key ? (Str(PBGetBytes(key, 3)) ? Str(PBGetBytes(key, 3)) : @"") : @""), @"id", (part ? part : @""), @"part", nil]];
     }
     [msgs sortUsingComparator:^NSComparisonResult(id a, id b) { return [[a objectForKey:@"ts"] compare:[b objectForKey:@"ts"]]; }];
@@ -2207,6 +2215,17 @@ static NSData *Inflate(NSData *in) {
         }
         m.date = [NSDate dateWithTimeIntervalSince1970:(NSTimeInterval)xts];
         m.mediaTag = [[md objectForKey:@"tag"] intValue];
+        { NSDictionary *hm = [md objectForKey:@"media"]; NSString *hk = [hm objectForKey:@"kind"];
+          if ([hk length]) {                                                       // an old photo, video or voice note: fetched when the chat shows it
+            if ([hk isEqualToString:@"audio"]) { m.kind = WAKindAudio; m.text = nil; m.duration = [[hm objectForKey:@"seconds"] doubleValue]; }
+            else {
+              m.kind = WAKindImage; m.text = nil;
+              UIImage *th = [[hm objectForKey:@"thumb"] length] ? [UIImage imageWithData:[hm objectForKey:@"thumb"]] : nil;
+              if ([[hm objectForKey:@"sticker"] boolValue]) m.sticker = YES;
+              m.image = th ? th : [WAUI mapPlaceholderSize:CGSizeMake(200, 150)];
+            }
+            m.mediaTag = 0; m.pendingDl = hm;
+          } }
         if ([xid length]) m.msgId = xid;
         if (mine) m.state = WAMsgDelivered;
         else if (grp && [[md objectForKey:@"part"] length]) { m.senderPhone = ResolvePhone([md objectForKey:@"part"], nil); m.senderName = PartName([md objectForKey:@"part"], nil); m.showSender = YES; }

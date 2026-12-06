@@ -11,3 +11,7 @@ Public License (LICENSE) for more details.
 
 Modified versions must keep this notice, state that they were changed, and be released under the
 same licence with their source code.
+
+Twemoji graphics (emoji newer than the iOS font, downloaded on demand into Documents/Emoji):
+Copyright Twitter, Inc. and other contributors; maintained at https://github.com/jdecked/twemoji.
+Graphics licensed under CC-BY 4.0: https://creativecommons.org/licenses/by/4.0/

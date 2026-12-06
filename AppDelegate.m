@@ -167,9 +167,9 @@ void WACheckForUpdate(BOOL force) {
   self.tabs.viewControllers = [NSArray arrayWithObjects:
     mk([[ChatsViewController alloc] init], WAT(@"Chats"), 0),
     mk([[StatusStoriesViewController alloc] init], WAT(@"Status"), 5),
-    mk([[SettingsViewController alloc] init], WAT(@"Settings"), 2),
+    mk([[CallsViewController alloc] init], WAT(@"Calls"), 4),
     mk([[ProfileViewController alloc] init], WAT(@"Profile"), 3),
-    mk([[CallsViewController alloc] init], WAT(@"Calls"), 4), nil];
+    mk([[SettingsViewController alloc] init], WAT(@"Settings"), 2), nil];
 
   WAStartLog("didFinishLaunching: tabs made");
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(incomingCall:) name:@"WAIncomingCall" object:nil];

@@ -819,10 +819,26 @@ static NSMutableDictionary *gPush;
   [gPush setObject:n forKey:digits];
   [[NSUserDefaults standardUserDefaults] setObject:gPush forKey:@"wa_push"];
 }
+static NSMutableDictionary *gWAName;
+// The name the phone's WhatsApp shows for a number (from the chat history it sends): used when the address book here has none.
++ (NSString *)waNameForPhone:(NSString *)digits {
+  if (![digits length]) return nil;
+  if (!gWAName) gWAName = [NSMutableDictionary dictionaryWithDictionary:[[NSUserDefaults standardUserDefaults] dictionaryForKey:@"wa_names"]];
+  return [gWAName objectForKey:digits];
+}
++ (void)setWAName:(NSString *)n forPhone:(NSString *)digits {
+  if (![digits length] || ![n length] || [n hasPrefix:@"+"]) return;
+  if (!gWAName) gWAName = [NSMutableDictionary dictionaryWithDictionary:[[NSUserDefaults standardUserDefaults] dictionaryForKey:@"wa_names"]];
+  if ([[gWAName objectForKey:digits] isEqualToString:n]) return;
+  [gWAName setObject:n forKey:digits];
+  [[NSUserDefaults standardUserDefaults] setObject:gWAName forKey:@"wa_names"];
+  [NSObject cancelPreviousPerformRequestsWithTarget:[WAStore shared] selector:@selector(refreshNames) object:nil];
+  [[WAStore shared] performSelector:@selector(refreshNames) withObject:nil afterDelay:1.0];
+}
 + (NSString *)nameForPhone:(NSString *)digits {
   NSString *want = DigitsTail(digits);
-  if ([want length] < 7) return nil;
-  return [TailIndex() objectForKey:want];
+  NSString *ab = [want length] >= 7 ? [TailIndex() objectForKey:want] : nil;
+  return ab ? ab : [self waNameForPhone:digits];
 }
 + (void)load:(WAContactsBlock)done {
   CFErrorRef err = NULL;
