@@ -584,6 +584,20 @@ NSString *WAClipText(WAMessage *m, NSString *t) {
 
 + (CGFloat)quoteHeight:(WAMessage *)m { return ([m.replyText length] ? 40 : 0) + (m.showSender && !m.outgoing && [m.senderName length] ? 16 : 0); }
 
+// One to three emoji and nothing else: shown big and without a bubble, like Messages.
+static BOOL WAJumbo(WAMessage *m) {
+  if (m.kind != WAKindText || [m.replyText length] || m.mediaTag > 0) return NO;
+  NSString *t = [m.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+  if (![t length] || [t length] > 40) return NO;
+  __block NSUInteger n = 0; __block BOOL ok = YES;
+  [t enumerateSubstringsInRange:NSMakeRange(0, [t length]) options:NSStringEnumerationByComposedCharacterSequences usingBlock:^(NSString *cl, NSRange r, NSRange er, BOOL *stop) {
+    unichar c = [cl characterAtIndex:0];
+    BOOL emo = (c >= 0xD83C && c <= 0xD83E) || (c >= 0x2600 && c <= 0x27BF) || (c >= 0x2190 && c <= 0x21FF) || c == 0x2764 || c == 0x00A9 || c == 0x00AE || (c >= 0x2300 && c <= 0x23FF) || (c >= 0x2B00 && c <= 0x2BFF);
+    if (!emo || ++n > 3) { ok = NO; *stop = YES; }
+  }];
+  return ok && n > 0;
+}
+
 + (CGSize)contentSize:(WAMessage *)m width:(CGFloat)w {
   CGSize r;
   CGFloat maxW = floorf(w * 0.72) - (m.showSender && !m.outgoing ? 34 : 0);
@@ -610,6 +624,9 @@ NSString *WAClipText(WAMessage *m, NSString *t) {
   } else if (m.kind == WAKindUnsupported) {
     CGSize s = [(m.text ? [WAUI emojiFix:m.text] : @"") sizeWithFont:[UIFont systemFontOfSize:[WAUI fs:15]] constrainedToSize:CGSizeMake(MAX(60, maxW - 28 - 44), 4000) lineBreakMode:NSLineBreakByWordWrapping];
     r = CGSizeMake(MAX(ceilf(s.width) + 44, 150), MAX(ceilf(s.height), 34));
+  } else if (WAJumbo(m)) {
+    CGSize s = [[WAUI emojiFix:m.text] sizeWithFont:[UIFont systemFontOfSize:[WAUI fs:46]]];
+    r = CGSizeMake(MAX(ceilf(s.width), 56), ceilf(s.height) + 4);
   } else {
     NSString *t = m.text ? [WAUI emojiFix:m.text] : @"";
     t = WAClipText(m, t);
@@ -767,7 +784,8 @@ NSString *WAClipText(WAMessage *m, NSString *t) {
   if (hasAv) { UIImage *pi = [m.senderPhone length] ? [WAStore personPhotoForPhone:m.senderPhone] : nil; _avatar.image = pi ? pi : [WAUI avatarForName:(m.senderName ? m.senderName : @"?") size:30]; _avatar.frame = CGRectMake(8, 4, 30, 30); }
   bx = floorf(bx); bw = ceilf(bw); bh = ceilf(bh);          // whole pixels: a fractional stretched image shows light hairlines
   _bubble.frame = CGRectMake(bx, 4, bw, bh);
-  BOOL bare = m.sticker || m.kind == WAKindImage || m.kind == WAKindAlbum || m.kind == WAKindLocation;     // photos stand alone with round corners, like Messages
+  BOOL jumbo = WAJumbo(m);
+  BOOL bare = jumbo || m.sticker || m.kind == WAKindImage || m.kind == WAKindAlbum || m.kind == WAKindLocation;     // photos stand alone with round corners, like Messages
   _bubble.image = bare ? nil : (m.outgoing ? [WAUI bubbleOutgoing] : [WAUI bubbleIncoming]);
   _gloss.hidden = YES;
   _pic.layer.cornerRadius = m.sticker ? 0 : 18;
@@ -867,7 +885,7 @@ NSString *WAClipText(WAMessage *m, NSString *t) {
     [_audioHolder addSubview:av];
   } else {
     _text.hidden = NO; _text.text = WAClipText(m, [WAUI emojiFix:m.text]);
-    _text.font = [WAMessageCell textFont];
+    _text.font = jumbo ? [UIFont systemFontOfSize:[WAUI fs:46]] : [WAMessageCell textFont];
     _text.textColor = [UIColor whiteColor];
     _text.frame = CGRectMake(cx, cy, c.width, c.height);
     if (m.kind == WAKindText && [m.text length] > 5 && [m.text rangeOfString:@"."].location != NSNotFound) {
