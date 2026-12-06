@@ -1,4 +1,4 @@
-# WALegacy
+# WALegacy64Bit
 
 Not Affiliated With WALegacy.
 
