@@ -1,6 +1,5 @@
 # iOS 12 build: 64-bit only (iOS 11+ runs no 32-bit code), deployment target 12.0, built against the iOS 14.5 SDK
-# (the GitHub workflow installs it). The binary still declares SDK 6.1 below, so iOS keeps the classic iOS 6 layout
-# behaviour the interface was drawn for (opaque status bar, no content under the bars).
+# (the GitHub workflow installs it).
 TARGET := iphone:clang:14.5:12.0
 ARCHS = arm64
 INSTALL_TARGET_PROCESSES = WALegacy
@@ -17,7 +16,9 @@ WALegacy_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-error -w -DOPUS_B
 # the iOS 6/10 SDK headers pulled UIKit in through other frameworks; the newer SDK does not, so every Objective-C file
 # gets it up front (C files do not)
 WALegacy_OBJCFLAGS = -include UIKit/UIKit.h
-WALegacy_LDFLAGS = -Wl,-U,_objc_msgSend_stret -Wl,-sdk_version,6.1
+# no "-sdk_version 6.1" any more: no 64-bit app was ever linked against an SDK older than 7, and iOS 12 does not start
+# one that claims it. The app draws its classic look on the iOS 7+ UIKit itself (WAInstallClassicLook in WAUI.m)
+WALegacy_LDFLAGS =
 WALegacy_CODESIGN_FLAGS = -Sentitlements.plist
 
 include $(THEOS_MAKE_PATH)/application.mk
