@@ -847,17 +847,12 @@ UIColor *WAGreen(void) { return WA_RGB(48, 209, 88); }        // the green of an
 UIColor *WAIncomingGray(void) { return WA_RGB(38, 38, 41); }
 UIColor *WASecondaryText(void) { return WA_RGB(142, 142, 147); }
 
-// Frosted dark glass: blur, a faint white fill and a hairline rim, like the floating controls of iOS 26 Messages.
+// The floating controls: solid dark grey with a hairline rim (no frosted blur).
 UIView *WAGlassView(CGRect frame, CGFloat radius) {
-  UIVisualEffectView *v = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
-  v.frame = frame;
+  UIView *v = [[UIView alloc] initWithFrame:frame];
+  v.backgroundColor = WA_RGB(28, 28, 30);
   v.layer.cornerRadius = radius; v.clipsToBounds = YES;
-  v.layer.borderWidth = 0.75f; v.layer.borderColor = [[UIColor colorWithWhite:1 alpha:0.16f] CGColor];
-  v.contentView.backgroundColor = [UIColor colorWithWhite:1 alpha:0.07f];
-  CAGradientLayer *shine = [CAGradientLayer layer];                              // the light along the upper rim
-  shine.frame = CGRectMake(0, 0, frame.size.width, MIN(frame.size.height, 24));
-  shine.colors = [NSArray arrayWithObjects:(id)[[UIColor colorWithWhite:1 alpha:0.10f] CGColor], (id)[[UIColor colorWithWhite:1 alpha:0] CGColor], nil];
-  [v.contentView.layer addSublayer:shine];
+  v.layer.borderWidth = 0.5f; v.layer.borderColor = [[UIColor colorWithWhite:1 alpha:0.12f] CGColor];
   v.userInteractionEnabled = NO;
   return v;
 }
@@ -992,6 +987,11 @@ static BOOL WASystemOwned(UIView *v) {                                       // 
 - (void)wa_didMoveToWindow {
   [self wa_didMoveToWindow];
   if (!self.window) return;
+  if ([self isKindOfClass:[UITextField class]] || [self isKindOfClass:[UITextView class]]) {            // dark keyboard for every field
+    id<UITextInputTraits> f = (id<UITextInputTraits>)self;
+    if ([f respondsToSelector:@selector(setKeyboardAppearance:)]) [(UITextField *)self setKeyboardAppearance:UIKeyboardAppearanceDark];
+  }
+  if ([self isKindOfClass:[UISearchBar class]]) { UISearchBar *b = (UISearchBar *)self; b.barStyle = UIBarStyleBlack; b.keyboardAppearance = UIKeyboardAppearanceDark; }
   int sys = -1;
   UIColor *bg = self.backgroundColor;
   if (bg && ![self isKindOfClass:[UIImageView class]]) {
@@ -1056,19 +1056,17 @@ void WAInstallClassicLook(void) {
 
   UIColor *green = WAGreen(), *white = [UIColor whiteColor];
   UINavigationBar *nb = [UINavigationBar appearance];
-  [nb setBarStyle:UIBarStyleBlack]; [nb setTranslucent:YES]; [nb setTintColor:green];
+  [nb setBarStyle:UIBarStyleBlack]; [nb setTintColor:green];
   [nb setTitleTextAttributes:[NSDictionary dictionaryWithObjectsAndKeys:white, NSForegroundColorAttributeName, [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold], NSFontAttributeName, nil]];
   if (@available(iOS 11.0, *)) [nb setLargeTitleTextAttributes:[NSDictionary dictionaryWithObjectsAndKeys:white, NSForegroundColorAttributeName, [UIFont systemFontOfSize:34 weight:UIFontWeightBold], NSFontAttributeName, nil]];
   UIToolbar *tb = [UIToolbar appearance];
-  [tb setBarStyle:UIBarStyleBlack]; [tb setTranslucent:YES]; [tb setTintColor:green];
+  [tb setBarStyle:UIBarStyleBlack]; [tb setTintColor:green];
   UITabBar *tab = [UITabBar appearance];
-  [tab setBarStyle:UIBarStyleBlack]; [tab setTranslucent:YES]; [tab setTintColor:green];
+  [tab setBarStyle:UIBarStyleBlack]; [tab setTintColor:green];
   if (@available(iOS 10.0, *)) [tab setUnselectedItemTintColor:WASecondaryText()];
+  // only appearance properties here: anything else (keyboardAppearance, barStyle of a search bar) makes UIKit throw at launch
   UISearchBar *sb = [UISearchBar appearance];
-  [sb setBarStyle:UIBarStyleBlack]; [sb setSearchBarStyle:UISearchBarStyleMinimal]; [sb setTintColor:green]; [sb setKeyboardAppearance:UIKeyboardAppearanceDark];
-  [[UITextField appearance] setKeyboardAppearance:UIKeyboardAppearanceDark];
-  [[UITextView appearance] setKeyboardAppearance:UIKeyboardAppearanceDark];
-  [[UITextField appearanceWhenContainedInInstancesOfClasses:[NSArray arrayWithObject:[UISearchBar class]]] setDefaultTextAttributes:[NSDictionary dictionaryWithObject:white forKey:NSForegroundColorAttributeName]];
+  [sb setBarTintColor:[UIColor blackColor]]; [sb setTintColor:green];
   [[UISegmentedControl appearance] setTintColor:green];
   [[UISwitch appearance] setOnTintColor:green];
   [[UIProgressView appearance] setProgressTintColor:green];
