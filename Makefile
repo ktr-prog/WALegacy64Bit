@@ -1,5 +1,8 @@
-TARGET := iphone:clang:10.3:6.0
-ARCHS = armv7 arm64
+# iOS 12 build: 64-bit only (iOS 11+ runs no 32-bit code), deployment target 12.0, built against the iOS 14.5 SDK
+# (the GitHub workflow installs it). The binary still declares SDK 6.1 below, so iOS keeps the classic iOS 6 layout
+# behaviour the interface was drawn for (opaque status bar, no content under the bars).
+TARGET := iphone:clang:14.5:12.0
+ARCHS = arm64
 INSTALL_TARGET_PROCESSES = WALegacy
 # Uncomment for rootless jailbreaks:
 # THEOS_PACKAGE_SCHEME = rootless

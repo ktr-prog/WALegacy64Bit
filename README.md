@@ -24,6 +24,12 @@ https://andygeeked.github.io/WALegacy/index.html
 <img width="853" height="663" alt="image" src="https://github.com/user-attachments/assets/084de75d-8c08-44e5-ab14-fc3e7c6c596e" />
 
    
+## iOS 12 build (this fork)
+This fork builds a 64-bit **iOS 12** IPA on GitHub: every push runs `.github/workflows/build-ios12.yml`
+(Theos on Ubuntu, iOS 14.5 SDK, arm64 only, deployment target 12.0). Open the run under **Actions** and download the
+artifact **WALegacy-iOS12** (the `.ipa` and the `.deb`). Install the IPA with TrollStore, AltStore, Sideloadly or any
+other signer (the IPA carries a fake signature only), or the `.deb` on a jailbroken iOS 12 device.
+
 ## Install
 Jailbroken iOS 6+ device. Install the `.deb` (or the IPA), open the app, tap "Agree and Continue" and scan the QR code from
 WhatsApp on your phone: Settings → Linked devices → Link a device.

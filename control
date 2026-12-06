@@ -9,4 +9,4 @@ Homepage: https://andygeeked.github.io/WALegacy/
 Depiction: https://andygeeked.github.io/WALegacy/repo/depiction.html
 Section: Applications
 Icon: file:///Applications/WALegacy.app/Icon@2x.png
-Depends: firmware (>= 6.0)
+Depends: firmware (>= 12.0)

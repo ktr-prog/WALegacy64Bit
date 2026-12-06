@@ -1,0 +1,77 @@
+name: Build iOS 12 IPA
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    # 22.04: the Theos toolchain for Linux links against libtinfo5, which 24.04 no longer ships
+    runs-on: ubuntu-22.04
+    env:
+      THEOS: ${{ github.workspace }}/theos
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential fakeroot rsync curl perl zip unzip libtinfo5 libz3-dev
+
+      - name: Cache Theos
+        id: theos-cache
+        uses: actions/cache@v4
+        with:
+          path: theos
+          key: theos-linux-sdk14.5-v1
+
+      - name: Install Theos, toolchain and SDK
+        if: steps.theos-cache.outputs.cache-hit != 'true'
+        run: |
+          git clone --recursive --depth 1 https://github.com/theos/theos.git "$THEOS"
+          # the iOS toolchain for Linux (clang + ld64 + cctools) that Theos's own installer uses
+          curl -fL --retry 3 https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain-x86_64.tar.xz \
+            | tar -xJ -C "$THEOS/toolchain"
+          # only the iOS 14.5 SDK out of theos/sdks
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git /tmp/sdks
+          git -C /tmp/sdks sparse-checkout set iPhoneOS14.5.sdk
+          mv /tmp/sdks/iPhoneOS14.5.sdk "$THEOS/sdks/"
+          # ldid signs the app (fake signature with the entitlements)
+          curl -fL --retry 3 -o "$THEOS/toolchain/linux/iphone/bin/ldid" \
+            https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_linux_x86_64
+          chmod +x "$THEOS/toolchain/linux/iphone/bin/ldid"
+
+      - name: Check toolchain
+        run: |
+          ls "$THEOS/sdks"
+          "$THEOS/toolchain/linux/iphone/bin/clang" --version
+          "$THEOS/toolchain/linux/iphone/bin/ldid" 2>&1 | head -1 || true
+
+      - name: Build
+        run: |
+          export PATH="$THEOS/toolchain/linux/iphone/bin:$PATH"
+          make clean package FINALPACKAGE=1 messages=yes
+
+      - name: Make the IPA
+        run: |
+          app=$(find .theos/_ -maxdepth 3 -name 'WALegacy.app' -type d | head -1)
+          test -n "$app"
+          version=$(grep '^Version:' control | cut -d' ' -f2)
+          rm -rf ipa && mkdir -p ipa/Payload
+          cp -R "$app" ipa/Payload/
+          (cd ipa && zip -qr9 "WALegacy-$version-iOS12.ipa" Payload)
+          cp packages/*.deb ipa/ 2>/dev/null || true
+          # what the binary is: arm64 only, minimum iOS 12
+          "$THEOS/toolchain/linux/iphone/bin/otool" -l "ipa/Payload/WALegacy.app/WALegacy" | grep -A4 -E 'LC_BUILD_VERSION|LC_VERSION_MIN' || true
+          file "ipa/Payload/WALegacy.app/WALegacy"
+          ls -la ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WALegacy-iOS12
+          path: |
+            ipa/*.ipa
+            ipa/*.deb
+          if-no-files-found: error
