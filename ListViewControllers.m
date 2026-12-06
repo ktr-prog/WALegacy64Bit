@@ -204,6 +204,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   UISearchBar *_search;
   UISegmentedControl *_seg;
   WAChat *_target;
+  UIButton *_composeBtn;
 }
 
 - (id)init {
@@ -215,7 +216,6 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 - (void)viewDidLoad {
   [super viewDidLoad];
   self.navigationItem.backBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:WAT(@"Chats") style:UIBarButtonItemStyleBordered target:nil action:nil];
-  self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemCompose target:self action:@selector(compose)];
 
   // header: search bar + All / Unread / Groups
   CGFloat w = self.view.bounds.size.width;
@@ -261,8 +261,34 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 
 - (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; }
 
-- (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; _search.tintColor = WAGreen(); [self reload]; self.navigationController.hidesBarsOnSwipe = YES; }
-- (void)viewWillDisappear:(BOOL)animated { [super viewWillDisappear:animated]; self.navigationController.hidesBarsOnSwipe = NO; }   // the bar hides while scrolling down the list only
+- (void)viewWillAppear:(BOOL)animated {
+  [super viewWillAppear:animated]; _search.tintColor = WAGreen(); [self reload];
+  [self placeComposeButton];
+  [UIView animateWithDuration:animated ? 0.2 : 0 animations:^{ self->_composeBtn.alpha = 1; }];
+}
+- (void)viewWillDisappear:(BOOL)animated { [super viewWillDisappear:animated]; [UIView animateWithDuration:animated ? 0.15 : 0 animations:^{ self->_composeBtn.alpha = 0; }]; }
+- (void)viewDidLayoutSubviews { [super viewDidLayoutSubviews]; [self placeComposeButton]; }
+// New chat: a round green button floating above the tab capsule, bottom right.
+- (void)placeComposeButton {
+  UIView *host = self.navigationController.view;
+  if (!host) return;
+  if (!_composeBtn) {
+    _composeBtn = [UIButton buttonWithType:UIButtonTypeCustom];
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(56, 56), NO, 0);
+    [WAGreen() setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, 56, 56)] fill];
+    UIImage *disc = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
+    [_composeBtn setBackgroundImage:disc forState:UIControlStateNormal];
+    [_composeBtn setImage:WAGlyph(@"compose", 26, [UIColor whiteColor]) forState:UIControlStateNormal];
+    _composeBtn.layer.shadowColor = [[UIColor blackColor] CGColor]; _composeBtn.layer.shadowOpacity = 0.5f; _composeBtn.layer.shadowRadius = 8; _composeBtn.layer.shadowOffset = CGSizeMake(0, 2);
+    [_composeBtn addTarget:self action:@selector(compose) forControlEvents:UIControlEventTouchUpInside];
+  }
+  if (_composeBtn.superview != host) [host addSubview:_composeBtn];
+  CGFloat W = host.bounds.size.width, H = host.bounds.size.height, sb = 0;
+  if (@available(iOS 11.0, *)) sb = host.safeAreaInsets.bottom;
+  CGFloat capTop = H - sb - 7 - 50;                                                // the tab capsule's top edge
+  _composeBtn.frame = CGRectMake(W - 16 - 56, capTop - 12 - 56, 56, 56);
+  [host bringSubviewToFront:_composeBtn];
+}
 
 
 - (void)scheduleReload {

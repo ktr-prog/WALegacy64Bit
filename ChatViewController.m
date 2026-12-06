@@ -400,7 +400,7 @@ static NSString *DocMimeFor(NSString *name) {
   CGFloat _lastTableW, _kbOver;
   BOOL _inTyping, _unknownShown, _unknownChecked;
   // header
-  UIView *_barBlur; CAGradientLayer *_barFade;
+  UIView *_barBlur; CAGradientLayer *_barFade; CGFloat _dragStartY;
   UIView *_titleBox, *_head; CAGradientLayer *_headFade; UIButton *_backBtn; UIView *_rightGlass; UIView *_fieldGlass;
   CGFloat _headH;
   UILabel *_nameLabel, *_statusLabel;
@@ -508,7 +508,7 @@ static BOOL SameRun(WAMessage *a, WAMessage *b) {
   _table.opaque = NO;
   _table.separatorStyle = UITableViewCellSeparatorStyleNone;
   if (@available(iOS 11.0, *)) _table.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
-  _table.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;      // drag the chat down: the keyboard follows and closes   // layoutChat sets the insets: bubbles scroll under the glass
+  _table.keyboardDismissMode = UIScrollViewKeyboardDismissModeNone;            // reading never closes it: only a downward drag that starts at the input row      // drag the chat down: the keyboard follows and closes   // layoutChat sets the insets: bubbles scroll under the glass
   _table.dataSource = self; _table.delegate = self;
   [self.view addSubview:_table];
 
@@ -589,7 +589,7 @@ static BOOL SameRun(WAMessage *a, WAMessage *b) {
   _barBlur.userInteractionEnabled = NO; _barBlur.backgroundColor = [UIColor clearColor];
   _barFade = [CAGradientLayer layer];
   _barFade.colors = [NSArray arrayWithObjects:(id)[[UIColor colorWithWhite:0 alpha:0] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.75f] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.96f] CGColor], nil];
-  _barFade.locations = [NSArray arrayWithObjects:[NSNumber numberWithFloat:0], [NSNumber numberWithFloat:0.4f], [NSNumber numberWithFloat:1], nil];
+  _barFade.locations = [NSArray arrayWithObjects:[NSNumber numberWithFloat:0], [NSNumber numberWithFloat:0.5f], [NSNumber numberWithFloat:1], nil];
   [_barBlur.layer addSublayer:_barFade];
   [self.view addSubview:_barBlur];
   [self.view addSubview:_bar];
@@ -971,7 +971,7 @@ static UIImage *SearchGlyph(void) {
   _fieldGlass.frame = CGRectMake(54, 7, w - 64, _barH - 14); _field.frame = CGRectMake(62, 7, w - 64 - 8 - 40, _barH - 14);
   _attachBtn.frame = CGRectMake(10, _barH - 43, 36, 36);
   _micBtn.frame = CGRectMake(w - 10 - 38, _barH - 43, 36, 36); _sendBtn.frame = CGRectMake(w - 10 - 36, _barH - 41, 32, 32);
-  _barBlur.frame = CGRectMake(0, barY - rh - 22, w, h - barY + rh + 22);
+  _barBlur.frame = CGRectMake(0, barY - rh - 6, w, h - barY + rh + 6);
   [CATransaction begin]; [CATransaction setDisableActions:YES]; _barFade.frame = _barBlur.bounds; [CATransaction commit];
   _replyBar.frame = CGRectMake(0, barY - rh, w, rh);
   _unknownBar.frame = CGRectMake(0, _headH, w, uh);
@@ -1137,6 +1137,15 @@ static BOOL sSwipeDeleting;
 }
 
 #pragma mark - table
+
+- (void)scrollViewWillBeginDragging:(UIScrollView *)sv {
+  if (sv == _table) _dragStartY = [sv.panGestureRecognizer locationInView:self.view].y;
+}
+- (void)scrollViewWillEndDragging:(UIScrollView *)sv withVelocity:(CGPoint)v targetContentOffset:(inout CGPoint *)target {
+  if (sv != _table || !_kbOver) return;
+  CGFloat moved = [sv.panGestureRecognizer translationInView:self.view].y;
+  if (_dragStartY > _bar.frame.origin.y - 60 && moved > 50) [self.view endEditing:YES];   // a swipe down from just above the field closes the keyboard
+}
 
 - (void)scrollViewDidScroll:(UIScrollView *)sv {
   if (sv != _table || _winLoading || sv.contentOffset.y > 120 || _winLimit >= [_chat.messages count] || !sv.dragging) return;

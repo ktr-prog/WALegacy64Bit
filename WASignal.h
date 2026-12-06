@@ -6,6 +6,10 @@
 // All calls must come from the same (connection) thread.
 @interface WASignal : NSObject
 + (WASignal *)shared;
++ (void)flushKeychainCopy;        // write the pending Keychain copy of the store now
++ (BOOL)hasKeychainCopy;          // a copy of the store survives in the Keychain (reinstall)
++ (void)dropKeychainCopy;
++ (void)mirrorToKeychain:(NSData *)b;
 
 // Our identity: Curve25519 identity pair, signed pre-key (id 1) and registration id.
 - (void)setIdentityPriv:(const uint8_t *)idPriv pub:(const uint8_t *)idPub

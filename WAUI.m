@@ -952,28 +952,36 @@ UIColor *WAGreen(void) { return WA_RGB(25, 134, 56); }        // SMS green, a sh
 UIColor *WAIncomingGray(void) { return WA_RGB(38, 38, 41); }
 UIColor *WASecondaryText(void) { return WA_RGB(142, 142, 147); }
 
-// The floating controls: solid dark grey with a hairline rim (no frosted blur).
+// The floating controls: translucent dark, like the keyboard's suggestion bar, with a hairline rim.
 UIView *WAGlassView(CGRect frame, CGFloat radius) {
-  UIView *v = [[UIView alloc] initWithFrame:frame];
-  v.backgroundColor = WA_RGB(28, 28, 30);
+  UIVisualEffectView *v = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
+  v.frame = frame;
+  { UIView *tint = [[UIView alloc] initWithFrame:v.bounds]; tint.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    tint.backgroundColor = [UIColor colorWithWhite:0.32f alpha:0.28f]; [v.contentView addSubview:tint]; }
   v.layer.cornerRadius = radius; v.clipsToBounds = YES;
   v.layer.borderWidth = 0.5f; v.layer.borderColor = [[UIColor colorWithWhite:1 alpha:0.12f] CGColor];
   v.userInteractionEnabled = NO;
   return v;
 }
 
-// A round (or capsule) glass button with a drawn glyph.
+// A round glass button: the translucent disc stays behind the glyph whatever UIKit adds later.
+@interface WAGlassBtn : UIButton
+@property (strong, nonatomic) UIView *glass;
+@end
+@implementation WAGlassBtn
+- (void)layoutSubviews {
+  [super layoutSubviews];
+  CGFloat d = MIN(self.bounds.size.width, self.bounds.size.height);
+  self.glass.frame = CGRectMake((self.bounds.size.width - d) / 2, (self.bounds.size.height - d) / 2, d, d); self.glass.layer.cornerRadius = d / 2;
+  [self sendSubviewToBack:self.glass];
+}
+@end
 UIButton *WAGlassButton(CGRect frame, UIImage *glyph) {
-  UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
+  WAGlassBtn *b = [WAGlassBtn buttonWithType:UIButtonTypeCustom];
   b.frame = frame;
   CGFloat d = MIN(frame.size.width, frame.size.height);
-  UIGraphicsBeginImageContextWithOptions(CGSizeMake(d, d), NO, 0);             // the disc as background image: always under the glyph
-  UIBezierPath *disc = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(0.25f, 0.25f, d - 0.5f, d - 0.5f)];
-  [WA_RGB(28, 28, 30) setFill]; [disc fill];
-  [[UIColor colorWithWhite:1 alpha:0.14f] setStroke]; disc.lineWidth = 0.5f; [disc stroke];
-  UIImage *bg = [UIGraphicsGetImageFromCurrentImageContext() resizableImageWithCapInsets:UIEdgeInsetsMake(d / 2, d / 2, d / 2, d / 2)];
-  UIGraphicsEndImageContext();
-  [b setBackgroundImage:bg forState:UIControlStateNormal];
+  b.glass = WAGlassView(CGRectMake(0, 0, d, d), d / 2);
+  [b insertSubview:b.glass atIndex:0];
   if (glyph) [b setImage:glyph forState:UIControlStateNormal];
   b.adjustsImageWhenHighlighted = YES;
   return b;
@@ -999,6 +1007,13 @@ UIImage *WAGlyph(NSString *name, CGFloat size, UIColor *color) {
     CGFloat hs[5] = {6, 12, 16, 10, 6}; int i;
     for (i = 0; i < 5; i++) { CGFloat x = 4 + i * 4, h = hs[i]; [p moveToPoint:CGPointMake(x, 12 - h / 2)]; [p addLineToPoint:CGPointMake(x, 12 + h / 2)]; }
     p.lineWidth = 2; [p stroke];
+  }
+  else if ([name isEqualToString:@"compose"]) {                                   // square and pencil
+    [p moveToPoint:CGPointMake(11, 4.5)]; [p addLineToPoint:CGPointMake(6.5, 4.5)]; [p addQuadCurveToPoint:CGPointMake(3.5, 7.5) controlPoint:CGPointMake(3.5, 4.5)];
+    [p addLineToPoint:CGPointMake(3.5, 17.5)]; [p addQuadCurveToPoint:CGPointMake(6.5, 20.5) controlPoint:CGPointMake(3.5, 20.5)];
+    [p addLineToPoint:CGPointMake(16.5, 20.5)]; [p addQuadCurveToPoint:CGPointMake(19.5, 17.5) controlPoint:CGPointMake(19.5, 20.5)]; [p addLineToPoint:CGPointMake(19.5, 13)]; [p stroke];
+    UIBezierPath *q = [UIBezierPath bezierPath]; q.lineWidth = 2.2f; q.lineCapStyle = kCGLineCapRound; q.lineJoinStyle = kCGLineJoinRound;
+    [q moveToPoint:CGPointMake(10, 14)]; [q addLineToPoint:CGPointMake(10.6, 11.2)]; [q addLineToPoint:CGPointMake(18.6, 3.2)]; [q addLineToPoint:CGPointMake(20.8, 5.4)]; [q addLineToPoint:CGPointMake(12.8, 13.4)]; [q closePath]; [q stroke];
   }
   else if ([name isEqualToString:@"chevron"]) { [p moveToPoint:CGPointMake(9, 5)]; [p addLineToPoint:CGPointMake(16, 12)]; [p addLineToPoint:CGPointMake(9, 19)]; p.lineWidth = 2.4f; [p stroke]; }
   UIImage *img = UIGraphicsGetImageFromCurrentImageContext();
@@ -1091,7 +1106,7 @@ static BOOL WASystemOwned(UIView *v) {                                       // 
 @end
 @implementation UIView (WADark)
 - (void)wa_setBackgroundColor:(UIColor *)c {
-  if (c && (self.window ? !WASystemOwned(self) : YES) && ![self isKindOfClass:[UIImageView class]]) c = WADarkBackground(c);
+  if (c && (self.window ? !WASystemOwned(self) : YES) && ![self isKindOfClass:[UIImageView class]] && ![NSStringFromClass([self class]) hasPrefix:@"_UIVisualEffect"]) c = WADarkBackground(c);   // blur internals keep their own tint
   [self wa_setBackgroundColor:c];
 }
 - (void)wa_didMoveToWindow {
@@ -1163,6 +1178,27 @@ static BOOL WASystemOwned(UIView *v) {                                       // 
 }
 @end
 
+// Places the capsule as far from the bottom edge as the chat's input field (7 pt above the safe area) and the items in it.
+void WALayoutTabCapsule(UITabBar *tb) {
+  UIView *cap = [tb viewWithTag:7301], *fade = [tb viewWithTag:7302];
+  if (!cap) return;
+  CGFloat w = tb.bounds.size.width, h = tb.bounds.size.height, sb = 0;
+  if (@available(iOS 11.0, *)) sb = tb.safeAreaInsets.bottom;
+  if (h < 1) h = 49 + sb;
+  CGFloat capY = h - sb - 7 - 50;
+  cap.frame = CGRectMake(12, capY, w - 24, 50);
+  fade.frame = CGRectMake(0, capY - 10, w, h - capY + 10 + 40);
+  CAGradientLayer *g = (CAGradientLayer *)[fade.layer.sublayers firstObject];
+  [CATransaction begin]; [CATransaction setDisableActions:YES]; g.frame = fade.bounds; [CATransaction commit];
+  CGFloat shift = (49 - 25) - (capY + 25);                                         // items sit centred in the top 49 pt: move them into the capsule
+  for (UITabBarItem *it in tb.items) {
+    if (fabs(it.titlePositionAdjustment.vertical + shift) > 0.5) {
+      it.imageInsets = UIEdgeInsetsMake(-shift, 0, shift, 0);
+      it.titlePositionAdjustment = UIOffsetMake(0, -shift);
+    }
+  }
+}
+
 @interface UIViewController (WADark)
 - (void)wa_viewDidLoad;
 @end
@@ -1181,14 +1217,19 @@ static BOOL WASystemOwned(UIView *v) {                                       // 
     UIGraphicsBeginImageContextWithOptions(CGSizeMake(1, 1), NO, 1); UIImage *clear = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
     tb.translucent = YES; tb.barTintColor = nil; tb.backgroundImage = clear; tb.shadowImage = clear;
     if (![tb viewWithTag:7301]) {
-      UIView *cap = [[UIView alloc] initWithFrame:CGRectMake(12, 3, tb.bounds.size.width - 24, 50)];
-      cap.tag = 7301; cap.autoresizingMask = UIViewAutoresizingFlexibleWidth; cap.userInteractionEnabled = NO;
-      cap.backgroundColor = WA_RGB(28, 28, 30); cap.layer.cornerRadius = 25;
-      cap.layer.borderWidth = 0.5f; cap.layer.borderColor = [[UIColor colorWithWhite:1 alpha:0.12f] CGColor];
-      cap.layer.shadowColor = [[UIColor blackColor] CGColor]; cap.layer.shadowOpacity = 0.6f; cap.layer.shadowRadius = 10; cap.layer.shadowOffset = CGSizeZero;
-      [tb insertSubview:cap atIndex:0];
+      UIView *fade = [[UIView alloc] initWithFrame:tb.bounds]; fade.tag = 7302; fade.userInteractionEnabled = NO;   // the same black fade as behind the chat input
+      CAGradientLayer *g = [CAGradientLayer layer];
+      g.colors = [NSArray arrayWithObjects:(id)[[UIColor colorWithWhite:0 alpha:0] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.75f] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.96f] CGColor], nil];
+      g.locations = [NSArray arrayWithObjects:[NSNumber numberWithFloat:0], [NSNumber numberWithFloat:0.45f], [NSNumber numberWithFloat:1], nil];
+      [fade.layer addSublayer:g];
+      [tb insertSubview:fade atIndex:0];
+      UIView *cap = WAGlassView(CGRectMake(12, 0, tb.bounds.size.width - 24, 50), 25);
+      cap.tag = 7301;
+      [tb insertSubview:cap aboveSubview:fade];
     }
+    WALayoutTabCapsule(tb);
   }
+  if ([self isKindOfClass:[UITableViewController class]]) self.extendedLayoutIncludesOpaqueBars = YES;   // otherwise the big title snaps instead of shrinking
   if (![self isKindOfClass:[UITableViewController class]] && ![NSStringFromClass([self class]) isEqualToString:@"ChatViewController"] &&
       [NSStringFromClass([self class]) rangeOfString:@"UI"].location != 0 && [NSStringFromClass([self class]) rangeOfString:@"_"].location != 0)
     self.edgesForExtendedLayout = UIRectEdgeNone;

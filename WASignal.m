@@ -5,6 +5,9 @@
 #import "WAXed.h"
 #import "WAPairing.h"
 #import <Security/Security.h>
+#import "WAKeychain.h"
+
+static NSString *const kStoreKCService = @"WALegacy.store", *const kStoreKCAccount = @"signal";
 
 #pragma mark - small protobuf reader
 
@@ -121,6 +124,7 @@ static NSMutableDictionary *ParseStore(NSData *b) {
   if (!d) {                                                   // missing or corrupt: try the backup copy
     d = ParseStore([NSData dataWithContentsOfFile:bp]);
     if (d) [WAPairing appendLog:@"store segnale: ripristinato dalla copia di sicurezza"];
+    else if (!exists && (d = ParseStore([WAKeychain dataForAccount:kStoreKCAccount service:kStoreKCService error:NULL]))) [WAPairing appendLog:@"store segnale: ripristinato dal Portachiavi (reinstallazione)"];   // the app was reinstalled: the Keychain copy survived
     else if (exists) { [fm removeItemAtPath:[p stringByAppendingString:@".corrotto"] error:NULL]; [fm moveItemAtPath:p toPath:[p stringByAppendingString:@".corrotto"] error:NULL]; [WAPairing appendLog:@"store segnale: file corrotto, ripartito da zero"]; }
   }
   _loaded = YES;
@@ -139,7 +143,26 @@ static NSMutableDictionary *ParseStore(NSData *b) {
   if (now - lastBak > 60 && [fm fileExistsAtPath:p]) { NSString *bp = [p stringByAppendingString:@".bak"]; [fm removeItemAtPath:bp error:NULL]; [fm copyItemAtPath:p toPath:bp error:NULL]; lastBak = now; }
   NSError *we = nil;
   if (![b writeToFile:p options:NSDataWritingAtomic | NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication error:&we]) [WAPairing appendLog:[NSString stringWithFormat:@"store segnale: ERRORE scrittura: %@", [we localizedDescription]]];
+  [WASignal mirrorToKeychain:b];
 }}
+// The Keychain outlives a reinstall, the app's files do not: a copy of the store there keeps the sessions readable after one.
+// Written at most every 3 seconds (the latest bytes win); flushed when the app goes to the background.
+static NSData *sPendingKC; static BOOL sKCQueued;
++ (void)mirrorToKeychain:(NSData *)b {
+  @synchronized ([WASignal class]) {
+    sPendingKC = b;
+    if (sKCQueued) return;
+    sKCQueued = YES;
+  }
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_LOW, 0), ^{ [WASignal flushKeychainCopy]; });
+}
++ (void)flushKeychainCopy {
+  NSData *b;
+  @synchronized ([WASignal class]) { b = sPendingKC; sPendingKC = nil; sKCQueued = NO; }
+  if ([b length]) [WAKeychain setData:b account:kStoreKCAccount service:kStoreKCService error:NULL];
+}
++ (BOOL)hasKeychainCopy { return [[WAKeychain dataForAccount:kStoreKCAccount service:kStoreKCService error:NULL] length] > 0; }
++ (void)dropKeychainCopy { @synchronized ([WASignal class]) { sPendingKC = nil; } [WAKeychain removeAccount:kStoreKCAccount service:kStoreKCService error:NULL]; }
 - (NSMutableDictionary *)prekeys { { WA_LOCKED [self load]; return [_root objectForKey:@"prekeys"]; } }
 - (NSMutableDictionary *)sessions { { WA_LOCKED [self load]; return [_root objectForKey:@"sessions"]; } }
 

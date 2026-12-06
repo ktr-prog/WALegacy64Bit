@@ -1,4 +1,5 @@
 #import "AppDelegate.h"
+#import "WASignal.h"
 #import "MediaViewControllers.h"
 #import "WAUI.h"
 #import "ListViewControllers.h"
@@ -96,6 +97,13 @@ void WACheckForUpdate(BOOL force) {
   });
 }
 
+// Keeps the floating tab capsule in place whenever UIKit lays the tab bar out again.
+@interface WATabBarController : UITabBarController
+@end
+@implementation WATabBarController
+- (void)viewDidLayoutSubviews { [super viewDidLayoutSubviews]; WALayoutTabCapsule(self.tabBar); }
+@end
+
 @implementation AppDelegate {
   WANetKind _lastNet;
   UIAlertView *_netAlert;
@@ -131,7 +139,7 @@ void WACheckForUpdate(BOOL force) {
     NSString *docs = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) objectAtIndex:0];
     BOOL noSignal = ![[NSFileManager defaultManager] fileExistsAtPath:[docs stringByAppendingPathComponent:@"walegacy_signal.plist"]];
     BOOL noChats = ![[NSFileManager defaultManager] fileExistsAtPath:[docs stringByAppendingPathComponent:@"walegacy_chats.plist"]];
-    if (noSignal && noChats && [WAPairing hasStoredLogin]) { WAStartLog("reinstall: old login dropped, link again"); [WAPairing clearStoredLogin]; }
+    if (noSignal && noChats && [WAPairing hasStoredLogin] && ![WASignal hasKeychainCopy]) { WAStartLog("reinstall: old login dropped, link again"); [WAPairing clearStoredLogin]; }
   }
   NSSetUncaughtExceptionHandler(&WAHandleException);
   {
@@ -177,7 +185,7 @@ void WACheckForUpdate(BOOL force) {
     return n;
   };
   // 4 tabs: Chats, Settings, Profile, Calls.
-  self.tabs = [[UITabBarController alloc] init];
+  self.tabs = [[WATabBarController alloc] init];
   self.tabs.viewControllers = [NSArray arrayWithObjects:
     mk([[ChatsViewController alloc] init], WAT(@"Chats"), 0),
     mk([[StatusStoriesViewController alloc] init], WAT(@"Status"), 5),
@@ -224,6 +232,7 @@ void WACheckForUpdate(BOOL force) {
 - (void)applicationWillResignActive:(UIApplication *)app { [[WAStore shared] saveNow]; }
 - (void)applicationDidEnterBackground:(UIApplication *)app {
   [[WAStore shared] saveNow];
+  [WASignal flushKeychainCopy];
   // Keep the connection alive: (1) silent audio keeps the app running for hours (Settings > Chats > "Resta attiva in background");
   // (2) in any case ask iOS to wake the app every 10 minutes (VoIP keep-alive), so it reconnects and fetches what is waiting.
   [[WAStore shared] trimMemory];

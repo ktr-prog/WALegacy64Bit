@@ -582,9 +582,7 @@ static UIImage *StatusRing(UIImage *pic, BOOL seen, BOOL plus) {
 - (void)viewWillAppear:(BOOL)animated {
   [super viewWillAppear:animated];
   [self rebuildStatuses];
-  self.navigationController.hidesBarsOnSwipe = YES;                               // the bar goes away while scrolling down
 }
-- (void)viewWillDisappear:(BOOL)animated { [super viewWillDisappear:animated]; self.navigationController.hidesBarsOnSwipe = NO; [self.navigationController setNavigationBarHidden:NO animated:animated]; }
 - (void)rebuildStatuses {
   [[WAStatusStore shared] purgeExpired];
   NSMutableArray *a = [NSMutableArray array], *b = [NSMutableArray array];

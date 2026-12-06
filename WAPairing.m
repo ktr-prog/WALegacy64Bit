@@ -324,7 +324,7 @@ static NSString *sCurIid;     // id of the stanza being processed (stamped on th
 @synthesize delegate;
 
 + (BOOL)hasStoredLogin { NSData *d = [WAKeychain dataForAccount:kKCAccount service:kKCService error:NULL]; return [d length] > 0; }
-+ (void)clearStoredLogin { [WAKeychain removeAccount:kKCAccount service:kKCService error:NULL]; }
++ (void)clearStoredLogin { [WAKeychain removeAccount:kKCAccount service:kKCService error:NULL]; [WASignal dropKeychainCopy]; }
 + (WAPairing *)live { return sLive; }
 + (void)pushMyAbout:(NSString *)text {
   WAPairing *p = sLive; if (!p) return;

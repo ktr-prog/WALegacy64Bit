@@ -69,3 +69,5 @@ extern BOOL gWARecording;                                   // a voice note is b
 + (NSString *)emojiFix:(NSString *)s;     // emoji newer than iOS 6 -> the nearest one iOS 6 can draw (no more empty squares)
 + (NSAttributedString *)emojiAttributed:(NSString *)text font:(UIFont *)font color:(UIColor *)color;   // newer emoji as Twemoji pictures (nil: none needed)
 @end
+
+void WALayoutTabCapsule(UITabBar *tb);   // the floating tab capsule: same gap to the bottom as the chat input
