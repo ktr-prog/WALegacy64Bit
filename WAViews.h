@@ -4,6 +4,7 @@
 // Audio bubble content: thumbnail with mic badge, play / download button, progress bar with knob, "0:00 / 0:01".
 @interface WAAudioView : UIView
 + (CGFloat)heightForMessage:(WAMessage *)m;
++ (CGFloat)widthForMessage:(WAMessage *)m;
 + (void)extractMetadata:(NSURL *)url intoMessage:(WAMessage *)m;   // reads ID3 tags via AVFoundation
 - (id)initWithMessage:(WAMessage *)m;
 @property (nonatomic, copy) NSString *thumbName;      // name used for the round-rect avatar on the left

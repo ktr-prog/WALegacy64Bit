@@ -206,7 +206,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   UISearchBar *_search;
   UISegmentedControl *_seg;
   WAChat *_target;
-  UIButton *_composeBtn;
+  UIButton *_composeBtn; BOOL _onScreen;
 }
 
 - (id)init {
@@ -267,34 +267,35 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 - (void)viewWillAppear:(BOOL)animated {
   [super viewWillAppear:animated]; _search.tintColor = WAGreen(); [self reload];
   [self.navigationController setNavigationBarHidden:YES animated:animated];
-  [self placeComposeButton]; WATopShade(self, YES);
+  _onScreen = YES; [self placeComposeButton]; WATopShade(self, YES);
   [UIView animateWithDuration:animated ? 0.2 : 0 animations:^{ self->_composeBtn.alpha = 1; }];
 }
 - (void)viewWillDisappear:(BOOL)animated {
-  [super viewWillDisappear:animated]; WATopShade(self, NO);
+  [super viewWillDisappear:animated]; WATopShade(self, NO); _onScreen = NO;
+  WASetTabReserve(self.tabBarController.tabBar, 0);                                 // other tabs: the capsule gets its full width back
   [UIView animateWithDuration:animated ? 0.15 : 0 animations:^{ self->_composeBtn.alpha = 0; }];
   if (self.navigationController.topViewController != self && ![self.navigationController.topViewController isKindOfClass:NSClassFromString(@"ChatViewController")]) [self.navigationController setNavigationBarHidden:NO animated:animated];
 }
 - (void)viewDidLayoutSubviews { [super viewDidLayoutSubviews]; [self placeComposeButton]; if (self.view.window && self.navigationController.topViewController == self) WATopShade(self, YES); }
-// New chat: a round green button floating above the tab capsule, bottom right.
+// New chat: a round green button beside the tab capsule, at its height (the capsule makes room for it).
 - (void)placeComposeButton {
-  UIView *host = self.navigationController.view;
-  if (!host) return;
+  UITabBarController *tbc = self.tabBarController; UIView *host = tbc.view;
+  if (!host || !_onScreen || self.navigationController.topViewController != self) return;
   if (!_composeBtn) {
     _composeBtn = [UIButton buttonWithType:UIButtonTypeCustom];
-    UIGraphicsBeginImageContextWithOptions(CGSizeMake(56, 56), NO, 0);
-    [WAGreen() setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, 56, 56)] fill];
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(50, 50), NO, 0);
+    [WAGreen() setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, 50, 50)] fill];
     UIImage *disc = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
     [_composeBtn setBackgroundImage:disc forState:UIControlStateNormal];
-    [_composeBtn setImage:WAGlyph(@"compose", 26, [UIColor whiteColor]) forState:UIControlStateNormal];
+    [_composeBtn setImage:WAGlyph(@"compose", 24, [UIColor whiteColor]) forState:UIControlStateNormal];
     _composeBtn.layer.shadowColor = [[UIColor blackColor] CGColor]; _composeBtn.layer.shadowOpacity = 0.5f; _composeBtn.layer.shadowRadius = 8; _composeBtn.layer.shadowOffset = CGSizeMake(0, 2);
     [_composeBtn addTarget:self action:@selector(compose) forControlEvents:UIControlEventTouchUpInside];
   }
   if (_composeBtn.superview != host) [host addSubview:_composeBtn];
-  CGFloat W = host.bounds.size.width, H = host.bounds.size.height, sb = 0;
-  if (@available(iOS 11.0, *)) sb = host.safeAreaInsets.bottom;
-  CGFloat capTop = H - sb - 7 - 50;                                                // the tab capsule's top edge
-  _composeBtn.frame = CGRectMake(W - 16 - 56, capTop - 2 - 56, 56, 56);
+  WASetTabReserve(tbc.tabBar, 58);
+  UIView *cap = [tbc.tabBar viewWithTag:7301];
+  CGRect cr = cap ? [tbc.tabBar convertRect:cap.frame toView:host] : CGRectMake(0, host.bounds.size.height - 57, host.bounds.size.width - 70, 50);
+  _composeBtn.frame = CGRectMake(host.bounds.size.width - 12 - 50, cr.origin.y, 50, 50);
   [host bringSubviewToFront:_composeBtn];
 }
 
@@ -470,6 +471,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 
 @implementation CallsViewController {
   NSArray *_items;
+  UIButton *_clearBtn;
 }
 
 - (id)init {
@@ -480,19 +482,25 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 
 - (void)viewDidLoad {
   [super viewDidLoad];
-  self.navigationItem.titleView = [WAUI titleViewWithText:WAT(@"Calls")];
-  self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:WAT(@"Clear") style:UIBarButtonItemStyleBordered target:self action:@selector(clearAll)];
+  self.navigationItem.titleView = nil;
+  UIView *hd = WATitleHeader(WAT(@"Calls"), nil, self.view.bounds.size.width);      // same big title as Chats and Status, it scrolls away
+  _clearBtn = WATitleHeaderButton(hd, WAT(@"Clear"), self, @selector(clearAll));
+  self.tableView.tableHeaderView = hd;
+  if (@available(iOS 11.0, *)) { self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever; self.tableView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentAlways; }
   self.tableView.rowHeight = 60;
 }
 
 - (void)viewWillAppear:(BOOL)animated {
   [super viewWillAppear:animated];
+  [self.navigationController setNavigationBarHidden:YES animated:animated]; WATopShade(self, YES);
   [self refresh];
 }
+- (void)viewWillDisappear:(BOOL)animated { [super viewWillDisappear:animated]; WATopShade(self, NO); if (self.navigationController.topViewController != self) [self.navigationController setNavigationBarHidden:NO animated:animated]; }
+- (void)viewDidLayoutSubviews { [super viewDidLayoutSubviews]; if (self.view.window && self.navigationController.topViewController == self) WATopShade(self, YES); }
 
 - (void)refresh {
   _items = [WACallLog entries];
-  self.navigationItem.rightBarButtonItem.enabled = [_items count] > 0;
+  _clearBtn.enabled = [_items count] > 0;
   if ([_items count]) {
     self.tableView.tableFooterView = nil;
   } else {

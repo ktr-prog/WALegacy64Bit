@@ -20,9 +20,14 @@ static WAAudioView *gCurrentAudio = nil;
 
 + (CGFloat)heightForMessage:(WAMessage *)m {
   BOOL meta = [m.audioTitle length] || [m.audioArtist length] || [m.audioAlbum length];
-  return 52 + (meta ? 48 : 0);
+  return 36 + (meta ? 48 : 0);
 }
-
+// Messages-style voice note: longer notes get a wider bubble.
++ (CGFloat)widthForMessage:(WAMessage *)m {
+  BOOL meta = [m.audioTitle length] || [m.audioArtist length] || [m.audioAlbum length];
+  if (meta) return 230;
+  return floorf(150 + MIN(80.0, MAX(0.0, m.duration) * 2.5));
+}
 + (void)extractMetadata:(NSURL *)url intoMessage:(WAMessage *)m {
   AVURLAsset *a = [AVURLAsset URLAssetWithURL:url options:nil];
   for (AVMetadataItem *i in [a commonMetadata]) {
@@ -72,11 +77,11 @@ static WAAudioView *gCurrentAudio = nil;
 
 - (void)tapped:(UITapGestureRecognizer *)g {
   CGPoint p = [g locationInView:self];
-  CGFloat sw = self.bounds.size.width;
-  if (CGRectContainsPoint(CGRectMake(14, 30, 34, 20), p) || CGRectContainsPoint(CGRectMake(sw - 44, 26, 44, 24), p)) { [self cycleSpeed]; return; }
-  CGFloat x0 = 94, w = self.bounds.size.width;
-  if (p.x >= x0 - 4 && p.y < 36 && _player) {
-    CGFloat f = MAX(0, MIN(1, (p.x - x0) / MAX(1, (w - 4 - x0))));
+  CGFloat w = self.bounds.size.width;
+  if (p.y < 40 && p.x > w - 34 - 40 && p.x < w - 34 + 4 && (_player || _m.audioSpeed > 1.1f)) { [self cycleSpeed]; return; }   // the speed pill
+  CGFloat x0 = 34, x1 = w - 40 - ((_player || _m.audioSpeed > 1.1f) ? 36 : 0);
+  if (p.x >= x0 && p.x <= x1 && p.y < 40 && _player) {                   // tap on the waveform: jump there
+    CGFloat f = MAX(0, MIN(1, (p.x - x0) / MAX(1, x1 - x0)));
     _player.currentTime = f * _player.duration;
     [self setNeedsDisplay];
     return;
@@ -123,109 +128,69 @@ static WAAudioView *gCurrentAudio = nil;
   }
 }
 
+// Messages look: a white play glyph, a waveform that fills in white as it plays, the time on the right. No frames, no knobs.
 - (void)drawRect:(CGRect)rect {
   CGContextRef c = UIGraphicsGetCurrentContext();
-  CGFloat w = self.bounds.size.width;
+  CGFloat w = self.bounds.size.width, mid = 18;
   NSTimeInterval dur = _player ? _player.duration : _m.duration;
   NSTimeInterval cur = _player ? _player.currentTime : 0;
   CGFloat prog = dur > 0 ? MIN(1.0, cur / dur) : 0;
   BOOL playing = _player && _player.playing;
   BOOL downloaded = [_m.audioPath length] > 0;
+  UIColor *on = [UIColor whiteColor], *off = [UIColor colorWithWhite:1 alpha:0.38f];
 
-  // thumbnail (contact photo / initial) with a green microphone badge
-  CGRect th = CGRectMake(0, 4, 44, 44);
-  UIImage *ph = nil;
-  if (_m.outgoing) { ph = [WASettings profilePhoto]; if (!ph) ph = [WAStore personPhotoForPhone:[WASettings string:@"wa_myphone" def:@""]]; }
-  else if ([_m.senderPhone length]) ph = [WAStore personPhotoForPhone:_m.senderPhone];
-  NSString *nm = _m.outgoing ? [WASettings string:@"profileName" def:@"Me"] : (self.thumbName ? self.thumbName : _m.senderName);
-  UIImage *thumb = ph ? ph : [WAUI avatarForName:nm size:44];
-  CGContextSaveGState(c);
-  [[UIBezierPath bezierPathWithRoundedRect:th cornerRadius:5] addClip];
-  [thumb drawInRect:th];
-  CGContextRestoreGState(c);
-  [WA_RGB(120, 124, 130) setStroke];
-  UIBezierPath *tb = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(th, 0.5, 0.5) cornerRadius:5]; tb.lineWidth = 1; [tb stroke];
-  [WA_RGB(52, 168, 64) setFill];
-  [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(33, 6, 5, 10) cornerRadius:2.5] fill];
-  [WA_RGB(52, 168, 64) setStroke];
-  UIBezierPath *mu = [UIBezierPath bezierPathWithArcCenter:CGPointMake(35.5, 11) radius:4.2 startAngle:0 endAngle:M_PI clockwise:YES];
-  mu.lineWidth = 1.3; [mu stroke];
-  CGContextFillRect(c, CGRectMake(35, 15, 1, 3));
-
-  // speed pill on the thumbnail (tap: 1x / 1,5x / 2x)
-  { CGRect sp = CGRectMake(14, 34, 30, 15);
-    UIBezierPath *spp = [UIBezierPath bezierPathWithRoundedRect:sp cornerRadius:4];
-    [[UIColor colorWithRed:0.08 green:0.1 blue:0.14 alpha:0.78] setFill]; [spp fill];
-    [[UIColor whiteColor] set];
-    [[self speedText] drawInRect:CGRectMake(sp.origin.x, sp.origin.y + 1, sp.size.width, 13) withFont:[UIFont boldSystemFontOfSize:10] lineBreakMode:NSLineBreakByClipping alignment:NSTextAlignmentCenter]; }
-
-  // round play / pause / download button
-  CGRect pb = CGRectMake(50, 10, 32, 32);
-  if (playing) {                                                      // soft pulse while playing
-    CGFloat pa = 0.25 + 0.2 * sinf((float)(CACurrentMediaTime() * 5.0));
-    [[UIColor colorWithRed:0.2 green:0.45 blue:0.8 alpha:pa] setStroke];
-    UIBezierPath *ring = [UIBezierPath bezierPathWithOvalInRect:CGRectInset(pb, -2.5, -2.5)]; ring.lineWidth = 2; [ring stroke];
-  }
-  CGContextSaveGState(c);
-  [[UIBezierPath bezierPathWithOvalInRect:pb] addClip];
-  [WAUI fillRect:pb top:WA_RGB(255, 255, 255) bottom:WA_RGB(214, 218, 224)];
-  CGContextRestoreGState(c);
-  [WA_RGB(96, 104, 116) setStroke];
-  UIBezierPath *pr = [UIBezierPath bezierPathWithOvalInRect:CGRectInset(pb, 0.75, 0.75)]; pr.lineWidth = 1.5; [pr stroke];
-  [WA_RGB(70, 80, 96) setFill]; [WA_RGB(70, 80, 96) setStroke];
-  if (!downloaded) {                                                  // download arrow
-    UIBezierPath *ar = [UIBezierPath bezierPath];
-    [ar moveToPoint:CGPointMake(66, 18)]; [ar addLineToPoint:CGPointMake(66, 32)];
-    ar.lineWidth = 2.4; ar.lineCapStyle = kCGLineCapRound; [ar stroke];
-    UIBezierPath *hd = [UIBezierPath bezierPath];
-    [hd moveToPoint:CGPointMake(59.5, 28)]; [hd addLineToPoint:CGPointMake(66, 35)]; [hd addLineToPoint:CGPointMake(72.5, 28)];
-    hd.lineWidth = 2.4; hd.lineCapStyle = kCGLineCapRound; hd.lineJoinStyle = kCGLineJoinRound; [hd stroke];
+  // play / pause / download glyph
+  [on setFill]; [on setStroke];
+  if (!downloaded) {
+    UIBezierPath *ar = [UIBezierPath bezierPath]; ar.lineWidth = 2.2f; ar.lineCapStyle = kCGLineCapRound; ar.lineJoinStyle = kCGLineJoinRound;
+    [ar moveToPoint:CGPointMake(13, mid - 8)]; [ar addLineToPoint:CGPointMake(13, mid + 7)];
+    [ar moveToPoint:CGPointMake(7.5, mid + 2)]; [ar addLineToPoint:CGPointMake(13, mid + 7.5)]; [ar addLineToPoint:CGPointMake(18.5, mid + 2)]; [ar stroke];
   } else if (playing) {
-    CGContextFillRect(c, CGRectMake(60, 18, 4, 16));
-    CGContextFillRect(c, CGRectMake(68, 18, 4, 16));
+    [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(7, mid - 8, 4.5, 16) cornerRadius:1.5] fill];
+    [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(15, mid - 8, 4.5, 16) cornerRadius:1.5] fill];
   } else {
-    UIBezierPath *t = [UIBezierPath bezierPath];
-    [t moveToPoint:CGPointMake(62, 17)]; [t addLineToPoint:CGPointMake(62, 35)]; [t addLineToPoint:CGPointMake(76, 26)]; [t closePath];
-    [t fill];
+    UIBezierPath *t = [UIBezierPath bezierPath]; t.lineJoinStyle = kCGLineJoinRound; t.lineWidth = 2;
+    [t moveToPoint:CGPointMake(8, mid - 8)]; [t addLineToPoint:CGPointMake(8, mid + 8)]; [t addLineToPoint:CGPointMake(21, mid)]; [t closePath];
+    [t fill]; [t stroke];
   }
 
-  // progress track + knob
-  CGFloat x0 = 94, tw = MAX(10, w - 4 - x0), ty = 22;
-  UIBezierPath *track = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(x0, ty - 2, tw, 4) cornerRadius:2];
-  [WA_RGB(188, 192, 198) setFill]; [track fill];
-  if (prog > 0) {
-    UIBezierPath *done = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(x0, ty - 2, MAX(4, tw * prog), 4) cornerRadius:2];
-    [WA_RGB(70, 130, 210) setFill]; [done fill];
+  // time on the right, speed pill before it while playing or when not 1x
+  int shown = (int)ceil(playing || cur > 0 ? MAX(0, dur - cur) : dur);
+  NSString *ts = [NSString stringWithFormat:@"%d:%02d", shown / 60, shown % 60];
+  UIFont *tf = [UIFont monospacedDigitSystemFontOfSize:13 weight:UIFontWeightMedium];
+  CGSize tsz = [ts sizeWithAttributes:[NSDictionary dictionaryWithObject:tf forKey:NSFontAttributeName]];
+  [ts drawAtPoint:CGPointMake(w - 4 - tsz.width, mid - tsz.height / 2) withAttributes:[NSDictionary dictionaryWithObjectsAndKeys:tf, NSFontAttributeName, on, NSForegroundColorAttributeName, nil]];
+  CGFloat x1 = w - 4 - 36 - 6;
+  if (_player || _m.audioSpeed > 1.1f) {
+    CGRect sp = CGRectMake(x1 - 32, mid - 9, 32, 18);
+    [[UIColor colorWithWhite:1 alpha:0.22f] setFill]; [[UIBezierPath bezierPathWithRoundedRect:sp cornerRadius:9] fill];
+    UIFont *sf = [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold];
+    NSString *st = [self speedText]; CGSize ss = [st sizeWithAttributes:[NSDictionary dictionaryWithObject:sf forKey:NSFontAttributeName]];
+    [st drawAtPoint:CGPointMake(CGRectGetMidX(sp) - ss.width / 2, CGRectGetMidY(sp) - ss.height / 2) withAttributes:[NSDictionary dictionaryWithObjectsAndKeys:sf, NSFontAttributeName, on, NSForegroundColorAttributeName, nil]];
+    x1 -= 38;
   }
-  CGRect kn = CGRectMake(x0 + tw * prog - 7, ty - 7, 14, 14);
-  if (kn.origin.x < x0 - 1) kn.origin.x = x0 - 1;
-  if (kn.origin.x + 14 > x0 + tw + 1) kn.origin.x = x0 + tw - 13;
-  CGContextSaveGState(c);
-  [[UIBezierPath bezierPathWithOvalInRect:kn] addClip];
-  [WAUI fillRect:kn top:WA_RGB(255, 255, 255) bottom:WA_RGB(190, 194, 200)];
-  CGContextRestoreGState(c);
-  [WA_RGB(120, 126, 134) setStroke];
-  UIBezierPath *kr = [UIBezierPath bezierPathWithOvalInRect:CGRectInset(kn, 0.5, 0.5)]; kr.lineWidth = 1; [kr stroke];
 
-  // "0:00 / 0:01"
-  int cs = (int)cur, ds = (int)ceil(dur);
-  NSString *t = [NSString stringWithFormat:@"%d:%02d / %d:%02d", cs / 60, cs % 60, ds / 60, ds % 60];
-  [WA_RGB(90, 96, 106) set];
-  [t drawInRect:CGRectMake(x0, 30, tw - 48, 16) withFont:[UIFont systemFontOfSize:12] lineBreakMode:NSLineBreakByClipping];
-  { CGRect sp = CGRectMake(w - 40, 29, 38, 17);                       // second speed button next to the time
-    UIBezierPath *spp = [UIBezierPath bezierPathWithRoundedRect:sp cornerRadius:4];
-    [WA_RGB(222, 226, 232) setFill]; [spp fill];
-    [WA_RGB(140, 146, 156) setStroke]; spp.lineWidth = 1; [spp stroke];
-    [WA_RGB(60, 70, 86) set];
-    [[self speedText] drawInRect:CGRectMake(sp.origin.x, sp.origin.y + 2, sp.size.width, 14) withFont:[UIFont boldSystemFontOfSize:11] lineBreakMode:NSLineBreakByClipping alignment:NSTextAlignmentCenter]; }
+  // waveform: steady bars from the message id, so a note always looks the same
+  CGFloat x0 = 30, ww = MAX(20, x1 - x0);
+  int n = (int)(ww / 4.5f), i;
+  uint32_t seed = (uint32_t)[(_m.msgId ? _m.msgId : @"wa") hash] | 1;
+  for (i = 0; i < n; i++) {
+    seed = seed * 1103515245u + 12345u;
+    CGFloat r = ((seed >> 16) & 0x7fff) / 32767.0f;
+    CGFloat env = 0.45f + 0.55f * sinf((float)M_PI * (i + 0.5f) / n);          // a little fuller in the middle
+    CGFloat h = MAX(3, floorf((4 + 18 * r) * env));
+    CGFloat x = x0 + i * 4.5f;
+    [((x - x0) / ww <= prog && prog > 0 ? on : off) setFill];
+    [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(x, mid - h / 2, 2.5f, h) cornerRadius:1.25f] fill];
+  }
+  (void)c;
 
-  // ID3 metadata
-  CGFloat y = 54;
-  [[UIColor blackColor] set];
-  if ([_m.audioTitle length]) { [_m.audioTitle drawInRect:CGRectMake(2, y, w - 4, 16) withFont:[UIFont boldSystemFontOfSize:13] lineBreakMode:NSLineBreakByTruncatingTail]; y += 16; }
-  [[UIColor darkGrayColor] set];
-  if ([_m.audioArtist length]) { [_m.audioArtist drawInRect:CGRectMake(2, y, w - 4, 15) withFont:[UIFont systemFontOfSize:12] lineBreakMode:NSLineBreakByTruncatingTail]; y += 15; }
-  if ([_m.audioAlbum length]) { [_m.audioAlbum drawInRect:CGRectMake(2, y, w - 4, 15) withFont:[UIFont italicSystemFontOfSize:12] lineBreakMode:NSLineBreakByTruncatingTail]; }
+  // ID3 metadata (shared music files)
+  CGFloat y = 40;
+  if ([_m.audioTitle length]) { [_m.audioTitle drawInRect:CGRectMake(2, y, w - 4, 16) withAttributes:[NSDictionary dictionaryWithObjectsAndKeys:[UIFont boldSystemFontOfSize:13], NSFontAttributeName, on, NSForegroundColorAttributeName, nil]]; y += 16; }
+  NSDictionary *sub = [NSDictionary dictionaryWithObjectsAndKeys:[UIFont systemFontOfSize:12], NSFontAttributeName, [UIColor colorWithWhite:1 alpha:0.7f], NSForegroundColorAttributeName, nil];
+  if ([_m.audioArtist length]) { [_m.audioArtist drawInRect:CGRectMake(2, y, w - 4, 15) withAttributes:sub]; y += 15; }
+  if ([_m.audioAlbum length]) [_m.audioAlbum drawInRect:CGRectMake(2, y, w - 4, 15) withAttributes:sub];
 }
 @end
 
@@ -608,13 +573,12 @@ static BOOL WAJumbo(WAMessage *m) {
     CGFloat bw = MIN(vid ? 230.0 : 210.0, maxW + 10), bh = vid ? 280.0 : 260.0;
     CGFloat sc = MIN(bw / s.width, bh / s.height);
     if (m.sticker) { bw = bh = 110; sc = MIN(110.0 / s.width, 110.0 / s.height); }
-    else if (!vid) sc = MIN(sc, 1.6);                                   // photos: modest upscaling; videos: thumbnails are tiny, fill the bubble
-    else sc = MIN(sc, 4.0);
+    // photos and videos always fill the box by their shape: the small preview and the final picture take exactly the same space
     r = CGSizeMake(MAX(m.sticker ? 40 : 60, floorf(s.width * sc)), MAX(40, floorf(s.height * sc)));
   } else if (m.kind == WAKindAlbum) {
     r = CGSizeMake(210, 210);
   } else if (m.kind == WAKindAudio) {
-    r = CGSizeMake(250, [WAAudioView heightForMessage:m]);
+    r = CGSizeMake([WAAudioView widthForMessage:m], [WAAudioView heightForMessage:m]);
   } else if (m.kind == WAKindLocation) {
     r = CGSizeMake(200, 120);
   } else if (m.kind == WAKindContact || m.kind == WAKindDocument) {

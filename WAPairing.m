@@ -1260,6 +1260,12 @@ static NSString *VCardPhone(NSString *vc) {
   return [dg length] >= 6 ? dg : nil;
 }
 
+// The grey stand-in has the photo's own shape (width/height from the message), so nothing moves when the picture arrives.
+static CGSize PlaceholderSize(NSDictionary *media) {
+  double pw = [[media objectForKey:@"pw"] doubleValue], ph = [[media objectForKey:@"ph"] doubleValue];
+  if (pw < 1 || ph < 1) return CGSizeMake(200, 150);
+  return CGSizeMake(200, MAX(40, MIN(600, floor(200 * ph / pw))));
+}
 static NSDictionary *ParseMedia(NSData *m, int depth) {
   if (!m || depth > 4) return nil;
   NSData *d;
@@ -1278,10 +1284,12 @@ static NSDictionary *ParseMedia(NSData *m, int depth) {
     [o setObject:@"image" forKey:@"kind"];
     u = Str(PBGetBytes(d, 1)); mi = Str(PBGetBytes(d, 2)); cap = Str(PBGetBytes(d, 3)); dp = Str(PBGetBytes(d, 11));
     mk = PBGetBytes(d, 8); es = PBGetBytes(d, 9); th = PBGetBytes(d, 16);
+    { uint64_t ph = 0, pw = 0; if (PBGetUInt(d, 6, &ph) && PBGetUInt(d, 7, &pw) && ph && pw) { [o setObject:[NSNumber numberWithUnsignedLongLong:pw] forKey:@"pw"]; [o setObject:[NSNumber numberWithUnsignedLongLong:ph] forKey:@"ph"]; } }
   } else if ((d = PBGetBytes(m, 9))) {
     [o setObject:@"video" forKey:@"kind"];
     u = Str(PBGetBytes(d, 1)); mi = Str(PBGetBytes(d, 2)); cap = Str(PBGetBytes(d, 7)); dp = Str(PBGetBytes(d, 13));
     mk = PBGetBytes(d, 6); es = PBGetBytes(d, 11); th = PBGetBytes(d, 16); PBGetUInt(d, 5, &secs);
+    { uint64_t ph = 0, pw = 0; if (PBGetUInt(d, 9, &ph) && PBGetUInt(d, 10, &pw) && ph && pw) { [o setObject:[NSNumber numberWithUnsignedLongLong:pw] forKey:@"pw"]; [o setObject:[NSNumber numberWithUnsignedLongLong:ph] forKey:@"ph"]; } }
   } else if ((d = PBGetBytes(m, 8))) {
     [o setObject:@"audio" forKey:@"kind"];
     u = Str(PBGetBytes(d, 1)); mi = Str(PBGetBytes(d, 2)); dp = Str(PBGetBytes(d, 9));
@@ -1339,7 +1347,7 @@ static NSDictionary *ParseMedia(NSData *m, int depth) {
       m.kind = WAKindImage; m.text = nil; m.mediaTag = 0;
       UIImage *th = [[media objectForKey:@"thumb"] length] ? [UIImage imageWithData:[media objectForKey:@"thumb"]] : nil;
       if ([[media objectForKey:@"sticker"] boolValue]) { m.sticker = YES; UIGraphicsBeginImageContextWithOptions(CGSizeMake(110, 110), NO, 1); th = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext(); }
-      m.image = th ? th : [WAUI mediaPlaceholderSize:CGSizeMake(200, 150)];
+      m.image = th ? th : [WAUI mediaPlaceholderSize:PlaceholderSize(media)];
     } else if (isAud) {
       m.kind = WAKindAudio; m.text = nil; m.mediaTag = 0; m.duration = [[media objectForKey:@"seconds"] doubleValue];
     } else if ([k length]) m.mediaTag = 0;
@@ -2201,7 +2209,7 @@ static NSData *Inflate(NSData *in) {
           [polld setObject:pv forKey:@"pvotes"];
         } }
       [msgs addObject:[NSDictionary dictionaryWithObjectsAndKeys:(hmed ? hmed : [NSDictionary dictionary]), @"media", (polld ? polld : [NSDictionary dictionary]), @"poll", text, @"text", [NSNumber numberWithBool:fm != 0], @"mine", [NSNumber numberWithUnsignedLongLong:ts], @"ts", [NSNumber numberWithInt:mt], @"tag",
-        (key ? (Str(PBGetBytes(key, 3)) ? Str(PBGetBytes(key, 3)) : @"") : @""), @"id", (part ? part : @""), @"part", reacts, @"reacts", nil]];
+        (key ? (Str(PBGetBytes(key, 3)) ? Str(PBGetBytes(key, 3)) : @"") : @""), @"id", (part ? part : @""), @"part", reacts, @"reacts", [NSNumber numberWithUnsignedLongLong:({ uint64_t hs = 0; PBGetUInt(wmi, 4, &hs); hs; })], @"st", nil]];
     }
     [msgs sortUsingComparator:^NSComparisonResult(id a, id b) { return [[a objectForKey:@"ts"] compare:[b objectForKey:@"ts"]]; }];
     if ([msgs count] > 40) [msgs removeObjectsInRange:NSMakeRange(0, [msgs count] - 40)];
@@ -2248,13 +2256,13 @@ static NSData *Inflate(NSData *in) {
               m.kind = WAKindImage; m.text = nil;
               UIImage *th = [[hm objectForKey:@"thumb"] length] ? [UIImage imageWithData:[hm objectForKey:@"thumb"]] : nil;
               if ([[hm objectForKey:@"sticker"] boolValue]) m.sticker = YES;
-              m.image = th ? th : [WAUI mediaPlaceholderSize:CGSizeMake(200, 150)];
+              m.image = th ? th : [WAUI mediaPlaceholderSize:PlaceholderSize(hm)];
             }
             m.mediaTag = 0; m.pendingDl = hm;
           } }
         if ([xid length]) m.msgId = xid;
         if ([[md objectForKey:@"reacts"] count]) m.reactions = [NSMutableArray arrayWithArray:[md objectForKey:@"reacts"]];
-        if (mine) m.state = WAMsgDelivered;
+        if (mine) m.state = [[md objectForKey:@"st"] intValue] >= 4 ? WAMsgRead : WAMsgDelivered;     // WebMessageInfo.status: 4 read, 5 played
         else if (grp && [[md objectForKey:@"part"] length]) { m.senderPhone = ResolvePhone([md objectForKey:@"part"], nil); m.senderName = PartName([md objectForKey:@"part"], nil); m.showSender = YES; }
         [c.messages addObject:m]; added = YES;
       }

@@ -961,7 +961,7 @@ UIView *WAGlassView(CGRect frame, CGFloat radius) {
   UIVisualEffectView *v = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
   v.frame = frame;
   { UIView *tint = [[UIView alloc] initWithFrame:v.bounds]; tint.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    tint.backgroundColor = [UIColor colorWithWhite:0.32f alpha:0.28f]; [v.contentView addSubview:tint]; }
+    tint.backgroundColor = [UIColor colorWithWhite:0.32f alpha:0.12f]; [v.contentView addSubview:tint]; }
   v.layer.cornerRadius = radius; v.clipsToBounds = YES;
   v.layer.borderWidth = 0.5f; v.layer.borderColor = [[UIColor colorWithWhite:1 alpha:0.12f] CGColor];
   v.userInteractionEnabled = NO;
@@ -1183,6 +1183,8 @@ static BOOL WASystemOwned(UIView *v) {                                       // 
 @end
 
 // Places the capsule as far from the bottom edge as the chat's input field (7 pt above the safe area) and the items in it.
+static CGFloat sTabReserve;      // room kept free on the right of the capsule (the Chats list's new-chat button)
+void WASetTabReserve(UITabBar *tb, CGFloat r) { sTabReserve = r; if (tb) WALayoutTabCapsule(tb); }
 void WALayoutTabCapsule(UITabBar *tb) {
   UIView *cap = [tb viewWithTag:7301], *fade = [tb viewWithTag:7302];
   if (!cap) return;
@@ -1190,22 +1192,23 @@ void WALayoutTabCapsule(UITabBar *tb) {
   if (@available(iOS 11.0, *)) sb = tb.safeAreaInsets.bottom;
   if (h < 1) h = 49 + sb;
   CGFloat capY = h - sb - 7 - 50;
-  cap.frame = CGRectMake(12, capY, w - 24, 50);
+  CGFloat capW = w - 24 - sTabReserve, dx = sTabReserve / 2;
+  cap.frame = CGRectMake(12, capY, capW, 50);
   fade.frame = CGRectMake(0, capY - 10, w, h - capY + 10 + 40);
   CAGradientLayer *g = (CAGradientLayer *)[fade.layer.sublayers firstObject];
   [CATransaction begin]; [CATransaction setDisableActions:YES]; g.frame = fade.bounds; [CATransaction commit];
   if (@available(iOS 10.0, *)) {                                                     // the items a little in from the capsule's ends
     NSUInteger n = MAX((NSUInteger)1, [tb.items count]);
-    CGFloat iw = floorf((w - 24 - 2 * 16) / n);
+    CGFloat iw = floorf((capW - 2 * 16) / n);
     if (tb.itemPositioning != UITabBarItemPositioningCentered) tb.itemPositioning = UITabBarItemPositioningCentered;
     if (fabs(tb.itemWidth - iw) > 0.5) tb.itemWidth = iw;
     if (tb.itemSpacing < 0.00005f) tb.itemSpacing = 0.0001f;
   }
-  CGFloat shift = (49 - 25) - (capY + 25);                                         // items sit centred in the top 49 pt: move them into the capsule
+  CGFloat shift = (49 - 25) - (capY + 25);   // (centred in the top 49 pt)                                         // items sit centred in the top 49 pt: move them into the capsule
   for (UITabBarItem *it in tb.items) {
-    if (fabs(it.titlePositionAdjustment.vertical + shift) > 0.5) {
-      it.imageInsets = UIEdgeInsetsMake(-shift, 0, shift, 0);
-      it.titlePositionAdjustment = UIOffsetMake(0, -shift);
+    if (fabs(it.titlePositionAdjustment.vertical + shift) > 0.5 || fabs(it.titlePositionAdjustment.horizontal + dx) > 0.5) {
+      it.imageInsets = UIEdgeInsetsMake(-shift, -dx, shift, dx);                 // into the capsule (which is shorter when the button sits beside it)
+      it.titlePositionAdjustment = UIOffsetMake(-dx, -shift);
     }
   }
 }
@@ -1322,4 +1325,20 @@ void WATopShade(UIViewController *vc, BOOL show) {
   [CATransaction begin]; [CATransaction setDisableActions:YES]; g.frame = s.bounds; [CATransaction commit];
   [host bringSubviewToFront:s];
   s.alpha = show ? 1 : 0;
+}
+
+UIButton *WATitleHeaderButton(UIView *header, NSString *title, id target, SEL action) {
+  UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
+  b.titleLabel.font = [UIFont systemFontOfSize:17];
+  [b setTitle:title forState:UIControlStateNormal]; b.tintColor = WAGreen(); [b setTitleColor:WAGreen() forState:UIControlStateNormal];
+  [b setTitleColor:WASecondaryText() forState:UIControlStateDisabled];
+  [b sizeToFit];
+  CGFloat bw = b.bounds.size.width + 16;
+  b.frame = CGRectMake(header.bounds.size.width - bw - 8, 10, bw, 36);
+  b.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+  [b addTarget:target action:action forControlEvents:UIControlEventTouchUpInside];
+  [header addSubview:b];
+  UILabel *l = (UILabel *)[header viewWithTag:7310];
+  if (l) { CGRect f = l.frame; f.size.width = header.bounds.size.width - 32 - bw; l.frame = f; }
+  return b;
 }

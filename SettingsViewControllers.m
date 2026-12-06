@@ -863,13 +863,20 @@ NSArray *WALatestNewsSlide(void) {
   self = [super initWithStyle:UITableViewStyleGrouped];
   if (self) {
     self.title = WAT(@"Profile");
-    // the settings live behind the profile (no tab of their own)
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:WAT(@"Settings") style:UIBarButtonItemStylePlain target:self action:@selector(openSettings)];
   }
   return self;
 }
+- (void)viewDidLoad {
+  [super viewDidLoad];
+  UIView *hd = WATitleHeader(WAT(@"Profile"), nil, self.view.bounds.size.width);     // same big title as the other tabs; the settings open from it
+  WATitleHeaderButton(hd, WAT(@"Settings"), self, @selector(openSettings));
+  self.tableView.tableHeaderView = hd;
+  if (@available(iOS 11.0, *)) { self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever; self.tableView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentAlways; }
+}
 - (void)openSettings { [self.navigationController pushViewController:[[SettingsViewController alloc] init] animated:YES]; }
-- (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self.tableView reloadData]; }
+- (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self.navigationController setNavigationBarHidden:YES animated:animated]; WATopShade(self, YES); [self.tableView reloadData]; }
+- (void)viewWillDisappear:(BOOL)animated { [super viewWillDisappear:animated]; WATopShade(self, NO); if (self.navigationController.topViewController != self) [self.navigationController setNavigationBarHidden:NO animated:animated]; }
+- (void)viewDidLayoutSubviews { [super viewDidLayoutSubviews]; if (self.view.window && self.navigationController.topViewController == self) WATopShade(self, YES); }
 
 - (NSArray *)statusList { [[WAStatusStore shared] purgeExpired]; NSMutableArray *a = [NSMutableArray array]; for (WAStatus *s in [WAStatusStore shared].items) if (s.mine) [a addObject:s]; return a; }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return 5; }      // 0 photo, 1 name, 2 about, 3 phone, 4 statuses
