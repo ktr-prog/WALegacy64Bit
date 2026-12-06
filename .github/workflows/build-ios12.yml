@@ -52,7 +52,14 @@ jobs:
       - name: Build
         run: |
           export PATH="$THEOS/toolchain/linux/iphone/bin:$PATH"
-          make clean package FINALPACKAGE=1 messages=yes
+          make clean stage FINALPACKAGE=1 messages=yes
+          # the deb by hand: Theos's packaging step wants plistutil, whose library this runner lacks
+          stage=.theos/_
+          version=$(grep '^Version:' control | cut -d' ' -f2)
+          rm -rf "$stage/DEBIAN" && mkdir -p "$stage/DEBIAN" packages
+          grep -v -i -E '^(version|architecture):' control > "$stage/DEBIAN/control"
+          printf 'Architecture: iphoneos-arm\nVersion: %s\n' "$version" >> "$stage/DEBIAN/control"
+          fakeroot dpkg-deb -Zxz -b "$stage" "packages/com.andylabs.walegacy_${version}_iphoneos-arm.deb"
 
       - name: Make the IPA
         run: |
