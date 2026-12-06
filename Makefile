@@ -14,6 +14,9 @@ WALegacy_FILES = main.m AppDelegate.m WAModels.m WAUI.m WAViews.m ChatViewContro
 WALegacy_FRAMEWORKS = UIKit Foundation CoreGraphics QuartzCore AVFoundation AudioToolbox AddressBook AssetsLibrary ImageIO CoreText MediaPlayer CoreLocation CoreMedia CoreVideo Security CFNetwork MapKit AddressBookUI MobileCoreServices SystemConfiguration
 WALegacy_LIBRARIES = z
 WALegacy_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-error -w -DOPUS_BUILD -DFIXED_POINT -DUSE_ALLOCA -DDISABLE_FLOAT_API -include opus/wa_opus_config.h -Iopus/include -Iopus/celt -Iopus/silk -Iopus/silk/fixed -Iopus/src
+# the iOS 6/10 SDK headers pulled UIKit in through other frameworks; the newer SDK does not, so every Objective-C file
+# gets it up front (C files do not)
+WALegacy_OBJCFLAGS = -include UIKit/UIKit.h
 WALegacy_LDFLAGS = -Wl,-U,_objc_msgSend_stret -Wl,-sdk_version,6.1
 WALegacy_CODESIGN_FLAGS = -Sentitlements.plist
 
