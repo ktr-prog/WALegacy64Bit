@@ -245,7 +245,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   _seg.autoresizingMask = UIViewAutoresizingFlexibleWidth;
   [_seg addTarget:self action:@selector(filterChanged) forControlEvents:UIControlEventValueChanged];
   [head addSubview:_seg];
-  self.tableView.tableHeaderView = head;
+  self.tableView.tableHeaderView = WATitleHeader(WAT(@"Chats"), head, w);       // the big title scrolls away with the list: no bar at all
   [WAUI darkOverscrollFor:self.tableView];
   self.tableView.rowHeight = 76;
   self.tableView.allowsSelectionDuringEditing = YES;
@@ -263,11 +263,16 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 
 - (void)viewWillAppear:(BOOL)animated {
   [super viewWillAppear:animated]; _search.tintColor = WAGreen(); [self reload];
-  [self placeComposeButton];
+  [self.navigationController setNavigationBarHidden:YES animated:animated];
+  [self placeComposeButton]; WATopShade(self, YES);
   [UIView animateWithDuration:animated ? 0.2 : 0 animations:^{ self->_composeBtn.alpha = 1; }];
 }
-- (void)viewWillDisappear:(BOOL)animated { [super viewWillDisappear:animated]; [UIView animateWithDuration:animated ? 0.15 : 0 animations:^{ self->_composeBtn.alpha = 0; }]; }
-- (void)viewDidLayoutSubviews { [super viewDidLayoutSubviews]; [self placeComposeButton]; }
+- (void)viewWillDisappear:(BOOL)animated {
+  [super viewWillDisappear:animated]; WATopShade(self, NO);
+  [UIView animateWithDuration:animated ? 0.15 : 0 animations:^{ self->_composeBtn.alpha = 0; }];
+  if (self.navigationController.topViewController != self && ![self.navigationController.topViewController isKindOfClass:NSClassFromString(@"ChatViewController")]) [self.navigationController setNavigationBarHidden:NO animated:animated];
+}
+- (void)viewDidLayoutSubviews { [super viewDidLayoutSubviews]; [self placeComposeButton]; if (self.view.window && self.navigationController.topViewController == self) WATopShade(self, YES); }
 // New chat: a round green button floating above the tab capsule, bottom right.
 - (void)placeComposeButton {
   UIView *host = self.navigationController.view;
@@ -286,7 +291,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   CGFloat W = host.bounds.size.width, H = host.bounds.size.height, sb = 0;
   if (@available(iOS 11.0, *)) sb = host.safeAreaInsets.bottom;
   CGFloat capTop = H - sb - 7 - 50;                                                // the tab capsule's top edge
-  _composeBtn.frame = CGRectMake(W - 16 - 56, capTop - 12 - 56, 56, 56);
+  _composeBtn.frame = CGRectMake(W - 16 - 56, capTop - 6 - 56, 56, 56);
   [host bringSubviewToFront:_composeBtn];
 }
 

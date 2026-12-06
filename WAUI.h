@@ -71,3 +71,5 @@ extern BOOL gWARecording;                                   // a voice note is b
 @end
 
 void WALayoutTabCapsule(UITabBar *tb);   // the floating tab capsule: same gap to the bottom as the chat input
+UIView *WATitleHeader(NSString *title, UIView *below, CGFloat width);   // a big title that scrolls away with the list (no bar)
+void WATopShade(UIViewController *vc, BOOL show);                     // black fade under the status bar while a bar-less list scrolls

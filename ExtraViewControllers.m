@@ -557,7 +557,7 @@ static UIImage *StatusRing(UIImage *pic, BOOL seen, BOOL plus) {
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(rebuildStatuses) name:WAStoreChanged object:nil];   // new statuses show up while the screen is open
   self.tableView.rowHeight = 72; self.tableView.backgroundColor = [UIColor blackColor]; self.tableView.separatorInset = UIEdgeInsetsMake(0, 84, 0, 0);
   self.tableView.tableFooterView = [[UIView alloc] init];
-  if (@available(iOS 11.0, *)) self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
+  self.tableView.tableHeaderView = WATitleHeader(WAT(@"Status"), nil, self.view.bounds.size.width);   // the big title scrolls away: no bar
   if ([UIRefreshControl class]) {                               // pull down: reconnect, fetch what the server kept for us, refresh the list
     UIRefreshControl *rc = [[UIRefreshControl alloc] init];
     [rc addTarget:self action:@selector(pullRefresh:) forControlEvents:UIControlEventValueChanged];
@@ -582,7 +582,10 @@ static UIImage *StatusRing(UIImage *pic, BOOL seen, BOOL plus) {
 - (void)viewWillAppear:(BOOL)animated {
   [super viewWillAppear:animated];
   [self rebuildStatuses];
+  [self.navigationController setNavigationBarHidden:YES animated:animated]; WATopShade(self, YES);
 }
+- (void)viewWillDisappear:(BOOL)animated { [super viewWillDisappear:animated]; WATopShade(self, NO); if (self.navigationController.topViewController != self) [self.navigationController setNavigationBarHidden:NO animated:animated]; }
+- (void)viewDidLayoutSubviews { [super viewDidLayoutSubviews]; if (self.view.window && self.navigationController.topViewController == self) WATopShade(self, YES); }
 - (void)rebuildStatuses {
   [[WAStatusStore shared] purgeExpired];
   NSMutableArray *a = [NSMutableArray array], *b = [NSMutableArray array];

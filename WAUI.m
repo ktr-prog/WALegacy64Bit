@@ -1274,3 +1274,37 @@ void WAInstallClassicLook(void) {
   [[UITableViewCell appearance] setBackgroundColor:[UIColor blackColor]];
   [[UIApplication sharedApplication] setStatusBarStyle:UIStatusBarStyleLightContent];
 }
+
+// The list's big title as part of its header: it scrolls away with the rows, no small bar takes its place.
+UIView *WATitleHeader(NSString *title, UIView *below, CGFloat width) {
+  CGFloat th = 52, bh = below ? below.bounds.size.height : 0;
+  UIView *v = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, th + bh)];
+  v.autoresizingMask = UIViewAutoresizingFlexibleWidth; v.backgroundColor = [UIColor blackColor];
+  UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(16, 6, width - 32, 42)];
+  l.autoresizingMask = UIViewAutoresizingFlexibleWidth; l.tag = 7310;
+  l.text = title; l.font = [UIFont systemFontOfSize:32 weight:UIFontWeightBold]; l.textColor = [UIColor whiteColor]; l.backgroundColor = [UIColor clearColor];
+  [v addSubview:l];
+  if (below) { below.frame = CGRectMake(0, th, width, bh); below.autoresizingMask = UIViewAutoresizingFlexibleWidth; [v addSubview:below]; }
+  return v;
+}
+void WATopShade(UIViewController *vc, BOOL show) {
+  UIView *host = vc.navigationController.view;
+  if (!host) return;
+  UIView *s = [host viewWithTag:7303];
+  CGFloat top = 20;
+  if (@available(iOS 11.0, *)) top = MAX(host.safeAreaInsets.top, 20);
+  if (!s && show) {
+    s = [[UIView alloc] init]; s.tag = 7303; s.userInteractionEnabled = NO;
+    CAGradientLayer *g = [CAGradientLayer layer];
+    g.colors = [NSArray arrayWithObjects:(id)[[UIColor blackColor] CGColor], (id)[[UIColor blackColor] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0] CGColor], nil];
+    [s.layer addSublayer:g];
+    [host addSubview:s];
+  }
+  if (!s) return;
+  s.frame = CGRectMake(0, 0, host.bounds.size.width, top + 14);
+  CAGradientLayer *g = (CAGradientLayer *)[s.layer.sublayers firstObject];
+  g.locations = [NSArray arrayWithObjects:[NSNumber numberWithFloat:0], [NSNumber numberWithFloat:top / (top + 14)], [NSNumber numberWithFloat:1], nil];
+  [CATransaction begin]; [CATransaction setDisableActions:YES]; g.frame = s.bounds; [CATransaction commit];
+  [host bringSubviewToFront:s];
+  s.alpha = show ? 1 : 0;
+}
