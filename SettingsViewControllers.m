@@ -861,9 +861,14 @@ NSArray *WALatestNewsSlide(void) {
 
 - (id)init {
   self = [super initWithStyle:UITableViewStyleGrouped];
-  if (self) { self.title = WAT(@"Profile"); self.navigationItem.titleView = [WAUI titleViewWithText:WAT(@"Profile")]; }
+  if (self) {
+    self.title = WAT(@"Profile");
+    // the settings live behind the profile (no tab of their own)
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:WAT(@"Settings") style:UIBarButtonItemStylePlain target:self action:@selector(openSettings)];
+  }
   return self;
 }
+- (void)openSettings { [self.navigationController pushViewController:[[SettingsViewController alloc] init] animated:YES]; }
 - (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self.tableView reloadData]; }
 
 - (NSArray *)statusList { [[WAStatusStore shared] purgeExpired]; NSMutableArray *a = [NSMutableArray array]; for (WAStatus *s in [WAStatusStore shared].items) if (s.mine) [a addObject:s]; return a; }

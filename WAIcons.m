@@ -103,6 +103,7 @@ static BOOL ArtHandset(CGFloat sz, UIColor *col) {
 }
 
 + (UIImage *)rowIcon:(int)which {
+  if (which >= 0) return nil;                                                    // no iOS 6 row icons in the dark look
   if (which == 0 || which == 1 || which == 2 || which == 3 || which == 10 || which == 11 || which == 12 || which == 13 || which == 14 || which == 15 || which == 16 || which == 17) {   // the artwork supplied by the user
     static NSMutableDictionary *cache = nil; if (!cache) cache = [NSMutableDictionary dictionary];
     NSNumber *key = [NSNumber numberWithInt:which]; UIImage *hit = [cache objectForKey:key];

@@ -25,7 +25,7 @@ static UIImage *PhotoPlaceholder(NSString *fp) {          // flat grey image tha
   if (MAX(w, h) > 1024) { float k = 1024.0f / (float)MAX(w, h); w = (int)(w * k); h = (int)(h * k); if (w < 1) w = 1; if (h < 1) h = 1; }
   int pw = w >= h ? 16 : MAX(1, 16 * w / h), ph = h > w ? 16 : MAX(1, 16 * h / w);
   UIGraphicsBeginImageContextWithOptions(CGSizeMake(pw, ph), YES, 1.0f);
-  [[UIColor colorWithWhite:0.82f alpha:1] setFill]; UIRectFill(CGRectMake(0, 0, pw, ph));
+  [[UIColor colorWithRed:38 / 255.0f green:38 / 255.0f blue:41 / 255.0f alpha:1] setFill]; UIRectFill(CGRectMake(0, 0, pw, ph));     // dark until the photo is decoded (no white flash)
   UIImage *flat = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
   return [UIImage imageWithCGImage:flat.CGImage scale:(CGFloat)pw / (CGFloat)w orientation:UIImageOrientationUp];
 }

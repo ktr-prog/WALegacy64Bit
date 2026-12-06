@@ -337,7 +337,7 @@ static NSString *sCurIid;     // id of the stanza being processed (stamped on th
 }
 + (void)pushMyPhoto:(UIImage *)img {
   WAPairing *p = sLive; if (!p || !img) return;
-  NSData *jpg = UIImageJPEGRepresentation(img, 0.8f); if (![jpg length]) return;
+  NSData *jpg = UIImageJPEGRepresentation(img, 0.88f); if (![jpg length]) return;
   [p onConn:^{
     NSString *iid = [p newId]; [p->_pending setObject:@"set:foto profilo" forKey:iid];
     [p sendNode:[WABinary node:@"iq" attrs:[NSDictionary dictionaryWithObjectsAndKeys:iid, @"id", @"s.whatsapp.net", @"to", @"set", @"type", @"w:profile:picture", @"xmlns", nil] content:[NSArray arrayWithObject:[WABinary node:@"picture" attrs:[NSDictionary dictionaryWithObject:@"image" forKey:@"type"] content:jpg]]]];
@@ -1522,7 +1522,12 @@ static NSDictionary *ParseQuote(NSData *pt) {
   NSString *t = MsgText(qm, NULL, NULL, 0); if (![t length]) t = WAT(@"Messaggio");
   NSString *name = nil;
   if ([remote hasPrefix:@"status@"]) name = WAT(@"Stato");
-  else if ([part length]) { NSString *u = UserOf(part); name = [u isEqualToString:sMyUserForNumbers] ? WAT(@"You") : PartName(part, nil); }
+  else if ([part length]) {                                                       // quoting me (by number or by my LID): "You"
+    NSString *u = UserOf(part), *myLid = [sMyUserForNumbers length] ? [[WASignal shared] lidAliasForUser:sMyUserForNumbers] : nil;
+    NSString *viaLid = [[WASignal shared] userForLid:u];
+    BOOL me = [u isEqualToString:sMyUserForNumbers] || ([myLid length] && [u isEqualToString:UserOf(myLid)]) || ([viaLid length] && [viaLid isEqualToString:sMyUserForNumbers]);
+    name = me ? WAT(@"You") : PartName(part, nil);
+  }
   else name = @"";
   return [NSDictionary dictionaryWithObjectsAndKeys:name, @"name", t, @"text", (qid ? qid : @""), @"id", nil];
 }

@@ -160,6 +160,12 @@ void WACheckForUpdate(BOOL force) {
   UINavigationController *(^mk)(UIViewController *, NSString *, int) = ^UINavigationController *(UIViewController *vc, NSString *t, int icon) {
     UINavigationController *n = [[UINavigationController alloc] initWithRootViewController:vc];
     n.tabBarItem = [[UITabBarItem alloc] initWithTitle:t image:[WAUI tabIcon:icon] tag:icon];
+    if (@available(iOS 11.0, *)) {                                                 // every tab: the big title, like Messages
+      n.navigationBar.prefersLargeTitles = YES;
+      vc.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
+      if (!vc.title) vc.title = t;
+      vc.navigationItem.titleView = nil;                                           // the big title shows the title itself
+    }
     return n;
   };
   // 4 tabs: Chats, Settings, Profile, Calls.
@@ -168,8 +174,7 @@ void WACheckForUpdate(BOOL force) {
     mk([[ChatsViewController alloc] init], WAT(@"Chats"), 0),
     mk([[StatusStoriesViewController alloc] init], WAT(@"Status"), 5),
     mk([[CallsViewController alloc] init], WAT(@"Calls"), 4),
-    mk([[ProfileViewController alloc] init], WAT(@"Profile"), 3),
-    mk([[SettingsViewController alloc] init], WAT(@"Settings"), 2), nil];
+    mk([[ProfileViewController alloc] init], WAT(@"Profile"), 3), nil];           // the settings open from the profile
 
   WAStartLog("didFinishLaunching: tabs made");
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(incomingCall:) name:@"WAIncomingCall" object:nil];

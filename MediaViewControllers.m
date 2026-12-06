@@ -110,8 +110,8 @@
     l.backgroundColor = [UIColor colorWithRed:0 green:0 blue:0 alpha:0.5]; l.font = [UIFont systemFontOfSize:15];
     [self.view addSubview:l];
   }
-  self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(done)];
-  self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:WAT(@"Salva") style:UIBarButtonItemStyleBordered target:self action:@selector(saveToGallery)];
+  self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(done)];      // Done left, Save right
+  self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:WAT(@"Salva") style:UIBarButtonItemStyleBordered target:self action:@selector(saveToGallery)];
 }
 - (void)saveToGallery { if (_img) UIImageWriteToSavedPhotosAlbum(_img, self, @selector(image:didFinishSavingWithError:contextInfo:), NULL); }
 - (void)image:(UIImage *)i didFinishSavingWithError:(NSError *)e contextInfo:(void *)c {
@@ -154,8 +154,8 @@
     PhotoViewerViewController *k = [[PhotoViewerViewController alloc] initWithImage:[_imgs objectAtIndex:i]];
     [self addChildViewController:k]; [_pager addSubview:k.view]; [k didMoveToParentViewController:self]; [_kids addObject:k];
   }
-  self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(done)];
-  self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:WAT(@"Salva") style:UIBarButtonItemStyleBordered target:self action:@selector(saveCurrent)];
+  self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(done)];      // Done left, Save right
+  self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:WAT(@"Salva") style:UIBarButtonItemStyleBordered target:self action:@selector(saveCurrent)];
   [self updateTitle];
 }
 - (void)viewDidLayoutSubviews {

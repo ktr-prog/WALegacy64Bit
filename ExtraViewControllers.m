@@ -78,50 +78,49 @@ static UIImage *WAStatusThumb(UIImage *im) {
   return @"";
 }
 
+// A dark tile: the green icon over a small label (iOS contact card).
 - (UIButton *)actionButton:(NSString *)title icon:(int)icon frame:(CGRect)f action:(SEL)sel {
-  UIButton *b = [WAUI glossyButton:title top:WA_RGB(252, 252, 253) bottom:WA_RGB(214, 218, 224) border:WA_RGB(150, 156, 166) frame:f];
-  [b setTitleColor:WA_RGB(56, 84, 135) forState:UIControlStateNormal];
-  [b setTitleShadowColor:[UIColor whiteColor] forState:UIControlStateNormal]; b.titleLabel.shadowOffset = CGSizeMake(0, 1);
-  b.titleLabel.font = [UIFont boldSystemFontOfSize:14];
-  b.contentEdgeInsets = UIEdgeInsetsMake(0, 22, 0, 0);
-  UIImageView *iv = [[UIImageView alloc] initWithImage:[WAIcons actionGlyph:icon]];
-  iv.frame = CGRectMake(12, (f.size.height - 18) / 2, 18, 18); [b addSubview:iv];
+  UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
+  b.frame = f; b.backgroundColor = WA_RGB(28, 28, 30); b.layer.cornerRadius = 12; b.clipsToBounds = YES;
+  UIImage *g = icon == 1 ? WAGlyph(@"video", 24, WAGreen()) : [[WAIcons actionGlyph:icon] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+  UIImageView *iv = [[UIImageView alloc] initWithImage:g]; iv.tintColor = WAGreen(); iv.contentMode = UIViewContentModeCenter;
+  iv.frame = CGRectMake(0, 10, 10, 24); iv.autoresizingMask = UIViewAutoresizingFlexibleWidth; iv.tag = 1; [b addSubview:iv];
+  UILabel *l = [[UILabel alloc] init]; l.text = title; l.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium]; l.textColor = WAGreen();
+  l.textAlignment = NSTextAlignmentCenter; l.backgroundColor = [UIColor clearColor]; l.tag = 2;
+  l.frame = CGRectMake(0, 38, 10, 16); l.autoresizingMask = UIViewAutoresizingFlexibleWidth; [b addSubview:l];
+  b.autoresizesSubviews = YES;
   [b addTarget:self action:sel forControlEvents:UIControlEventTouchUpInside];
   return b;
 }
 
 - (void)viewDidLoad {
   [super viewDidLoad];
-  CGFloat W = self.view.bounds.size.width, PH = 250;
-  UIView *h = [[UIView alloc] initWithFrame:CGRectMake(0, 0, W, PH + 66)];
-  h.tag = 9000; h.backgroundColor = [UIColor clearColor];
-  // full-width photo
-  UIImage *pic = _chat.groupPhoto ? _chat.groupPhoto : [WAUI avatarForName:_chat.name size:320];
+  // a contact card like iOS: the round picture, the name and number centred, a row of dark tiles for call, video, mute
+  CGFloat W = self.view.bounds.size.width;
+  UIView *h = [[UIView alloc] initWithFrame:CGRectMake(0, 0, W, 290)];
+  h.tag = 9000; h.backgroundColor = [UIColor blackColor];
+  UIImage *pic = _chat.groupPhoto;
+  if (!pic && [[self phoneDigits] length]) pic = [WAStore personPhotoForPhone:[self phoneDigits]];
+  if (!pic) pic = [WAUI avatarForName:_chat.name size:112];
   UIImageView *iv = [[UIImageView alloc] initWithImage:pic];
-  iv.frame = CGRectMake(0, 0, W, PH); iv.contentMode = UIViewContentModeScaleAspectFill; iv.clipsToBounds = YES;
+  iv.contentMode = UIViewContentModeScaleAspectFill; iv.clipsToBounds = YES; iv.layer.cornerRadius = 56;
   iv.tag = 9001; [h addSubview:iv];
   iv.userInteractionEnabled = YES;                                               // tap the picture: full screen
   [iv addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(photoTapped)]];
-  // dark gradient for the caption
-  UIView *shade = [[UIView alloc] initWithFrame:CGRectMake(0, PH - 90, W, 90)]; shade.tag = 9002;
-  CAGradientLayer *gl = [CAGradientLayer layer]; gl.frame = CGRectMake(0, 0, 2000, 90);
-  gl.colors = [NSArray arrayWithObjects:(id)[[UIColor colorWithWhite:0 alpha:0] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.75] CGColor], nil];
-  [shade.layer addSublayer:gl]; [h addSubview:shade];
-  UILabel *n = [[UILabel alloc] initWithFrame:CGRectMake(14, PH - 52, W - 28, 28)];
-  n.tag = 9003; n.font = [UIFont boldSystemFontOfSize:22]; n.text = _chat.name;
-  n.backgroundColor = [UIColor clearColor]; n.textColor = [UIColor whiteColor]; n.shadowColor = [UIColor blackColor]; n.shadowOffset = CGSizeMake(0, 1);
+  UILabel *n = [[UILabel alloc] init];
+  n.tag = 9003; n.font = [UIFont systemFontOfSize:26 weight:UIFontWeightSemibold]; n.text = _chat.name; n.textAlignment = NSTextAlignmentCenter;
+  n.backgroundColor = [UIColor clearColor]; n.textColor = [UIColor whiteColor]; n.adjustsFontSizeToFitWidth = YES; n.minimumScaleFactor = 0.6f;
   [h addSubview:n];
-  UILabel *sub = [[UILabel alloc] initWithFrame:CGRectMake(14, PH - 26, W - 28, 18)];
-  sub.tag = 9004; sub.font = [UIFont systemFontOfSize:14]; sub.backgroundColor = [UIColor clearColor];
-  sub.textColor = [UIColor colorWithWhite:0.9 alpha:1];
+  UILabel *sub = [[UILabel alloc] init];
+  sub.tag = 9004; sub.font = [UIFont systemFontOfSize:15]; sub.backgroundColor = [UIColor clearColor]; sub.textAlignment = NSTextAlignmentCenter;
+  sub.textColor = WASecondaryText();
   sub.text = _chat.isGroup ? [NSString stringWithFormat:WAT(@"%lu partecipanti"), (unsigned long)[_chat.members count]] : ([[self phone] length] ? [self phone] : @"");
   [h addSubview:sub];
-  // quick actions
-  CGFloat bw = (W - 16 * 2 - 8 * 2) / 3, by = PH + 12;
-  [h addSubview:[self actionButton:WAT(@"Call") icon:0 frame:CGRectMake(16, by, bw, 42) action:@selector(callTapped)]];
-  [h addSubview:[self actionButton:WAT(@"Video") icon:1 frame:CGRectMake(16 + bw + 8, by, bw, 42) action:@selector(videoTapped)]];
-  [h addSubview:[self actionButton:_chat.muted ? WAT(@"Unmute") : WAT(@"Mute") icon:2 frame:CGRectMake(16 + 2 * (bw + 8), by, bw, 42) action:@selector(muteTapped:)]];
+  [h addSubview:[self actionButton:WAT(@"Call") icon:0 frame:CGRectZero action:@selector(callTapped)]];
+  [h addSubview:[self actionButton:WAT(@"Video") icon:1 frame:CGRectZero action:@selector(videoTapped)]];
+  [h addSubview:[self actionButton:_chat.muted ? WAT(@"Unmute") : WAT(@"Mute") icon:2 frame:CGRectZero action:@selector(muteTapped:)]];
   { int bt = 9011; for (UIView *v in [h subviews]) if ([v isKindOfClass:[UIButton class]]) v.tag = bt++; }
+  [self layoutCard:h width:W];
   self.tableView.tableHeaderView = h;
   if (!_chat.isGroup) {
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(aboutChanged) name:WAPresenceChanged object:nil];
@@ -133,15 +132,23 @@ static UIImage *WAStatusThumb(UIImage *im) {
 - (void)viewDidLayoutSubviews {
   [super viewDidLayoutSubviews];
   UIView *h = self.tableView.tableHeaderView; if (!h || h.tag != 9000) return;
-  CGFloat W = self.tableView.bounds.size.width, PH = 250;
-  if (W < 50) return;
-  if (fabs(h.frame.size.width - W) > 0.5) h.frame = CGRectMake(0, 0, W, h.frame.size.height);
-  [h viewWithTag:9001].frame = CGRectMake(0, 0, W, PH);
-  [h viewWithTag:9002].frame = CGRectMake(0, PH - 90, W, 90);
-  [h viewWithTag:9003].frame = CGRectMake(14, PH - 52, W - 28, 28);
-  [h viewWithTag:9004].frame = CGRectMake(14, PH - 26, W - 28, 18);
-  CGFloat bw = (W - 16 * 2 - 8 * 2) / 3, by = PH + 12;
-  for (int i = 0; i < 3; i++) { UIView *b = [h viewWithTag:9011 + i]; b.frame = CGRectMake(16 + i * (bw + 8), by, bw, 42); b.autoresizingMask = UIViewAutoresizingNone; }
+  CGFloat W = self.tableView.bounds.size.width;
+  if (W < 50 || fabs(h.frame.size.width - W) < 0.5) return;
+  [self layoutCard:h width:W];
+  self.tableView.tableHeaderView = h;
+}
+- (void)layoutCard:(UIView *)h width:(CGFloat)W {
+  h.frame = CGRectMake(0, 0, W, 290);
+  [h viewWithTag:9001].frame = CGRectMake(floorf((W - 112) / 2), 14, 112, 112);
+  [h viewWithTag:9003].frame = CGRectMake(20, 136, W - 40, 32);
+  [h viewWithTag:9004].frame = CGRectMake(20, 170, W - 40, 20);
+  CGFloat bw = floorf((W - 16 * 2 - 8 * 2) / 3), by = 206;
+  for (int i = 0; i < 3; i++) { UIView *b = [h viewWithTag:9011 + i]; b.frame = CGRectMake(16 + i * (bw + 8), by, bw, 64); }
+}
+// grouped rows on dark grey cards
+- (void)tableView:(UITableView *)t willDisplayCell:(UITableViewCell *)c forRowAtIndexPath:(NSIndexPath *)ip {
+  c.backgroundColor = WA_RGB(28, 28, 30);
+  if (!c.selectedBackgroundView) { UIView *sv = [[UIView alloc] init]; sv.backgroundColor = WA_RGB(44, 44, 46); c.selectedBackgroundView = sv; }
 }
 
 - (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; }
@@ -192,7 +199,7 @@ static UIImage *WAStatusThumb(UIImage *im) {
 - (void)videoTapped { [WAUI alert:WAT(@"Le chiamate vocali e video non sono ancora supportate: rispondi o chiama dal telefono.")]; }
 - (void)muteTapped:(UIButton *)b {
   _chat.muted = !_chat.muted;
-  [b setTitle:_chat.muted ? WAT(@"Unmute") : WAT(@"Mute") forState:UIControlStateNormal];
+  ((UILabel *)[b viewWithTag:2]).text = _chat.muted ? WAT(@"Unmute") : WAT(@"Mute");
   [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:nil];
 }
 
@@ -550,7 +557,7 @@ static UIImage *StatusRing(UIImage *pic, BOOL seen, BOOL plus) {
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(rebuildStatuses) name:WAStoreChanged object:nil];   // new statuses show up while the screen is open
   self.tableView.rowHeight = 72; self.tableView.backgroundColor = [UIColor blackColor]; self.tableView.separatorInset = UIEdgeInsetsMake(0, 84, 0, 0);
   self.tableView.tableFooterView = [[UIView alloc] init];
-  if (@available(iOS 11.0, *)) self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;   // compact title, no gap
+  if (@available(iOS 11.0, *)) self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
   if ([UIRefreshControl class]) {                               // pull down: reconnect, fetch what the server kept for us, refresh the list
     UIRefreshControl *rc = [[UIRefreshControl alloc] init];
     [rc addTarget:self action:@selector(pullRefresh:) forControlEvents:UIControlEventValueChanged];

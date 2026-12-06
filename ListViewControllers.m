@@ -219,15 +219,23 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 
   // header: search bar + All / Unread / Groups
   CGFloat w = self.view.bounds.size.width;
-  UIView *head = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, 82)];
+  UIView *head = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, 40)];
   head.autoresizingMask = UIViewAutoresizingFlexibleWidth;
   head.backgroundColor = [UIColor blackColor];
-  _search = [[UISearchBar alloc] initWithFrame:CGRectMake(0, 0, w, 44)];
+  // the search field sits under the big title and hides while the list scrolls (pull down to see it), like Messages
+  UISearchController *sc = nil;
+  if (@available(iOS 11.0, *)) {
+    sc = [[UISearchController alloc] initWithSearchResultsController:nil];
+    sc.obscuresBackgroundDuringPresentation = NO; sc.hidesNavigationBarDuringPresentation = NO;
+    self.navigationItem.searchController = sc; self.navigationItem.hidesSearchBarWhenScrolling = YES;
+    self.definesPresentationContext = YES;
+  }
+  _search = sc ? sc.searchBar : [[UISearchBar alloc] initWithFrame:CGRectMake(0, 0, w, 44)];
   _search.delegate = self; _search.placeholder = WAT(@"Search"); _search.tintColor = WAGreen();
   _search.barStyle = UIBarStyleBlack; _search.searchBarStyle = UISearchBarStyleMinimal; _search.keyboardAppearance = UIKeyboardAppearanceDark;
   { UITextField *sf = [_search valueForKey:@"searchField"]; if ([sf isKindOfClass:[UITextField class]]) { sf.textColor = [UIColor whiteColor]; sf.backgroundColor = WA_RGB(28, 28, 30); sf.layer.cornerRadius = 10; sf.clipsToBounds = YES; } }
   _search.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-  [head addSubview:_search];
+  if (!sc) { head.frame = CGRectMake(0, 0, w, 82); [head addSubview:_search]; }
   _seg = [[UISegmentedControl alloc] initWithItems:[NSArray arrayWithObjects:WAT(@"All"), WAT(@"Unread"), WAT(@"Groups"), nil]];
   // filters as Messages-style pills: plain grey words, the chosen one on a dark capsule
   { UIGraphicsBeginImageContextWithOptions(CGSizeMake(31, 30), NO, 0);
@@ -241,7 +249,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
     [_seg setTitleTextAttributes:[NSDictionary dictionaryWithObjectsAndKeys:[UIColor whiteColor], NSForegroundColorAttributeName, [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold], NSFontAttributeName, nil] forState:UIControlStateSelected]; }
   _seg.tintColor = [UIColor clearColor];
   _seg.selectedSegmentIndex = 0;
-  _seg.frame = CGRectMake(8, 46, w - 16, 30);
+  _seg.frame = CGRectMake(8, sc ? 4 : 46, w - 16, 30);
   _seg.autoresizingMask = UIViewAutoresizingFlexibleWidth;
   [_seg addTarget:self action:@selector(filterChanged) forControlEvents:UIControlEventValueChanged];
   [head addSubview:_seg];
@@ -251,7 +259,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   self.tableView.allowsSelectionDuringEditing = YES;
   _query = @"";
   self.title = WAT(@"Chats");                                                  // big title over the list, like Messages
-  if (@available(iOS 11.0, *)) self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;      // compact title, no gap above the list
+  if (@available(iOS 11.0, *)) self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
 
   UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(longPress:)];
   lp.minimumPressDuration = 0.6;
@@ -262,22 +270,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 - (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; }
 
 - (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; _search.tintColor = WAGreen(); [self reload]; }
-// The search field hides above the list: scrolled away at first, it shows when the list is pulled down, and a half-shown
-// field snaps open or shut, like Messages.
-- (void)viewDidAppear:(BOOL)animated {
-  [super viewDidAppear:animated];
-  static BOOL hidOnce = NO;
-  if (!hidOnce && ![_query length] && self.tableView.contentOffset.y <= -self.tableView.adjustedContentInset.top + 1) {
-    hidOnce = YES; [self.tableView setContentOffset:CGPointMake(0, -self.tableView.adjustedContentInset.top + 44) animated:NO];
-  }
-}
-- (void)scrollViewDidEndDragging:(UIScrollView *)sv willDecelerate:(BOOL)dec { if (!dec) [self snapSearch]; }
-- (void)scrollViewDidEndDecelerating:(UIScrollView *)sv { [self snapSearch]; }
-- (void)snapSearch {
-  if ([_search isFirstResponder]) return;
-  CGFloat top = -self.tableView.adjustedContentInset.top, y = self.tableView.contentOffset.y - top;
-  if (y > 0 && y < 44) [self.tableView setContentOffset:CGPointMake(0, top + (y < 22 ? 0 : 44)) animated:YES];
-}
+
 
 - (void)scheduleReload {
   [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(reload) object:nil];
@@ -384,6 +377,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 
 - (void)searchBar:(UISearchBar *)sb textDidChange:(NSString *)t { _query = t ? t : @""; [self reload]; }
 - (void)searchBarSearchButtonClicked:(UISearchBar *)sb { [sb resignFirstResponder]; }
+- (void)searchBarCancelButtonClicked:(UISearchBar *)sb { sb.text = @""; _query = @""; [self reload]; }
 
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return [_visible count]; }
 - (CGFloat)tableView:(UITableView *)t heightForRowAtIndexPath:(NSIndexPath *)ip { return 76; }

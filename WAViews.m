@@ -687,7 +687,7 @@ NSString *WAClipText(WAMessage *m, NSString *t) {
   }
   if (MAX(src.size.width, src.size.height) <= MAX(sz.width, sz.height) * 1.3) return src;
   static NSCache *cache = nil; static NSMutableSet *busy = nil;
-  if (!cache) { cache = [[NSCache alloc] init]; cache.countLimit = 80; busy = [NSMutableSet set]; }
+  if (!cache) { cache = [[NSCache alloc] init]; cache.countLimit = 400; busy = [NSMutableSet set]; }     // reopened chats show their photos at once
   NSString *key = [NSString stringWithFormat:@"%p|%.0f|%.0f", m, sz.width, sz.height];
   target.accessibilityLabel = key;
   UIImage *hit = [cache objectForKey:key]; if (hit) return hit;
@@ -928,19 +928,20 @@ NSString *WAClipText(WAMessage *m, NSString *t) {
     // Messages tapbacks: round bubbles (mine green, the others grey) overlapping each other on the upper corner of the
     // message, with the two small "thought" dots trailing outwards; the message moves down to make room for them
     NSMutableArray *emo = [NSMutableArray array], *mineE = [NSMutableArray array];
-    for (NSDictionary *r in m.reactions) {
+    NSMutableArray *mineIdx = [NSMutableArray array];
+    for (NSDictionary *r in m.reactions) {                                         // one bubble per person who reacted
       NSString *e = [r objectForKey:@"emoji"]; if (![e length]) continue;
-      if (![emo containsObject:e]) [emo addObject:e];
-      if ([[r objectForKey:@"who"] isEqualToString:WAT(@"You")]) [mineE addObject:e];
+      [emo addObject:e]; [mineIdx addObject:[NSNumber numberWithBool:[[r objectForKey:@"who"] isEqualToString:WAT(@"You")]]];
     }
-    while ([emo count] > 3) [emo removeObjectAtIndex:0];
+    while ([emo count] > 3) { [emo removeObjectAtIndex:0]; [mineIdx removeObjectAtIndex:0]; }
+    (void)mineE;
     CGFloat D = 30, step = 21, pad = 11, n = MAX(1, [emo count]);
     CGFloat iw = D + step * (n - 1) + pad, ih = D + 11;
     BOOL left = m.outgoing;                                                       // on my messages the tapback sits top-left, its dots trail left
     UIGraphicsBeginImageContextWithOptions(CGSizeMake(iw, ih), NO, 0);
     NSUInteger k;
     for (k = 0; k < [emo count]; k++) {
-      NSString *e = [emo objectAtIndex:k]; BOOL mine = [mineE containsObject:e];
+      NSString *e = [emo objectAtIndex:k]; BOOL mine = [[mineIdx objectAtIndex:k] boolValue];
       CGFloat x = left ? pad + k * step : k * step;
       UIColor *fill = mine ? WAGreen() : WA_RGB(58, 58, 60);
       BOOL tailHere = left ? (k == 0) : (k == [emo count] - 1);

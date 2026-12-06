@@ -948,7 +948,7 @@ BOOL WAFlatUIKit(void) {
 
 #pragma mark - iMessage look: true black, green, glass
 
-UIColor *WAGreen(void) { return WA_RGB(30, 150, 64); }        // SMS green, a shade darker so white text reads well
+UIColor *WAGreen(void) { return WA_RGB(25, 134, 56); }        // SMS green, a shade darker so white text reads well
 UIColor *WAIncomingGray(void) { return WA_RGB(38, 38, 41); }
 UIColor *WASecondaryText(void) { return WA_RGB(142, 142, 147); }
 
@@ -1202,7 +1202,7 @@ void WAInstallClassicLook(void) {
   UINavigationBar *nb = [UINavigationBar appearance];
   [nb setBarStyle:UIBarStyleBlack]; [nb setTintColor:green]; [nb setBarTintColor:[UIColor blackColor]];
   [nb setTitleTextAttributes:[NSDictionary dictionaryWithObjectsAndKeys:white, NSForegroundColorAttributeName, [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold], NSFontAttributeName, nil]];
-  if (@available(iOS 11.0, *)) [nb setLargeTitleTextAttributes:[NSDictionary dictionaryWithObjectsAndKeys:white, NSForegroundColorAttributeName, [UIFont systemFontOfSize:34 weight:UIFontWeightBold], NSFontAttributeName, nil]];
+  if (@available(iOS 11.0, *)) [nb setLargeTitleTextAttributes:[NSDictionary dictionaryWithObjectsAndKeys:white, NSForegroundColorAttributeName, [UIFont systemFontOfSize:30 weight:UIFontWeightBold], NSFontAttributeName, nil]];
   UIToolbar *tb = [UIToolbar appearance];
   [tb setBarStyle:UIBarStyleBlack]; [tb setTintColor:green];
   UITabBar *tab = [UITabBar appearance];

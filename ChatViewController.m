@@ -112,7 +112,32 @@ static NSURL *WithScheme(NSURL *u, NSString *http, NSString *https) {
 }
 @end
 
-static const CGFloat kBarH = 50;            // the floating glass input row
+static const CGFloat kBarH = 50;            // the floating input row, one line (it grows up to 5 lines)
+
+// The message field: a text view (Return makes a new line, as in Messages) with a placeholder.
+@interface WAGrowingField : UITextView { UILabel *_ph; }
+@property (nonatomic, copy) NSString *placeholder;
+@end
+@implementation WAGrowingField
+- (id)initWithFrame:(CGRect)f {
+  self = [super initWithFrame:f];
+  if (self) {
+    _ph = [[UILabel alloc] init]; _ph.textColor = [UIColor colorWithWhite:1 alpha:0.38f]; _ph.backgroundColor = [UIColor clearColor];
+    [self addSubview:_ph];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(refreshPlaceholder) name:UITextViewTextDidChangeNotification object:self];
+  }
+  return self;
+}
+- (void)setPlaceholder:(NSString *)p { _placeholder = [p copy]; _ph.text = p; [self setNeedsLayout]; }
+- (void)setText:(NSString *)t { [super setText:t]; [self refreshPlaceholder]; }
+- (void)setFont:(UIFont *)f { [super setFont:f]; _ph.font = f; [self setNeedsLayout]; }
+- (void)refreshPlaceholder { _ph.hidden = [self.text length] > 0; }
+- (void)layoutSubviews {
+  [super layoutSubviews];
+  _ph.frame = CGRectMake(self.textContainerInset.left + self.textContainer.lineFragmentPadding, self.textContainerInset.top, self.bounds.size.width - 10, ceilf(self.font.lineHeight));
+}
+- (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; }
+@end
 static const CGFloat kReplyH = 44;
 static const CGFloat kUnknownH = 46;
 static const CGFloat kRightW = 124;       // video + call + picture container in the navigation bar
@@ -253,7 +278,7 @@ static NSString *DocMimeFor(NSString *name) {
   NSString *r = [m objectForKey:e]; return r ? r : @"application/octet-stream";
 }
 
-@interface ChatViewController () <UITableViewDataSource, UITableViewDelegate, UITextFieldDelegate,
+@interface ChatViewController () <UITableViewDataSource, UITableViewDelegate, UITextFieldDelegate, UITextViewDelegate,
   UIActionSheetDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate, UIPopoverControllerDelegate,
   MPMediaPickerControllerDelegate, CLLocationManagerDelegate, ABNewPersonViewControllerDelegate, WAEmojiPanelDelegate, UIGestureRecognizerDelegate, UIDocumentInteractionControllerDelegate, UISearchBarDelegate, UIAlertViewDelegate>
 @end
@@ -356,7 +381,8 @@ static NSString *DocMimeFor(NSString *name) {
   WAEmojiPanel *_emojiPanel;
   BOOL _emojiOn;
   UILabel *_replyName, *_replyText, *_unknownLabel;
-  UITextField *_field;
+  WAGrowingField *_field;
+  CGFloat _barH;                                   // the input row grows with the text
   UIButton *_micBtn, *_sendBtn, *_attachBtn, *_saveBtn, *_blockBtn;
   UIPopoverController *_pop;
   AVAudioRecorder *_rec;
@@ -481,7 +507,8 @@ static BOOL SameRun(WAMessage *a, WAMessage *b) {
   _table.backgroundColor = [UIColor clearColor];
   _table.opaque = NO;
   _table.separatorStyle = UITableViewCellSeparatorStyleNone;
-  if (@available(iOS 11.0, *)) _table.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;   // layoutChat sets the insets: bubbles scroll under the glass
+  if (@available(iOS 11.0, *)) _table.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+  _table.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;      // drag the chat down: the keyboard follows and closes   // layoutChat sets the insets: bubbles scroll under the glass
   _table.dataSource = self; _table.delegate = self;
   [self.view addSubview:_table];
 
@@ -531,16 +558,16 @@ static BOOL SameRun(WAMessage *a, WAMessage *b) {
   _fieldGlass.autoresizingMask = UIViewAutoresizingFlexibleWidth;
   [_bar addSubview:_fieldGlass];
 
-  _field = [[UITextField alloc] initWithFrame:CGRectMake(68, 7, w - 64 - 14 - 40, 36)];
+  _barH = kBarH;
+  _field = [[WAGrowingField alloc] initWithFrame:CGRectMake(62, 7, w - 64 - 8 - 40, 36)];
   _field.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-  _field.borderStyle = UITextBorderStyleNone; _field.backgroundColor = [UIColor clearColor];
+  _field.backgroundColor = [UIColor clearColor];
   _field.textColor = [UIColor whiteColor]; _field.tintColor = WAGreen();
   _field.keyboardAppearance = UIKeyboardAppearanceDark;
-  _field.attributedPlaceholder = [[NSAttributedString alloc] initWithString:WAT(@"WhatsApp") attributes:[NSDictionary dictionaryWithObject:[UIColor colorWithWhite:1 alpha:0.38f] forKey:NSForegroundColorAttributeName]];
   _field.font = [UIFont systemFontOfSize:[WAUI fs:17]];
-  _field.delegate = self; _field.returnKeyType = UIReturnKeySend;
-  _field.contentVerticalAlignment = UIControlContentVerticalAlignmentCenter;
-  [_field addTarget:self action:@selector(fieldChanged) forControlEvents:UIControlEventEditingChanged];
+  _field.placeholder = WAT(@"WhatsApp");
+  _field.delegate = self; _field.returnKeyType = UIReturnKeyDefault;            // Return: a new line; the green arrow sends
+  _field.scrollEnabled = NO; _field.textContainerInset = UIEdgeInsetsMake(8, 2, 8, 2);
   [_bar addSubview:_field];
   _emojiBtn = [UIButton buttonWithType:UIButtonTypeCustom];                    // the iOS keyboard has its own emoji now; kept for the old panel code
 
@@ -589,7 +616,7 @@ static BOOL SameRun(WAMessage *a, WAMessage *b) {
   x.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
   x.titleLabel.font = [UIFont boldSystemFontOfSize:18];
   [x setTitle:@"✕" forState:UIControlStateNormal];
-  [x setTitleColor:[UIColor grayColor] forState:UIControlStateNormal];
+  [x setTitleColor:[UIColor colorWithWhite:1 alpha:0.7f] forState:UIControlStateNormal];
   [x addTarget:self action:@selector(cancelReply) forControlEvents:UIControlEventTouchUpInside];
   [_replyBar addSubview:x];
   [self.view addSubview:_replyBar];
@@ -933,16 +960,36 @@ static UIImage *SearchGlyph(void) {
   CGFloat uh = _unknownShown ? kUnknownH : 0;
   CGFloat sh = _searchBox ? 44 : 0;
   CGFloat below = MAX(_kbOver, [self safeBottom]);
-  CGFloat barY = h - kBarH - below;
+  if (!_barH) _barH = kBarH;
+  CGFloat barY = h - _barH - below;
   if (!_headH) [self updateHeader];
-  _bar.frame = CGRectMake(0, barY, w, kBarH);
-  _barBlur.frame = CGRectMake(0, barY - rh - 2, w, h - barY + rh + 2);
+  _bar.frame = CGRectMake(0, barY, w, _barH);
+  _fieldGlass.frame = CGRectMake(54, 7, w - 64, _barH - 14); _field.frame = CGRectMake(62, 7, w - 64 - 8 - 40, _barH - 14);
+  _attachBtn.frame = CGRectMake(10, _barH - 43, 36, 36);
+  _micBtn.frame = CGRectMake(w - 10 - 38, _barH - 43, 36, 36); _sendBtn.frame = CGRectMake(w - 10 - 36, _barH - 41, 32, 32);
+  // the blur fades in over 26 pt above the row (no hard edge), like the dark fade under the header
+  CGRect bf = CGRectMake(0, barY - rh - 26, w, h - barY + rh + 26);
+  if (!CGRectEqualToRect(bf, _barBlur.frame) || !_barBlur.maskView) {
+    _barBlur.frame = bf;
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(1, bf.size.height), NO, 1);
+    CGContextRef gc = UIGraphicsGetCurrentContext(); CGColorSpaceRef cs = CGColorSpaceCreateDeviceGray();
+    CGFloat comps[4] = {0, 0, 0, 1}; CGFloat locs[2] = {0, MIN(1, 26 / bf.size.height)};
+    CGGradientRef gr = CGGradientCreateWithColorComponents(cs, comps, locs, 2);
+    CGContextDrawLinearGradient(gc, gr, CGPointMake(0, 0), CGPointMake(0, bf.size.height), kCGGradientDrawsAfterEndLocation);
+    CGGradientRelease(gr); CGColorSpaceRelease(cs);
+    UIImage *mk = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
+    UIImageView *mv = [[UIImageView alloc] initWithImage:mk]; mv.frame = _barBlur.bounds; mv.contentMode = UIViewContentModeScaleToFill;
+    _barBlur.maskView = mv;
+  }
   _replyBar.frame = CGRectMake(0, barY - rh, w, rh);
   _unknownBar.frame = CGRectMake(0, _headH, w, uh);
   if (_searchBox) _searchBox.frame = CGRectMake(0, _headH + uh, w, 44);
   _table.frame = CGRectMake(0, 0, w, h);                                       // under the glass at both ends
   UIEdgeInsets ins = UIEdgeInsetsMake(_headH + uh + sh + 6, 0, h - barY + rh + 8, 0);
   if (!UIEdgeInsetsEqualToEdgeInsets(ins, _table.contentInset)) { _table.contentInset = ins; _table.scrollIndicatorInsets = ins; }
+  [self.view bringSubviewToFront:_barBlur];                                       // order: blur, then the reply preview and the input row on it
+  [self.view bringSubviewToFront:_replyBar];
+  [self.view bringSubviewToFront:_bar];
   [self.view bringSubviewToFront:_head];
 }
 
@@ -966,11 +1013,11 @@ static UIImage *SearchGlyph(void) {
 
 - (void)viewDidLayoutSubviews {
   [super viewDidLayoutSubviews];
+  [self updateHeader];                                                           // centered for the width the view has now
   [self layoutChat];
   CGFloat tw = _table.bounds.size.width;
   if (fabs(_lastTableW - tw) > 1) {
     _lastTableW = tw;
-    [self updateHeader];
     [_table reloadData];
     [self updateFooter];
     [self scrollBottom:NO];
@@ -1069,6 +1116,10 @@ static BOOL sSwipeDeleting;
 - (void)emojiPanelDidDelete:(id)panel { [_field deleteBackward]; [self fieldChanged]; }
 
 - (void)fieldChanged {
+  CGFloat lh = _field.font.lineHeight, fh = MIN(ceilf([_field sizeThatFits:CGSizeMake(_field.bounds.size.width, 1000)].height), ceilf(lh * 5 + 16));
+  fh = MAX(36, fh);
+  _field.scrollEnabled = fh >= ceilf(lh * 5 + 16);
+  if (fabs(fh + 14 - _barH) > 0.5f) { _barH = fh + 14; [self layoutChat]; }
   BOOL has = [_field.text length] > 0;
   _sendBtn.hidden = !has; _micBtn.hidden = has;
 }   // our own typing is never shown in the conversation
@@ -1347,7 +1398,7 @@ static NSString *Snippet(WAMessage *m) {
   [self fieldChanged];
   [self deliver:[WAMessage text:t outgoing:YES]];
 }
-- (BOOL)textFieldShouldReturn:(UITextField *)f { [self sendText]; return NO; }
+- (void)textViewDidChange:(UITextView *)tv { if (tv == _field) [self fieldChanged]; }
 - (void)sendText:(NSString *)t { if ([t length]) [self deliver:[WAMessage text:t outgoing:YES]]; }
 
 - (void)showInfo {
@@ -1480,10 +1531,11 @@ static NSString *Snippet(WAMessage *m) {
   void (^next)(void) = ^{ dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(300 * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{ [self sendAssets:assets index:i + 1]; }); };
   if (![[a valueForProperty:ALAssetPropertyType] isEqual:ALAssetTypeVideo]) {
     @autoreleasepool {
-      CGImageRef ref = [[a defaultRepresentation] fullScreenImage];
-      if (!ref) ref = [[a defaultRepresentation] fullResolutionImage];
-      UIImage *raw = ref ? [UIImage imageWithCGImage:ref] : nil;
-      UIImage *img = raw ? [WAUI scaled:raw max:1024] : nil;
+      ALAssetRepresentation *rep = [a defaultRepresentation];
+      CGImageRef ref = [rep fullResolutionImage];                                    // the full photo (fullScreenImage is only screen-sized)
+      UIImage *raw = ref ? [UIImage imageWithCGImage:ref scale:1 orientation:(UIImageOrientation)[rep orientation]] : nil;
+      if (!raw) { ref = [rep fullScreenImage]; raw = ref ? [UIImage imageWithCGImage:ref] : nil; }
+      UIImage *img = raw ? [WAUI scaled:raw max:1600] : nil;                  // WhatsApp's own size: sharp on the other phone
       if (img) { WAMessage *m = [[WAMessage alloc] init]; m.kind = WAKindImage; m.outgoing = YES; m.image = img; m.date = [NSDate date]; [self deliver:m]; }
     }
     next();
@@ -1535,7 +1587,7 @@ static NSString *Snippet(WAMessage *m) {
     if (movie) { [self sendVideoAtURL:movie]; return; }
     if (!raw) return;
     @autoreleasepool {
-      UIImage *img = [WAUI scaled:raw max:1024];
+      UIImage *img = [WAUI scaled:raw max:1600];
       if (!img) return;
       WAMessage *m = [[WAMessage alloc] init];
       m.kind = WAKindImage; m.outgoing = YES; m.image = img; m.date = [NSDate date];
@@ -1728,7 +1780,7 @@ static UIView *sPanel; static UILabel *sTimeLbl; static UIButton *sPauseBtn, *sO
   sOnce = !sOnce;
   [sOnceBtn setTitleColor:(sOnce ? WA_RGB(24, 140, 56) : [UIColor blackColor]) forState:UIControlStateNormal];
   sOnceBtn.layer.borderWidth = sOnce ? 2 : 0; sOnceBtn.layer.borderColor = [WA_RGB(24, 140, 56) CGColor];
-  _field.placeholder = WAT(@"Message");
+  _field.placeholder = WAT(@"WhatsApp");
   AudioServicesPlaySystemSound(1104);
 }
 
@@ -1819,7 +1871,7 @@ static CGFloat sRecX = 0; static BOOL sRecCancel = NO; static UILabel *sRecHint 
   [_micBtn.layer removeAnimationForKey:@"rec"];
   [[AVAudioSession sharedInstance] setCategory:AVAudioSessionCategoryPlayback error:nil];
   [_micBtn setImage:[WAUI micImageActive:NO] forState:UIControlStateNormal];
-  _field.placeholder = WAT(@"Message");
+  _field.placeholder = WAT(@"WhatsApp");
   if (send && d >= 0.7) {
     WAMessage *m = [[WAMessage alloc] init];
     m.kind = WAKindAudio; m.outgoing = YES; m.audioPath = path; m.duration = d; m.date = [NSDate date]; m.viewOnce = once;
@@ -1995,7 +2047,7 @@ static NSArray *Emojis(void) {
   t.backgroundColor = [UIColor colorWithRed:0.1 green:0.12 blue:0.16 alpha:0.88];
   t.layer.cornerRadius = 8; t.clipsToBounds = YES; t.numberOfLines = 2;
   CGFloat w = MIN(self.view.bounds.size.width - 40, 260);
-  t.frame = CGRectMake((self.view.bounds.size.width - w) / 2, self.view.bounds.size.height - kBarH - _kbOver - 70, w, 40);
+  t.frame = CGRectMake((self.view.bounds.size.width - w) / 2, self.view.bounds.size.height - _barH - _kbOver - 70, w, 40);
   t.alpha = 0;
   [self.view addSubview:t];
   [UIView animateWithDuration:0.2 animations:^{ t.alpha = 1; } completion:^(BOOL f) {
