@@ -25,7 +25,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: theos
-          key: theos-linux-sdk14.5-v1
+          key: theos-linux-sdk12.4-v1
 
       - name: Install Theos, toolchain and SDK
         if: steps.theos-cache.outputs.cache-hit != 'true'
@@ -36,8 +36,8 @@ jobs:
             | tar -xJ -C "$THEOS/toolchain"
           # only the iOS 14.5 SDK out of theos/sdks
           git clone --depth 1 --filter=blob:none --sparse https://github.com/theos/sdks.git /tmp/sdks
-          git -C /tmp/sdks sparse-checkout set iPhoneOS14.5.sdk
-          mv /tmp/sdks/iPhoneOS14.5.sdk "$THEOS/sdks/"
+          git -C /tmp/sdks sparse-checkout set iPhoneOS12.4.sdk
+          mv /tmp/sdks/iPhoneOS12.4.sdk "$THEOS/sdks/"
           # ldid signs the app (fake signature with the entitlements)
           curl -fL --retry 3 -o "$THEOS/toolchain/linux/iphone/bin/ldid" \
             https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_linux_x86_64
@@ -88,7 +88,10 @@ jobs:
           echo "== libraries"; "$t/otool" -L "$bin"
           echo "== load commands"; "$t/otool" -l "$bin" | grep -E '^ +cmd ' | sort | uniq -c
           echo "== weak imports"; "$t/nm" -m "$bin" | grep -c "weak external" || true
-          echo "== imports from libraries newer than iOS 12 (non weak)"; "$t/nm" -m -u "$bin" | grep -v weak | head -400 | awk '{print $NF, $(NF-1)}' | sort | uniq | head -400
+          # every library must exist on iOS 12: a missing one kills the app in dyld before any of its code runs
+          if "$t/otool" -L "$bin" | grep -E 'AVFAudio|/System/Library/Frameworks/(SwiftUI|Combine|AppTrackingTransparency|UniformTypeIdentifiers)'; then
+            echo "a library iOS 12 does not have"; exit 1
+          fi
           echo "== signature"; "$t/ldid" -h "$bin" 2>&1 | head -20 || true
           echo "== entitlements"; "$t/ldid" -e "$bin" || true
           plutil -p ipa/Payload/WALegacy.app/Info.plist 2>/dev/null || cat ipa/Payload/WALegacy.app/Info.plist | head -5

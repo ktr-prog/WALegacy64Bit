@@ -1,6 +1,7 @@
-# iOS 12 build: 64-bit only (iOS 11+ runs no 32-bit code), deployment target 12.0, built against the iOS 14.5 SDK
-# (the GitHub workflow installs it).
-TARGET := iphone:clang:14.5:12.0
+# iOS 12 build: 64-bit only (iOS 11+ runs no 32-bit code), deployment target 12.0, built against the iOS 12.4 SDK
+# (the GitHub workflow installs it). Not a newer SDK: from 14.5 on AVAudioSession lives in AVFAudio.framework, which
+# the binary then links and iOS 12 does not have, so the app died in dyld before any of its code ran.
+TARGET := iphone:clang:12.4:12.0
 ARCHS = arm64
 INSTALL_TARGET_PROCESSES = WALegacy
 # Uncomment for rootless jailbreaks:
