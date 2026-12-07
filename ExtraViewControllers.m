@@ -85,10 +85,10 @@ static UIImage *WAStatusThumb(UIImage *im) {
   b.frame = f; b.backgroundColor = WA_RGB(28, 28, 30); b.layer.cornerRadius = 12; b.clipsToBounds = YES;
   UIImage *g = icon == 1 ? WAGlyph(@"video", 24, WAGreen()) : [[WAIcons actionGlyph:icon] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
   UIImageView *iv = [[UIImageView alloc] initWithImage:g]; iv.tintColor = WAGreen(); iv.contentMode = UIViewContentModeCenter;
-  iv.frame = CGRectMake(0, 10, 10, 24); iv.autoresizingMask = UIViewAutoresizingFlexibleWidth; iv.tag = 1; [b addSubview:iv];
+  iv.frame = CGRectMake(0, 10, f.size.width, 24); iv.autoresizingMask = UIViewAutoresizingFlexibleWidth; iv.tag = 1; [b addSubview:iv];
   UILabel *l = [[UILabel alloc] init]; l.text = title; l.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium]; l.textColor = WAGreen();
   l.textAlignment = NSTextAlignmentCenter; l.backgroundColor = [UIColor clearColor]; l.tag = 2;
-  l.frame = CGRectMake(0, 38, 10, 16); l.autoresizingMask = UIViewAutoresizingFlexibleWidth; [b addSubview:l];
+  l.frame = CGRectMake(0, 38, f.size.width, 16); l.autoresizingMask = UIViewAutoresizingFlexibleWidth; [b addSubview:l];
   b.autoresizesSubviews = YES;
   [b addTarget:self action:sel forControlEvents:UIControlEventTouchUpInside];
   return b;

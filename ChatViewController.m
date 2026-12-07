@@ -368,6 +368,25 @@ static NSString *DocMimeFor(NSString *name) {
 }
 @end
 
+static UIImage *WAPixel(UIColor *c) { UIGraphicsBeginImageContextWithOptions(CGSizeMake(1, 1), NO, 0); [c setFill]; UIRectFill(CGRectMake(0, 0, 1, 1)); UIImage *i = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext(); return i; }
+
+// A text field that opens straight on the emoji keyboard; the first emoji typed is handed back.
+@interface WAEmojiField : UITextField <UITextFieldDelegate>
+@property (copy, nonatomic) void (^picked)(NSString *e);
+@end
+@implementation WAEmojiField
+- (id)initWithFrame:(CGRect)f { self = [super initWithFrame:f]; if (self) { self.delegate = self; } return self; }
+- (UITextInputMode *)textInputMode {
+  for (UITextInputMode *im in [UITextInputMode activeInputModes]) if ([im.primaryLanguage isEqualToString:@"emoji"]) return im;
+  return [super textInputMode];
+}
+- (BOOL)textField:(UITextField *)tf shouldChangeCharactersInRange:(NSRange)r replacementString:(NSString *)s {
+  if ([s length] && self.picked) { NSRange g = [s rangeOfComposedCharacterSequenceAtIndex:0]; void (^p)(NSString *) = self.picked; self.picked = nil; p([s substringWithRange:g]); }
+  return NO;
+}
+- (void)textFieldDidEndEditing:(UITextField *)tf { self.picked = nil; [self removeFromSuperview]; }
+@end
+
 @implementation ChatViewController {
   BOOL _shownOnce;
   UIPanGestureRecognizer *_replyPan;                                              // back from a photo / profile: keep the reading position
@@ -1962,25 +1981,6 @@ static CGFloat sRecX = 0; static BOOL sRecCancel = NO; static UILabel *sRecHint 
 }
 
 #pragma mark - message menu: Reply / Forward / Delete (long press)
-
-static UIImage *WAPixel(UIColor *c) { UIGraphicsBeginImageContextWithOptions(CGSizeMake(1, 1), NO, 0); [c setFill]; UIRectFill(CGRectMake(0, 0, 1, 1)); UIImage *i = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext(); return i; }
-
-// A text field that opens straight on the emoji keyboard; the first emoji typed is handed back.
-@interface WAEmojiField : UITextField <UITextFieldDelegate>
-@property (copy, nonatomic) void (^picked)(NSString *e);
-@end
-@implementation WAEmojiField
-- (id)initWithFrame:(CGRect)f { self = [super initWithFrame:f]; if (self) { self.delegate = self; } return self; }
-- (UITextInputMode *)textInputMode {
-  for (UITextInputMode *im in [UITextInputMode activeInputModes]) if ([im.primaryLanguage isEqualToString:@"emoji"]) return im;
-  return [super textInputMode];
-}
-- (BOOL)textField:(UITextField *)tf shouldChangeCharactersInRange:(NSRange)r replacementString:(NSString *)s {
-  if ([s length] && self.picked) { NSRange g = [s rangeOfComposedCharacterSequenceAtIndex:0]; void (^p)(NSString *) = self.picked; self.picked = nil; p([s substringWithRange:g]); }
-  return NO;
-}
-- (void)textFieldDidEndEditing:(UITextField *)tf { self.picked = nil; [self removeFromSuperview]; }
-@end
 
 static NSArray *Emojis(void) {
   return [NSArray arrayWithObjects:@"\U0001F44D", @"❤️", @"\U0001F602", @"\U0001F632", @"\U0001F622", @"\U0001F64F", nil];

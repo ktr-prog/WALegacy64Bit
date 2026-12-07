@@ -1246,6 +1246,15 @@ static NSString *WASentRel(WAChat *c, NSString *kind, NSString *file) {
 @implementation WABannerView
 - (void)replyTapped { WAChat *c = chat; [WABanner dismissNow]; [[WAQuickReply shared] askFor:c]; }
 - (void)tapped { WAChat *c = chat; [WABanner dismissNow]; if (c) [[UIApplication sharedApplication].delegate performSelector:@selector(openChat:) withObject:c]; }
+- (void)panned:(UIPanGestureRecognizer *)g {                                     // up: away; down: answer
+  CGFloat dy = [g translationInView:self.superview].y;
+  if (g.state == UIGestureRecognizerStateChanged) self.transform = CGAffineTransformMakeTranslation(0, dy < 0 ? dy : dy * 0.3f);
+  else if (g.state == UIGestureRecognizerStateEnded || g.state == UIGestureRecognizerStateCancelled) {
+    if (dy < -25) { [UIView animateWithDuration:0.2 animations:^{ self.transform = CGAffineTransformMakeTranslation(0, -200); } completion:^(BOOL f) { [WABanner dismissNow]; }]; }
+    else if (dy > 40) [self replyTapped];
+    else [UIView animateWithDuration:0.2 animations:^{ self.transform = CGAffineTransformIdentity; }];
+  }
+}
 @end
 @implementation WABanner
 static WABannerView *sBanner; static int sBannerGen;
@@ -1256,39 +1265,46 @@ static WABannerView *sBanner; static int sBannerGen;
 }
 static UIWindow *sBannerWin;
 + (void)dismissNow { sBannerGen++; [sBanner removeFromSuperview]; sBanner = nil; sBannerWin.hidden = YES; sBannerWin = nil; }
+// iOS-style banner card: translucent, round picture, name, time, two lines of preview.
+// Tap opens the chat, swipe up hides it, pull it down to answer right away.
 + (void)showForChat:(WAChat *)c message:(WAMessage *)m {
   if (!c) return;
-  BOOL phone = UI_USER_INTERFACE_IDIOM() != UIUserInterfaceIdiomPad;     // iPhone: own window above the status bar, so it never overlaps the chat header
-  UIView *host = nil;
-  if (phone) {
-    sBannerWin.hidden = YES;
-    sBannerWin = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, [UIScreen mainScreen].bounds.size.width, 64)];
-    sBannerWin.windowLevel = UIWindowLevelStatusBar + 100; sBannerWin.backgroundColor = [UIColor clearColor]; sBannerWin.opaque = NO; sBannerWin.clipsToBounds = YES; sBannerWin.hidden = NO;
-    host = sBannerWin;
-  } else host = [self hostView];
-  if (!host) return;
-  [sBanner removeFromSuperview];
-  CGFloat w = host.bounds.size.width, h = phone ? 64 : 54, top = phone ? 18 : 0;
-  WABannerView *b = [[WABannerView alloc] initWithFrame:CGRectMake(0, -h, w, h)];
-  b->chat = c; b.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-  b.backgroundColor = [UIColor colorWithWhite:0.08 alpha:0.9]; b.layer.shadowColor = [UIColor blackColor].CGColor; b.layer.shadowOpacity = 0.0f; b.layer.shadowOffset = CGSizeMake(0, 2); b.layer.shadowRadius = 4;
-  CALayer *ln = [CALayer layer]; ln.frame = CGRectMake(0, h - 1, 4000, 1); ln.backgroundColor = [UIColor colorWithWhite:1 alpha:0.25].CGColor; [b.layer addSublayer:ln];
-  UILabel *t = [[UILabel alloc] initWithFrame:CGRectMake(12, 6 + top, w - 100, 20)]; t.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-  t.backgroundColor = [UIColor clearColor]; t.textColor = [UIColor whiteColor]; t.font = [UIFont boldSystemFontOfSize:15]; t.text = c.name;
-  UILabel *p = [[UILabel alloc] initWithFrame:CGRectMake(12, 27 + top, w - 100, 20)]; p.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-  p.backgroundColor = [UIColor clearColor]; p.textColor = [UIColor colorWithWhite:0.85 alpha:1]; p.font = [UIFont systemFontOfSize:14];
-  p.text = [WASettings flag:@"showPreview" def:YES] ? [c preview] : WAT(@"Nuovo messaggio");
-  [b addSubview:t]; [b addSubview:p];
-  UIButton *tap = [UIButton buttonWithType:UIButtonTypeCustom]; tap.frame = b.bounds; tap.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-  [tap addTarget:b action:@selector(tapped) forControlEvents:UIControlEventTouchUpInside]; [b addSubview:tap];
-  UIButton *rb = [WAUI glossyButton:WAT(@"Rispondi") top:WA_RGB(122, 160, 214) bottom:WA_RGB(48, 88, 160) border:WA_RGB(22, 44, 92) frame:CGRectMake(w - 86, top + 9, 76, 32)];
-  rb.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin; rb.titleLabel.font = [UIFont boldSystemFontOfSize:13]; rb.contentEdgeInsets = UIEdgeInsetsMake(0, 4, 0, 4);
-  [rb addTarget:b action:@selector(replyTapped) forControlEvents:UIControlEventTouchUpInside]; [b addSubview:rb];
+  CGFloat W = [UIScreen mainScreen].bounds.size.width, st = 20;
+  if (@available(iOS 11.0, *)) st = MAX(20, [UIApplication sharedApplication].keyWindow.safeAreaInsets.top);
+  BOOL notch = st > 24;
+  CGFloat cardY = notch ? st - 4 : 6, cardH = 76, cardW = MIN(W - 16, 420);
+  [self dismissNow];
+  sBannerWin = [[UIWindow alloc] initWithFrame:CGRectMake(0, 0, W, cardY + cardH + 12)];
+  sBannerWin.windowLevel = UIWindowLevelStatusBar + 100; sBannerWin.backgroundColor = [UIColor clearColor]; sBannerWin.opaque = NO; sBannerWin.hidden = NO;
+  UIView *host = sBannerWin;
+  WABannerView *b = [[WABannerView alloc] initWithFrame:CGRectMake((W - cardW) / 2, cardY, cardW, cardH)];
+  b->chat = c;
+  b.layer.shadowColor = [UIColor blackColor].CGColor; b.layer.shadowOpacity = 0.45f; b.layer.shadowRadius = 14; b.layer.shadowOffset = CGSizeMake(0, 4);
+  b.layer.shadowPath = [UIBezierPath bezierPathWithRoundedRect:b.bounds cornerRadius:18].CGPath;
+  UIView *glass = WAGlassView(b.bounds, 18); glass.userInteractionEnabled = NO; [b addSubview:glass];
+  UIImage *ph = c.groupPhoto; if (!ph && [c.phone length]) ph = [WAStore personPhotoForPhone:c.phone];
+  if (!ph) ph = [WAUI avatarForName:c.name size:40];
+  UIImageView *av = [[UIImageView alloc] initWithFrame:CGRectMake(14, (cardH - 40) / 2, 40, 40)]; av.image = ph; av.contentMode = UIViewContentModeScaleAspectFill;
+  av.layer.cornerRadius = 20; av.clipsToBounds = YES; [b addSubview:av];
+  UILabel *when = [[UILabel alloc] initWithFrame:CGRectMake(cardW - 14 - 60, 14, 60, 18)]; when.textAlignment = NSTextAlignmentRight;
+  when.font = [UIFont systemFontOfSize:13]; when.textColor = [UIColor colorWithWhite:1 alpha:0.55f]; when.text = WAT(@"now"); [b addSubview:when];
+  UILabel *t = [[UILabel alloc] initWithFrame:CGRectMake(66, 13, cardW - 66 - 80, 20)];
+  t.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold]; t.textColor = [UIColor whiteColor]; t.text = c.name; [b addSubview:t];
+  UILabel *p = [[UILabel alloc] initWithFrame:CGRectMake(66, 33, cardW - 66 - 14, 36)]; p.numberOfLines = 2;
+  p.font = [UIFont systemFontOfSize:14]; p.textColor = [UIColor colorWithWhite:1 alpha:0.85f];
+  NSString *pv = [WASettings flag:@"showPreview" def:YES] ? [c preview] : WAT(@"Nuovo messaggio");
+  NSAttributedString *pa = [WAUI emojiAttributed:pv font:p.font color:p.textColor];
+  if (pa) p.attributedText = pa; else p.text = pv;
+  [p sizeToFit]; CGRect pf = p.frame; pf.size.width = cardW - 66 - 14; pf.size.height = MIN(36, pf.size.height); p.frame = pf;
+  [b addSubview:p];
+  [b addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:b action:@selector(tapped)]];
+  [b addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:b action:@selector(panned:)]];
   [host addSubview:b]; sBanner = b; int g = ++sBannerGen;
-  [UIView animateWithDuration:0.25 animations:^{ b.frame = CGRectMake(0, 0, w, h); }];
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+  b.transform = CGAffineTransformMakeTranslation(0, -(cardY + cardH + 20));
+  [UIView animateWithDuration:0.45 delay:0 usingSpringWithDamping:0.8f initialSpringVelocity:0.3f options:0 animations:^{ b.transform = CGAffineTransformIdentity; } completion:nil];
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
     if (g != sBannerGen || sBanner != b) return;
-    [UIView animateWithDuration:0.25 animations:^{ b.frame = CGRectMake(0, -h, w, h); } completion:^(BOOL f) { if (g == sBannerGen) { [b removeFromSuperview]; sBanner = nil; sBannerWin.hidden = YES; sBannerWin = nil; } }];
+    [UIView animateWithDuration:0.3 animations:^{ b.transform = CGAffineTransformMakeTranslation(0, -(cardY + cardH + 20)); } completion:^(BOOL f) { if (g == sBannerGen) [WABanner dismissNow]; }];
   });
 }
 @end
