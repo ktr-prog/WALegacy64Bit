@@ -36,3 +36,5 @@ extern AVPlayer *gInlinePlayer;            // a video swiped away while playing 
 extern __weak WAMessage *gInlineMsg;
 extern NSString *const WAInlineVideoChanged;
 void WAStopInlineVideo(void);
+void WAStartInlineVideo(WAMessage *m, NSString *path, NSString *title);   // first tap on a video: it plays inside its bubble
+void WASetVideoWanted(BOOL on);

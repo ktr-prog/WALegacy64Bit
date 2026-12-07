@@ -1315,7 +1315,7 @@ void WALayoutTabCapsule(UITabBar *tb) {
     if (![tb viewWithTag:7301]) {
       UIView *fade = [[UIView alloc] initWithFrame:tb.bounds]; fade.tag = 7302; fade.userInteractionEnabled = NO;   // the same black fade as behind the chat input
       CAGradientLayer *g = [CAGradientLayer layer];
-      g.colors = [NSArray arrayWithObjects:(id)[[UIColor colorWithWhite:0 alpha:0] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.35f] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.85f] CGColor], nil];
+      g.colors = [NSArray arrayWithObjects:(id)[[UIColor colorWithWhite:0 alpha:0] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.75f] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.96f] CGColor], nil];
       g.locations = [NSArray arrayWithObjects:[NSNumber numberWithFloat:0], [NSNumber numberWithFloat:0.45f], [NSNumber numberWithFloat:1], nil];
       [fade.layer addSublayer:g];
       [tb insertSubview:fade atIndex:0];
@@ -1423,4 +1423,44 @@ UIButton *WATitleHeaderButton(UIView *header, NSString *title, id target, SEL ac
   UILabel *l = (UILabel *)[header viewWithTag:7310];
   if (l) { CGRect f = l.frame; f.size.width = header.bounds.size.width - 32 - bw; l.frame = f; }
   return b;
+}
+
+// A frosted menu like iOS's: the screen blurs, a glass list grows out of the button it belongs to.
+@interface WAGlassMenuHost : UIControl
+@property (copy, nonatomic) void (^pick)(NSInteger);
+@end
+@implementation WAGlassMenuHost
+- (void)close { [UIView animateWithDuration:0.18 animations:^{ self.alpha = 0; } completion:^(BOOL f) { [self removeFromSuperview]; }]; }
+- (void)chose:(UIButton *)b { void (^p)(NSInteger) = self.pick; self.pick = nil; NSInteger i = b.tag; [self close]; if (p) p(i); }
+@end
+void WAShowGlassMenu(UIView *host, CGRect anchor, NSArray *titles, void (^pick)(NSInteger index)) {
+  if (!host || ![titles count]) return;
+  WAGlassMenuHost *o = [[WAGlassMenuHost alloc] initWithFrame:host.bounds];
+  o.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight; o.pick = pick;
+  [o addTarget:o action:@selector(close) forControlEvents:UIControlEventTouchUpInside];
+  UIVisualEffectView *dim = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
+  dim.frame = o.bounds; dim.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight; dim.userInteractionEnabled = NO; dim.alpha = 0.7f;
+  [o addSubview:dim];
+  CGFloat mw = 230, rh = 48, mh = rh * [titles count];
+  UIView *menu = WAGlassView(CGRectMake(0, 0, mw, mh), 14);
+  NSUInteger i;
+  for (i = 0; i < [titles count]; i++) {
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom]; b.tag = (NSInteger)i;
+    b.frame = CGRectMake(0, i * rh, mw, rh);
+    b.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft; b.contentEdgeInsets = UIEdgeInsetsMake(0, 18, 0, 18);
+    b.titleLabel.font = [UIFont systemFontOfSize:17]; [b setTitle:[titles objectAtIndex:i] forState:UIControlStateNormal];
+    [b setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal]; [b setTitleColor:[UIColor colorWithWhite:1 alpha:0.5f] forState:UIControlStateHighlighted];
+    [b addTarget:o action:@selector(chose:) forControlEvents:UIControlEventTouchUpInside];
+    [((UIVisualEffectView *)menu).contentView addSubview:b];
+    if (i) { UIView *sep = [[UIView alloc] initWithFrame:CGRectMake(0, i * rh, mw, 0.5f)]; sep.backgroundColor = [UIColor colorWithWhite:1 alpha:0.15f]; [((UIVisualEffectView *)menu).contentView addSubview:sep]; }
+  }
+  CGFloat x = MIN(host.bounds.size.width - 12 - mw, MAX(12, CGRectGetMaxX(anchor) - mw));
+  BOOL above = CGRectGetMidY(anchor) > host.bounds.size.height / 2;
+  CGFloat y = above ? anchor.origin.y - 10 - mh : CGRectGetMaxY(anchor) + 10;
+  menu.frame = CGRectMake(x, y, mw, mh);
+  menu.layer.anchorPoint = CGPointMake((CGRectGetMidX(anchor) - x) / mw, above ? 1 : 0); menu.frame = CGRectMake(x, y, mw, mh);
+  [o addSubview:menu];
+  [host addSubview:o];
+  o.alpha = 0; menu.transform = CGAffineTransformMakeScale(0.3f, 0.3f);
+  [UIView animateWithDuration:0.35 delay:0 usingSpringWithDamping:0.8f initialSpringVelocity:0.3f options:0 animations:^{ o.alpha = 1; menu.transform = CGAffineTransformIdentity; } completion:nil];
 }

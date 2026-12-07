@@ -377,13 +377,15 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   [self reload];
 }
 
-- (void)compose {
-  UIActionSheet *s = [[UIActionSheet alloc] initWithTitle:nil delegate:self cancelButtonTitle:WAT(@"Cancel") destructiveButtonTitle:nil
-    otherButtonTitles:WAT(@"New Chat"), WAT(@"New Group"), WAT(@"Nuovo broadcast"), nil];
-  s.tag = 77;
-  if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad) [s showFromBarButtonItem:self.navigationItem.rightBarButtonItem animated:YES];
-  else if (self.tabBarController.tabBar) [s showFromTabBar:self.tabBarController.tabBar];
-  else [s showInView:self.view];
+- (void)compose {                                                                // frosted menu right above the green button
+  UIView *host = self.tabBarController.view ? self.tabBarController.view : self.view;
+  CGRect a = _composeBtn.superview ? [host convertRect:_composeBtn.frame fromView:_composeBtn.superview] : CGRectMake(host.bounds.size.width - 70, host.bounds.size.height - 150, 54, 54);
+  __weak ChatsViewController *ws = self;
+  WAShowGlassMenu(host, a, [NSArray arrayWithObjects:WAT(@"New Chat"), WAT(@"New Group"), WAT(@"Nuovo broadcast"), nil], ^(NSInteger i) {
+    ChatsViewController *ss = ws; if (!ss) return;
+    if (i == 0) [ss newChat]; else if (i == 1) [ss newGroup];
+    else { WABroadcastViewController *bv = [[WABroadcastViewController alloc] init]; [ss presentViewController:[[UINavigationController alloc] initWithRootViewController:bv] animated:YES completion:nil]; }
+  });
 }
 
 - (void)newChat {
@@ -865,25 +867,23 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 #pragma mark - Reactions list
 
 // Header shared by the reactions and message-info screens: the message bubble on a soft blue-grey gradient (like Messages on iOS 6).
+// The message on top of the reactions list, as a bubble of our own (dark, green for mine), emoji as the chat draws them.
 static UIView *BubbleHeader(WAMessage *m, CGFloat width) {
   CGFloat h = 112;
   UIView *v = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, h)];
-  v.autoresizingMask = UIViewAutoresizingFlexibleWidth; v.backgroundColor = WA_RGB(214, 221, 233);
-  UIView *g = [[UIView alloc] initWithFrame:v.bounds]; g.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-  CAGradientLayer *gl = [CAGradientLayer layer]; gl.frame = CGRectMake(0, 0, 2000, h);
-  gl.colors = [NSArray arrayWithObjects:(id)[WA_RGB(236, 240, 247) CGColor], (id)[WA_RGB(205, 214, 228) CGColor], nil];
-  [g.layer addSublayer:gl]; g.clipsToBounds = YES; [v addSubview:g];
+  v.autoresizingMask = UIViewAutoresizingFlexibleWidth; v.backgroundColor = [UIColor blackColor];
   NSString *t = m.text; if (![t length]) t = m.kind == WAKindImage ? ([m.videoPath length] ? WAT(@"Video") : WAT(@"Foto")) : (m.kind == WAKindAudio ? WAT(@"Messaggio vocale") : WAT(@"Messaggio"));
   UIFont *f = [UIFont systemFontOfSize:16];
   CGFloat maxW = MIN(width - 90, 300);
-  CGSize sz = [t sizeWithFont:f constrainedToSize:CGSizeMake(maxW, 60) lineBreakMode:NSLineBreakByTruncatingTail];
-  CGFloat bw = MAX(80, ceilf(sz.width) + 40), bh = MAX(36, ceilf(sz.height) + 20);
-  UIImageView *b = [[UIImageView alloc] initWithImage:m.outgoing ? [WAUI bubbleOutgoing] : [WAUI bubbleIncoming]];
+  NSAttributedString *at = [WAUI emojiAttributed:t font:f color:[UIColor whiteColor]];
+  if (!at) at = [[NSAttributedString alloc] initWithString:t attributes:[NSDictionary dictionaryWithObjectsAndKeys:f, NSFontAttributeName, [UIColor whiteColor], NSForegroundColorAttributeName, nil]];
+  CGRect br = [at boundingRectWithSize:CGSizeMake(maxW, 66) options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading context:nil];
+  CGFloat bw = MAX(60, ceilf(br.size.width) + 30), bh = MAX(36, MIN(80, ceilf(br.size.height)) + 16);
+  UIImageView *b = [[UIImageView alloc] initWithImage:WAMessageBubble(m.outgoing ? WAGreen() : WAIncomingGray(), m.outgoing)];
   b.frame = CGRectMake(floorf((width - bw) / 2), floorf((h - bh) / 2), bw, bh); b.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin;
-  UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(m.outgoing ? 12 : 22, 10, bw - 34, bh - 20)];
-  l.text = t; l.font = f; l.backgroundColor = [UIColor clearColor]; l.numberOfLines = 3; l.lineBreakMode = NSLineBreakByTruncatingTail; l.textAlignment = NSTextAlignmentCenter;
+  UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(14, 8, bw - 28, bh - 16)];
+  l.attributedText = at; l.backgroundColor = [UIColor clearColor]; l.numberOfLines = 3; l.lineBreakMode = NSLineBreakByTruncatingTail;
   [b addSubview:l]; [v addSubview:b];
-  UIView *line = [[UIView alloc] initWithFrame:CGRectMake(0, h - 1, width, 1)]; line.autoresizingMask = UIViewAutoresizingFlexibleWidth; line.backgroundColor = WA_RGB(160, 170, 186); [v addSubview:line];
   return v;
 }
 
@@ -928,6 +928,22 @@ static UIImage *AvatarWithBadge(UIImage *av, NSString *emoji) {
   return ip.row < (NSInteger)[_m.reactions count] && [[[_m.reactions objectAtIndex:ip.row] objectForKey:@"who"] isEqualToString:WAT(@"You")] && self.removeMine;
 }
 - (NSString *)tableView:(UITableView *)t titleForDeleteConfirmationButtonForRowAtIndexPath:(NSIndexPath *)ip { return WAT(@"Remove"); }
+- (UITableViewCellEditingStyle)tableView:(UITableView *)t editingStyleForRowAtIndexPath:(NSIndexPath *)ip { return [self tableView:t canEditRowAtIndexPath:ip] ? UITableViewCellEditingStyleDelete : UITableViewCellEditingStyleNone; }
+- (UISwipeActionsConfiguration *)tableView:(UITableView *)t trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)ip API_AVAILABLE(ios(11.0)) {
+  if (![self tableView:t canEditRowAtIndexPath:ip]) return [UISwipeActionsConfiguration configurationWithActions:[NSArray array]];
+  __weak ReactionsViewController *ws = self;
+  UIContextualAction *a = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive title:WAT(@"Remove") handler:^(UIContextualAction *x, UIView *src, void (^done)(BOOL)) { [ws removeMineNow]; done(YES); }];
+  return [UISwipeActionsConfiguration configurationWithActions:[NSArray arrayWithObject:a]];
+}
+- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
+  [t deselectRowAtIndexPath:ip animated:YES];
+  if (![self tableView:t canEditRowAtIndexPath:ip]) return;
+  UIAlertController *a = [UIAlertController alertControllerWithTitle:nil message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+  [a addAction:[UIAlertAction actionWithTitle:WAT(@"Remove reaction") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *x) { [self removeMineNow]; }]];
+  [a addAction:[UIAlertAction actionWithTitle:WAT(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+  [self presentViewController:a animated:YES completion:nil];
+}
+- (void)removeMineNow { if (!self.removeMine) return; self.removeMine(); [self.tableView reloadData]; if (![_m.reactions count]) [self done]; }
 - (void)tableView:(UITableView *)t commitEditingStyle:(UITableViewCellEditingStyle)st forRowAtIndexPath:(NSIndexPath *)ip {
   if (st != UITableViewCellEditingStyleDelete || !self.removeMine) return;
   self.removeMine();
@@ -944,13 +960,9 @@ static UIImage *AvatarWithBadge(UIImage *av, NSString *emoji) {
   UIImage *ph = me ? [WASettings profilePhoto] : [WAStore personPhotoForPhone:[r objectForKey:@"phone"]];
   c.imageView.image = AvatarWithBadge(ph ? ph : [WAUI avatarForName:who size:48], [r objectForKey:@"emoji"]);
   c.textLabel.text = me ? WAT(@"Tu") : who;
-  c.detailTextLabel.text = me ? WAT(@"Swipe left to remove") : WAT(@"Reazione");
+  c.detailTextLabel.text = me ? WAT(@"Tap or swipe left to remove") : WAT(@"Reazione");
   c.textLabel.textColor = [UIColor whiteColor]; c.detailTextLabel.textColor = WASecondaryText(); c.backgroundColor = [UIColor blackColor];
-  { UILabel *big = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, 40, 40)]; big.textAlignment = NSTextAlignmentRight;  // the emoji large on the right
-    UIFont *bf = [UIFont systemFontOfSize:28]; NSString *e = [r objectForKey:@"emoji"] ? [r objectForKey:@"emoji"] : @"";
-    NSAttributedString *ea = [WAUI emojiAttributed:e font:bf color:[UIColor whiteColor]];
-    if (ea) big.attributedText = ea; else { big.text = e; big.font = bf; }
-    c.accessoryView = big; }
+  c.accessoryView = nil; c.selectionStyle = me ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
   return c;
 }
 @end

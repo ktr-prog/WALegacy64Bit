@@ -1183,7 +1183,7 @@ static NSString *WASentRel(WAChat *c, NSString *kind, NSString *file) {
     static NSMutableArray *pend; static NSMutableSet *pendChats; static int gen = 0;
     if (!pend) { pend = [NSMutableArray array]; pendChats = [NSMutableSet set]; }
     BOOL pv = [WASettings flag:@"showPreview" def:YES];
-    [pend addObject:[NSArray arrayWithObjects:c.chatId, (pv ? [WAUI emojiNamed:[NSString stringWithFormat:@"%@: %@", c.name, [c preview]]] : [NSString stringWithFormat:WAT(@"Nuovo messaggio da %@"), c.name]), nil]];
+    [pend addObject:[NSArray arrayWithObjects:c.chatId, (pv ? [WAUI emojiNamed:[NSString stringWithFormat:@"%@: %@", c.name, [WAPairing resolveMentions:[c preview]]]] : [NSString stringWithFormat:WAT(@"Nuovo messaggio da %@"), c.name]), nil]];
     [pendChats addObject:c.chatId];
     int myGen = ++gen;
     // keep the process alive long enough to finish decrypting / saving what just arrived while the app is in the background

@@ -173,7 +173,7 @@ static WAAudioView *gCurrentAudio = nil;
   CGFloat prog = dur > 0 ? MIN(1.0, cur / dur) : 0;
   BOOL playing = _player && _player.playing;
   BOOL downloaded = [_m.audioPath length] > 0;
-  UIColor *disc = _m.outgoing ? [UIColor whiteColor] : WAGreen(), *glyph = _m.outgoing ? WAGreen() : [UIColor whiteColor];
+  UIColor *disc = _m.outgoing ? [UIColor whiteColor] : [UIColor colorWithWhite:1 alpha:0.92f], *glyph = _m.outgoing ? WAGreen() : WA_RGB(38, 38, 41);   // others' notes: white button, dark arrow
   UIColor *on = [UIColor whiteColor], *off = [UIColor colorWithWhite:1 alpha:0.45f];
 
   CGRect pc = CGRectMake(0, mid - 14, 28, 28);
@@ -672,7 +672,7 @@ static BOOL WAJumbo(WAMessage *m) {
 }
 - (void)inlineToggle {                                                            // the small button: pause / go on, the rest of the video opens it big again
   if (!gInlinePlayer) return;
-  if (gInlinePlayer.rate > 0) [gInlinePlayer pause]; else [gInlinePlayer play];
+  if (gInlinePlayer.rate > 0) { [gInlinePlayer pause]; WASetVideoWanted(NO); } else { [gInlinePlayer play]; WASetVideoWanted(YES); }
   [self inlineGlyph];
 }
 - (void)layoutSubviews {
@@ -841,7 +841,7 @@ static BOOL WAJumbo(WAMessage *m) {
     if (m.sticker && [m.mediaFile length]) [self animateSticker:m];
     if ([m.videoPath length]) { _play.hidden = NO; _play.frame = CGRectMake(cx + (c.width - 52) / 2, cy + (c.height - 52) / 2, 52, 52); }
     if ([m.videoPath length] && m == gInlineMsg && gInlinePlayer) {               // swiped away while playing: it goes on right here
-      if (!_inlineLayer) { _inlineLayer = [AVPlayerLayer playerLayerWithPlayer:nil]; _inlineLayer.videoGravity = AVLayerVideoGravityResizeAspectFill; }
+      if (!_inlineLayer) { _inlineLayer = [AVPlayerLayer playerLayerWithPlayer:nil]; _inlineLayer.videoGravity = AVLayerVideoGravityResizeAspectFill; WATrackVideoLayer(_inlineLayer); }
       _inlineLayer.player = gInlinePlayer;
       [CATransaction begin]; [CATransaction setDisableActions:YES]; _inlineLayer.frame = _pic.bounds; [CATransaction commit];
       if (_inlineLayer.superlayer != _pic.layer) [_pic.layer addSublayer:_inlineLayer];
@@ -1094,7 +1094,47 @@ static void WAWireRemote(void) {
     if (gNowVideo) { [gNowVideo seekToTime:CMTimeMakeWithSeconds(pt, 600)]; WAPublishVideoNowPlaying(); return MPRemoteCommandHandlerStatusSuccess; }
     if (!gCurrentAudio) return MPRemoteCommandHandlerStatusNoActionableNowPlayingItem; [gCurrentAudio seekTo:pt]; return MPRemoteCommandHandlerStatusSuccess; }];
 }
+// Background: the picture is unhooked (iOS would pause a visible video), the sound goes on; back in front it continues.
+static BOOL gVideoWanted;                    // the user wants it playing (AVPlayer's own rate drops to 0 as the app leaves)
+static NSHashTable *gVideoLayers;           // every layer showing a video right now
+static void WATrackVideoLayer(AVPlayerLayer *l) { if (!gVideoLayers) gVideoLayers = [NSHashTable weakObjectsHashTable]; if (l) [gVideoLayers addObject:l]; }
+static void WAVideoLifecycle(void) {
+  static BOOL wired; if (wired) return; wired = YES;
+  NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+  [nc addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *n) { if (gNowVideo) gVideoWanted = gNowVideo.rate > 0 || gVideoWanted; }];
+  [nc addObserverForName:UIApplicationDidEnterBackgroundNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *n) {
+    if (!gNowVideo || !gVideoWanted) return;
+    for (AVPlayerLayer *l in [gVideoLayers allObjects]) if (l.player == gNowVideo) { l.player = nil; [l setValue:@YES forKey:@"waDetached"]; }
+    [[AVAudioSession sharedInstance] setActive:YES error:NULL];
+    [gNowVideo play];
+  }];
+  [nc addObserverForName:UIApplicationWillEnterForegroundNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *n) {
+    if (!gNowVideo) return;
+    for (AVPlayerLayer *l in [gVideoLayers allObjects]) if ([[l valueForKey:@"waDetached"] boolValue]) { l.player = gNowVideo; [l setValue:@NO forKey:@"waDetached"]; }
+    if (gVideoWanted) dispatch_async(dispatch_get_main_queue(), ^{ [gNowVideo play]; [[NSNotificationCenter defaultCenter] postNotificationName:WAInlineVideoChanged object:nil]; });
+  }];
+}
+void WASetVideoWanted(BOOL on) { gVideoWanted = on; }
+// First tap on a video in the chat: it plays inside its bubble.
+void WAStartInlineVideo(WAMessage *m, NSString *path, NSString *title) {
+  if (![path length]) return;
+  AVAudioSession *as = [AVAudioSession sharedInstance];
+  [as setCategory:AVAudioSessionCategoryPlayback error:NULL]; [as setActive:YES error:NULL];
+  [[UIApplication sharedApplication] beginReceivingRemoteControlEvents];
+  [WAAudioView stopCurrent];
+  if (gInlinePlayer) [gInlinePlayer pause];
+  AVPlayer *p = [AVPlayer playerWithURL:[NSURL fileURLWithPath:path]];
+  gInlinePlayer = p; gInlineMsg = m; gNowVideo = p; gNowVideoTitle = title; gVideoWanted = YES;
+  WAWireRemote(); WAVideoLifecycle();
+  AVPlayerItem *it = p.currentItem;
+  [[NSNotificationCenter defaultCenter] addObserverForName:AVPlayerItemDidPlayToEndTimeNotification object:it queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *n) {
+    if (gInlinePlayer && gInlinePlayer.currentItem == it) WAStopInlineVideo(); }];
+  [p play];
+  WAPublishVideoNowPlaying();
+  [[NSNotificationCenter defaultCenter] postNotificationName:WAInlineVideoChanged object:nil];
+}
 void WAStopInlineVideo(void) {
+  if (gInlinePlayer == gNowVideo) gVideoWanted = NO;
   if (gInlinePlayer) { [gInlinePlayer pause]; if (gNowVideo == gInlinePlayer) { gNowVideo = nil; [MPNowPlayingInfoCenter defaultCenter].nowPlayingInfo = nil; } }
   gInlinePlayer = nil; gInlineMsg = nil;
   [[NSNotificationCenter defaultCenter] postNotificationName:WAInlineVideoChanged object:nil];
@@ -1132,13 +1172,14 @@ void WAStopInlineVideo(void) {
 - (void)viewDidLoad {
   [super viewDidLoad];
   self.view.backgroundColor = [UIColor blackColor];
-  gNowVideo = _player; gNowVideoTitle = _title; WAWireRemote();
+  gNowVideo = _player; gNowVideoTitle = _title; gVideoWanted = YES; WAWireRemote(); WAVideoLifecycle();
   _zoom = [[UIScrollView alloc] initWithFrame:self.view.bounds]; _zoom.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
   _zoom.delegate = self; _zoom.minimumZoomScale = 1; _zoom.maximumZoomScale = 5; _zoom.showsVerticalScrollIndicator = _zoom.showsHorizontalScrollIndicator = NO;
   if (@available(iOS 11.0, *)) _zoom.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
   [self.view addSubview:_zoom];
   _surface = [[WAPlayerSurface alloc] initWithFrame:_zoom.bounds];
   ((AVPlayerLayer *)_surface.layer).player = _player; ((AVPlayerLayer *)_surface.layer).videoGravity = AVLayerVideoGravityResizeAspect;
+  WATrackVideoLayer((AVPlayerLayer *)_surface.layer);
   [_zoom addSubview:_surface];
   UITapGestureRecognizer *dt = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(doubleTap:)]; dt.numberOfTapsRequired = 2; [_zoom addGestureRecognizer:dt];
   UITapGestureRecognizer *st = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(toggleChrome)]; [st requireGestureRecognizerToFail:dt]; [_zoom addGestureRecognizer:st];
@@ -1165,8 +1206,6 @@ void WAStopInlineVideo(void) {
   __weak WAVideoPlayer *ws = self;
   _obs = [_player addPeriodicTimeObserverForInterval:CMTimeMake(1, 10) queue:dispatch_get_main_queue() usingBlock:^(CMTime t) { [ws syncUI]; }];
   NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
-  [nc addObserver:self selector:@selector(toBackground) name:UIApplicationDidEnterBackgroundNotification object:nil];
-  [nc addObserver:self selector:@selector(toForeground) name:UIApplicationWillEnterForegroundNotification object:nil];
   [nc addObserver:self selector:@selector(ended:) name:AVPlayerItemDidPlayToEndTimeNotification object:_player.currentItem];
   [self armHide];
 }
@@ -1199,7 +1238,7 @@ void WAStopInlineVideo(void) {
   [_playBtn setImage:g forState:UIControlStateNormal];
   WAPublishVideoNowPlaying();
 }
-- (void)playTapped { if (_player.rate > 0) [_player pause]; else { if (_slider.value >= 0.999f) [_player seekToTime:kCMTimeZero]; [_player play]; } [self syncUI]; [self armHide]; }
+- (void)playTapped { if (_player.rate > 0) { [_player pause]; gVideoWanted = NO; } else { if (_slider.value >= 0.999f) [_player seekToTime:kCMTimeZero]; [_player play]; gVideoWanted = YES; } [self syncUI]; [self armHide]; }
 - (void)scrubStart { _scrubbing = YES; [_hide invalidate]; }
 - (void)scrubbed { double d = CMTimeGetSeconds(_player.currentItem.duration); if (d > 0) [_player seekToTime:CMTimeMakeWithSeconds(d * _slider.value, 600) toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero]; }
 - (void)scrubEnd { _scrubbing = NO; [self armHide]; }
@@ -1231,16 +1270,9 @@ void WAStopInlineVideo(void) {
     [[NSNotificationCenter defaultCenter] addObserverForName:AVPlayerItemDidPlayToEndTimeNotification object:it queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *n) {
       if (gInlinePlayer && gInlinePlayer.currentItem == it) WAStopInlineVideo(); }];
   }
-  else { [_player pause]; if (gNowVideo == _player) { gNowVideo = nil; [MPNowPlayingInfoCenter defaultCenter].nowPlayingInfo = nil; } }
+  else { [_player pause]; if (gNowVideo == _player) { gNowVideo = nil; gVideoWanted = NO; [MPNowPlayingInfoCenter defaultCenter].nowPlayingInfo = nil; } }
   [[NSNotificationCenter defaultCenter] postNotificationName:WAInlineVideoChanged object:nil];
   [self dismissViewControllerAnimated:YES completion:nil];
 }
 - (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; if (_obs) [_player removeTimeObserver:_obs]; }
-// iOS pauses a player whose picture is on screen when the app leaves: unhook the picture, keep the sound
-- (void)toBackground { if (_player.rate > 0) { ((AVPlayerLayer *)_surface.layer).player = nil; [_player play]; } }
-- (void)toForeground {
-  BOOL was = _player.rate > 0;
-  ((AVPlayerLayer *)_surface.layer).player = _player;
-  if (was) dispatch_async(dispatch_get_main_queue(), ^{ [self->_player play]; [self syncUI]; });       // and it goes on when you come back
-}
 @end

@@ -40,6 +40,7 @@
 - (void)subscribePresenceOf:(NSString *)digits;
 - (void)fetchAboutOf:(NSString *)digits;
 + (void)appendLog:(NSString *)s;
++ (NSString *)resolveMentions:(NSString *)text;   // "@4917..." / "@<lid>" -> "@Name" when the person is known
 - (void)rejectCall:(NSString *)cid creator:(NSString *)creator;
 - (void)resumePendingMedia;
 - (void)startMediaDownload:(WAMessage *)m chat:(WAChat *)c media:(NSDictionary *)media;   // also for old media from the history, when it is shown

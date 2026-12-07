@@ -472,6 +472,8 @@ static BOOL SameRun(WAMessage *a, WAMessage *b) {
     NSMutableDictionary *byId = [NSMutableDictionary dictionary];
     for (WAMessage *x in _chat.messages) if ([x.msgId length]) [byId setObject:x forKey:x.msgId];
     for (WAMessage *x in msgs) {
+      if ([x.text rangeOfString:@"@"].location != NSNotFound && x.kind == WAKindText) { NSString *rt = [WAPairing resolveMentions:x.text]; if (![rt isEqualToString:x.text]) x.text = rt; }   // @numbers -> @names
+      if ([x.replyText rangeOfString:@"@"].location != NSNotFound) x.replyText = [WAPairing resolveMentions:x.replyText];
       if (![x.replyId length] || x.replyStatus) continue;
       if ([x.replyName length] && ![x.replyName hasPrefix:@"+"] && ![x.replyName hasPrefix:@"~"]) continue;
       WAMessage *q = [byId objectForKey:x.replyId];
@@ -624,7 +626,7 @@ static BOOL SameRun(WAMessage *a, WAMessage *b) {
   _barBlur = [[UIView alloc] init];                                             // the bubbles fade into black behind the input row (like the header)
   _barBlur.userInteractionEnabled = NO; _barBlur.backgroundColor = [UIColor clearColor];
   _barFade = [CAGradientLayer layer];
-  _barFade.colors = [NSArray arrayWithObjects:(id)[[UIColor colorWithWhite:0 alpha:0] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.35f] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.85f] CGColor], nil];
+  _barFade.colors = [NSArray arrayWithObjects:(id)[[UIColor colorWithWhite:0 alpha:0] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.75f] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.96f] CGColor], nil];
   _barFade.locations = [NSArray arrayWithObjects:[NSNumber numberWithFloat:0], [NSNumber numberWithFloat:0.5f], [NSNumber numberWithFloat:1], nil];
   [_barBlur.layer addSublayer:_barFade];
   [self.view addSubview:_barBlur];
@@ -713,8 +715,8 @@ static UIImage *SearchGlyph(void) {
   _head.autoresizingMask = UIViewAutoresizingFlexibleWidth;
   _head.backgroundColor = [UIColor clearColor];
   _headFade = [CAGradientLayer layer];
-  _headFade.colors = [NSArray arrayWithObjects:(id)[[UIColor colorWithWhite:0 alpha:0.85f] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.35f] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0] CGColor], nil];   // light: the glass buttons show the chat through them
-  _headFade.locations = [NSArray arrayWithObjects:[NSNumber numberWithFloat:0], [NSNumber numberWithFloat:0.45f], [NSNumber numberWithFloat:1], nil];
+  _headFade.colors = [NSArray arrayWithObjects:(id)[[UIColor colorWithWhite:0 alpha:0.96f] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.75f] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0] CGColor], nil];
+  _headFade.locations = [NSArray arrayWithObjects:[NSNumber numberWithFloat:0], [NSNumber numberWithFloat:0.6f], [NSNumber numberWithFloat:1], nil];
   [_head.layer addSublayer:_headFade];
 
   _backBtn = WAGlassButton(CGRectMake(12, 0, 44, 44), WAGlyph(@"back", 22, [UIColor whiteColor]));
@@ -814,7 +816,7 @@ static UIImage *SearchGlyph(void) {
   _nameLabel.text = _chat.name;
   CGFloat nw = MIN(ceilf([_nameLabel.text ? _nameLabel.text : @"" sizeWithFont:_nameLabel.font].width), w - 2 * 112 - 30);
   CGFloat pw = nw + 14 + 14 + 10;
-  _titleBox.frame = CGRectMake(roundf(w / 2 - nw / 2 - 14), top + 52 - 6, pw, 28);   // the name itself sits on the centre line (under the clock); the chevron hangs off to the right
+  _titleBox.frame = CGRectMake(roundf((w - pw) / 2), top + 52 - 6, pw, 28);
   _nameLabel.frame = CGRectMake(14, 0, nw, 28);
   [_titleBox viewWithTag:72].frame = CGRectMake(14 + nw + 3, 8.5f, 11, 11);
   _statusLabel.text = [self statusLine];
@@ -824,9 +826,17 @@ static UIImage *SearchGlyph(void) {
   [CATransaction begin]; [CATransaction setDisableActions:YES];
   _headFade.frame = CGRectMake(0, 0, w, _headH + 18);
   [CATransaction commit];
-  UIImage *av = _chat.groupPhoto ? _chat.groupPhoto : [WAUI avatarForName:_chat.name size:52];
-  [_avatarBtn setImage:av forState:UIControlStateNormal];
-  _avatarBtn.imageView.contentMode = UIViewContentModeScaleAspectFill;
+  UIImage *av = _chat.groupPhoto ? _chat.groupPhoto : nil;
+  if (!av && [_chat.phone length]) av = [WAStore personPhotoForPhone:_chat.phone];
+  if (!av) av = [WAUI avatarForName:_chat.name size:52];
+  { // cut to a centred circle once, so the picture can never sit off-centre in the button
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(52, 52), NO, 0);
+    [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, 52, 52)] addClip];
+    CGSize ps = av.size; CGFloat k = MAX(52 / MAX(ps.width, 1), 52 / MAX(ps.height, 1));
+    [av drawInRect:CGRectMake((52 - ps.width * k) / 2, (52 - ps.height * k) / 2, ps.width * k, ps.height * k)];
+    av = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext(); }
+  [_avatarBtn setImage:nil forState:UIControlStateNormal];
+  [_avatarBtn setBackgroundImage:av forState:UIControlStateNormal];
   self.title = _chat.name;
 }
 
@@ -885,6 +895,7 @@ static UIImage *SearchGlyph(void) {
   if (self.isMovingFromParentViewController && gInlineMsg && [_chat.messages containsObject:gInlineMsg]) WAStopInlineVideo();   // left the chat: its little video stops
 }
 - (void)viewWillDisappear:(BOOL)animated {
+  [self hidePopup];
   [self.view endEditing:YES];                                                  // the keyboard leaves with the chat (no keyboard sliding over the list)
   [_field resignFirstResponder];
   [super viewWillDisappear:animated];
@@ -1333,7 +1344,8 @@ static BOOL Owned(WAChat *c, WAMessage *m) { return m.kind == WAKindAlbum ? ([m.
     if (url && ![[UIApplication sharedApplication] openURL:url]) [WAUI alert:WAT(@"Could not open Maps.")];
   } else if (m.kind == WAKindImage && [m.videoPath length]) {
     if (![[NSFileManager defaultManager] fileExistsAtPath:m.videoPath]) { [WAUI alert:WAT(@"Video non disponibile.")]; return; }
-    [WAVideoPlayer play:m.videoPath message:m title:_chat.name from:self];
+    if (m == gInlineMsg && gInlinePlayer) [WAVideoPlayer play:m.videoPath message:m title:_chat.name from:self];   // playing in the bubble: now full screen
+    else WAStartInlineVideo(m, m.videoPath, _chat.name);                                                          // first tap: plays right in the chat
   } else if (m.kind == WAKindDocument) {
     NSString *fp = [m docFullPath];
     if (!fp) { [[WAPairing live] downloadDocument:m chat:_chat]; return; }
@@ -1353,15 +1365,23 @@ static BOOL Owned(WAChat *c, WAMessage *m) { return m.kind == WAKindAlbum ? ([m.
       [self presentNewPersonName:m.contactName phone:m.contactPhone];
     }
   } else if (m.kind == WAKindImage && ([m ensureImage], YES) && m.image) {
-    PhotoViewerViewController *v = [[PhotoViewerViewController alloc] initWithImage:m.image];
+    // the chat's photos around this one: swipe left / right for the next and the previous
+    NSMutableArray *pics = [NSMutableArray array]; for (WAMessage *x in _chat.messages) if (x.kind == WAKindImage && !x.sticker && ![x.videoPath length] && (x.image || [x.mediaFile length])) [pics addObject:x];
+    NSUInteger at = [pics indexOfObject:m]; if (at == NSNotFound) { pics = [NSMutableArray arrayWithObject:m]; at = 0; }
+    NSUInteger from = at > 25 ? at - 25 : 0, to = MIN([pics count], at + 26);
+    NSMutableArray *imgs = [NSMutableArray array]; NSUInteger start = 0, k;
+    for (k = from; k < to; k++) {
+      WAMessage *x = [pics objectAtIndex:k]; UIImage *im = nil;
+      if ([x.mediaFile length]) im = [UIImage imageWithContentsOfFile:[[WASettings documentsPath] stringByAppendingPathComponent:x.mediaFile]];
+      if (!im) { [x ensureImage]; im = x.image; }
+      if (!im) continue;
+      if (k == at) start = [imgs count];
+      [imgs addObject:im];
+    }
+    PhotoPagerViewController *v = [[PhotoPagerViewController alloc] initWithImages:imgs index:start];
     [self presentViewController:[[UINavigationController alloc] initWithRootViewController:v] animated:YES completion:nil];
   } else if ([m.reactions count]) {
-    ReactionsViewController *r = [[ReactionsViewController alloc] initWithMessage:m];
-  __weak ChatViewController *ws = self;
-  r.removeMine = ^{                                                                  // setting the same emoji again takes it back
-    for (NSDictionary *x in [m.reactions copy]) if ([[x objectForKey:@"who"] isEqualToString:WAT(@"You")]) { [ws setReaction:[x objectForKey:@"emoji"] onMessage:m]; break; }
-  };
-    [self presentViewController:[[UINavigationController alloc] initWithRootViewController:r] animated:YES completion:nil];
+    [self showReactionsOf:m];
   }
 }
 
@@ -2018,17 +2038,18 @@ static NSArray *Emojis(void) {
   [self hidePopup];
   _target = m;
   UITableViewCell *cell = [_table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:row inSection:0]];
-  CGRect cr = [self.view convertRect:[_table rectForRowAtIndexPath:[NSIndexPath indexPathForRow:row inSection:0]] fromView:_table];
-  CGFloat W = self.view.bounds.size.width, H = self.view.bounds.size.height, st = 20, sbm = 0;
-  if (@available(iOS 11.0, *)) { st = self.view.safeAreaInsets.top; sbm = self.view.safeAreaInsets.bottom; }
+  UIView *host = self.navigationController.view ? self.navigationController.view : self.view;     // above the header and the input row
+  CGRect cr = [host convertRect:[_table rectForRowAtIndexPath:[NSIndexPath indexPathForRow:row inSection:0]] fromView:_table];
+  CGFloat W = host.bounds.size.width, H = host.bounds.size.height, st = 20, sbm = 0;
+  if (@available(iOS 11.0, *)) { st = host.safeAreaInsets.top; sbm = host.safeAreaInsets.bottom; }
 
-  _overlay = [[UIControl alloc] initWithFrame:self.view.bounds];
+  _overlay = [[UIControl alloc] initWithFrame:host.bounds];
   _overlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
   [_overlay addTarget:self action:@selector(hidePopup) forControlEvents:UIControlEventTouchUpInside];
   UIVisualEffectView *dim = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
   dim.frame = _overlay.bounds; dim.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight; dim.userInteractionEnabled = NO;
   [_overlay addSubview:dim];
-  [self.view addSubview:_overlay];
+  [host addSubview:_overlay];
 
   UIView *snap = cell ? [cell snapshotViewAfterScreenUpdates:NO] : nil;
   // menu
@@ -2154,6 +2175,10 @@ static NSArray *Emojis(void) {
 - (void)showReactionsOf:(WAMessage *)m {
   if (self.presentedViewController || ![m.reactions count]) return;
   ReactionsViewController *r = [[ReactionsViewController alloc] initWithMessage:m];
+  __weak ChatViewController *ws = self;
+  r.removeMine = ^{                                                                  // setting the same emoji again takes it back
+    for (NSDictionary *x in [m.reactions copy]) if ([[x objectForKey:@"who"] isEqualToString:WAT(@"You")]) { [ws setReaction:[x objectForKey:@"emoji"] onMessage:m]; break; }
+  };
   [self presentViewController:[[UINavigationController alloc] initWithRootViewController:r] animated:YES completion:nil];
 }
 

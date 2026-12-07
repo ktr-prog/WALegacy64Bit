@@ -345,6 +345,25 @@ static NSString *sCurIid;     // id of the stanza being processed (stamped on th
   }];
 }
 + (void)appendLog:(NSString *)s { LiveLog(s); }
++ (NSString *)resolveMentions:(NSString *)text {
+  if ([text rangeOfString:@"@"].location == NSNotFound) return text;
+  static NSRegularExpression *re; if (!re) re = [NSRegularExpression regularExpressionWithPattern:@"@(\\d{5,20})" options:0 error:NULL];
+  NSArray *ms = [re matchesInString:text options:0 range:NSMakeRange(0, [text length])];
+  if (![ms count]) return text;
+  NSMutableString *out = [text mutableCopy];
+  for (NSTextCheckingResult *r in [ms reverseObjectEnumerator]) {
+    NSString *u = [text substringWithRange:[r rangeAtIndex:1]], *nm = nil;
+    NSString *myLid = [sMyUserForNumbers length] ? [[WASignal shared] lidAliasForUser:sMyUserForNumbers] : nil;
+    if ([u isEqualToString:sMyUserForNumbers] || ([myLid length] && [u isEqualToString:UserOf(myLid)])) nm = WAT(@"You");
+    if (!nm) {
+      NSString *ph = [[WASignal shared] userForLid:u]; if (![ph length]) ph = u;        // a LID number: the phone behind it
+      nm = [WAContacts nameForPhone:ph];
+      if (!nm) { NSString *pn = [WAContacts pushNameForPhone:ph]; if ([pn length]) nm = [pn hasPrefix:@"~"] ? [pn substringFromIndex:1] : pn; }
+    }
+    if ([nm length]) [out replaceCharactersInRange:r.range withString:[@"@" stringByAppendingString:nm]];
+  }
+  return out;
+}
 + (NSDictionary *)presenceForPhone:(NSString *)d { return [d length] ? [sPresence objectForKey:d] : nil; }
 + (NSString *)aboutForPhone:(NSString *)d { return [d length] ? [[NSUserDefaults standardUserDefaults] stringForKey:[@"wa_about_" stringByAppendingString:d]] : nil; }
 + (BOOL)notifyOnlineForPhone:(NSString *)d { return [d length] && [[NSUserDefaults standardUserDefaults] boolForKey:[@"wa_online_" stringByAppendingString:d]]; }
