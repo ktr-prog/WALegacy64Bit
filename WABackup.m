@@ -19,7 +19,7 @@ static __weak UIViewController *sHost;
 // Everything in Documents (media included: a full backup) except the emoji pictures, the logs and temporary files.
 + (NSArray *)collectFiles {
   NSString *docs = [self docs];
-  NSArray *skipDirs = [NSArray arrayWithObjects:@"Emoji", @"Inbox", @"tmp", @"Link Previews", nil];
+  NSArray *skipDirs = [NSArray arrayWithObjects:@"Emoji", @"Inbox", @"tmp", @"Link Previews", @".restore-pending", nil];
   NSMutableArray *out = [NSMutableArray array];
   NSDirectoryEnumerator *en = [[NSFileManager defaultManager] enumeratorAtPath:docs];
   NSString *rel;
@@ -160,8 +160,8 @@ static BOOL WAWriteEntry(NSFileHandle *h, NSString *name, NSData *data, NSString
 }
 
 // Writes every file of a v2 backup into Documents, a chunk at a time.
-+ (NSUInteger)unpack:(NSString *)file {
-  NSString *docs = [self docs]; NSFileManager *fm = [NSFileManager defaultManager]; NSUInteger ok = 0;
++ (NSUInteger)unpack:(NSString *)file into:(NSString *)docs {
+  NSFileManager *fm = [NSFileManager defaultManager]; NSUInteger ok = 0;
   NSFileHandle *h = [NSFileHandle fileHandleForReadingAtPath:file]; [h readDataOfLength:12];
   while (1) {
     @autoreleasepool {
@@ -185,28 +185,57 @@ static BOOL WAWriteEntry(NSFileHandle *h, NSString *name, NSData *data, NSString
   return ok;
 }
 
+// Restoring is done in two steps so that nothing running now (a pending save of the chats, the encryption store)
+// can write over it: the files go into a staging folder, the app closes, and on the next start they are moved
+// into place before anything else is loaded.
++ (NSString *)stagingDir { return [[self docs] stringByAppendingPathComponent:@".restore-pending"]; }
 + (void)apply:(NSDictionary *)b fromFile:(NSString *)file {
-  [WAPairing setLive:nil];                                                          // nothing may write the old state over the restored one
-  NSString *docs = [self docs]; NSFileManager *fm = [NSFileManager defaultManager];
+  [WAPairing setLive:nil];
+  NSFileManager *fm = [NSFileManager defaultManager]; NSString *stage = [self stagingDir];
+  [fm removeItemAtPath:stage error:NULL]; [fm createDirectoryAtPath:stage withIntermediateDirectories:YES attributes:nil error:NULL];
   NSDictionary *files = [[b objectForKey:@"files"] isKindOfClass:[NSDictionary class]] ? [b objectForKey:@"files"] : nil; NSUInteger ok = 0;
-  if (!files) ok = [self unpack:file];
+  if (!files) ok = [self unpack:file into:stage];
   [fm removeItemAtPath:file error:NULL];
   for (NSString *rel in files) {
     if ([rel rangeOfString:@".."].location != NSNotFound || [rel hasPrefix:@"/"]) continue;      // only inside Documents
     NSData *fd = [files objectForKey:rel]; if (![fd isKindOfClass:[NSData class]]) continue;
-    NSString *p = [docs stringByAppendingPathComponent:rel];
+    NSString *p = [stage stringByAppendingPathComponent:rel];
     [fm createDirectoryAtPath:[p stringByDeletingLastPathComponent] withIntermediateDirectories:YES attributes:nil error:NULL];
     if ([fd writeToFile:p atomically:YES]) ok++;
   }
-  NSDictionary *defs = [b objectForKey:@"defaults"];
-  if ([defs isKindOfClass:[NSDictionary class]]) { [[NSUserDefaults standardUserDefaults] setPersistentDomain:defs forName:[[NSBundle mainBundle] bundleIdentifier]]; [[NSUserDefaults standardUserDefaults] synchronize]; }
-  NSData *creds = [b objectForKey:@"creds"], *store = [b objectForKey:@"store"];
-  if ([creds isKindOfClass:[NSData class]]) [WAKeychain setData:creds account:@"creds" service:@"WALegacy.md" error:NULL];
-  if ([store isKindOfClass:[NSData class]]) [WAKeychain setData:store account:@"signal" service:@"WALegacy.store" error:NULL];
-  UIAlertController *a = [UIAlertController alertControllerWithTitle:WAT(@"Backup restored") message:[NSString stringWithFormat:WAT(@"%lu files restored. The app closes now: open it again."), (unsigned long)ok] preferredStyle:UIAlertControllerStyleAlert];
+  NSMutableDictionary *meta = [NSMutableDictionary dictionary];
+  for (NSString *k in [NSArray arrayWithObjects:@"defaults", @"creds", @"store", nil]) if ([b objectForKey:k]) [meta setObject:[b objectForKey:k] forKey:k];
+  [meta writeToFile:[stage stringByAppendingPathComponent:@"__meta.plist"] atomically:YES];
+  UIAlertController *a = [UIAlertController alertControllerWithTitle:WAT(@"Backup restored") message:[NSString stringWithFormat:WAT(@"%lu files ready. The app closes now: open it again and your chats are back."), (unsigned long)ok] preferredStyle:UIAlertControllerStyleAlert];
   [a addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) { exit(0); }]];
   UIViewController *h = [UIApplication sharedApplication].keyWindow.rootViewController;
   while (h.presentedViewController) h = h.presentedViewController;
   [h presentViewController:a animated:YES completion:nil];
+}
+
++ (void)finishPendingRestore {
+  NSFileManager *fm = [NSFileManager defaultManager]; NSString *stage = [self stagingDir], *docs = [self docs];
+  BOOL dir = NO; if (![fm fileExistsAtPath:stage isDirectory:&dir] || !dir) return;
+  NSDictionary *meta = [NSDictionary dictionaryWithContentsOfFile:[stage stringByAppendingPathComponent:@"__meta.plist"]];
+  // the old state goes away first, so nothing of it mixes with the backup
+  for (NSString *f in [fm contentsOfDirectoryAtPath:docs error:NULL]) {
+    if ([f isEqualToString:@".restore-pending"] || [f isEqualToString:@"Emoji"] || [[f pathExtension] isEqualToString:@"log"]) continue;
+    if ([f hasPrefix:@"walegacy_"] || [f hasSuffix:@".plist"] || [f hasSuffix:@".bak"]) [fm removeItemAtPath:[docs stringByAppendingPathComponent:f] error:NULL];
+  }
+  NSDirectoryEnumerator *en = [fm enumeratorAtPath:stage]; NSString *rel; NSUInteger n = 0;
+  while ((rel = [en nextObject])) {
+    if ([rel isEqualToString:@"__meta.plist"] || [[en fileAttributes] objectForKey:NSFileType] != NSFileTypeRegular) continue;
+    NSString *dst = [docs stringByAppendingPathComponent:rel];
+    [fm createDirectoryAtPath:[dst stringByDeletingLastPathComponent] withIntermediateDirectories:YES attributes:nil error:NULL];
+    [fm removeItemAtPath:dst error:NULL];
+    if ([fm moveItemAtPath:[stage stringByAppendingPathComponent:rel] toPath:dst error:NULL]) n++;
+  }
+  NSDictionary *defs = [meta objectForKey:@"defaults"];
+  if ([defs isKindOfClass:[NSDictionary class]]) { [[NSUserDefaults standardUserDefaults] setPersistentDomain:defs forName:[[NSBundle mainBundle] bundleIdentifier]]; [[NSUserDefaults standardUserDefaults] synchronize]; }
+  NSData *creds = [meta objectForKey:@"creds"], *store = [meta objectForKey:@"store"];
+  if ([creds isKindOfClass:[NSData class]]) [WAKeychain setData:creds account:@"creds" service:@"WALegacy.md" error:NULL];
+  if ([store isKindOfClass:[NSData class]]) [WAKeychain setData:store account:@"signal" service:@"WALegacy.store" error:NULL];
+  [fm removeItemAtPath:stage error:NULL];
+  NSLog(@"WALegacy: backup restored, %lu files", (unsigned long)n);
 }
 @end

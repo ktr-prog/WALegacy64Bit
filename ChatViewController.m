@@ -472,8 +472,8 @@ static BOOL SameRun(WAMessage *a, WAMessage *b) {
     NSMutableDictionary *byId = [NSMutableDictionary dictionary];
     for (WAMessage *x in _chat.messages) if ([x.msgId length]) [byId setObject:x forKey:x.msgId];
     for (WAMessage *x in msgs) {
-      if ([x.text rangeOfString:@"@"].location != NSNotFound && x.kind == WAKindText) { NSString *rt = [WAPairing resolveMentions:x.text]; if (![rt isEqualToString:x.text]) x.text = rt; }   // @numbers -> @names
-      if ([x.replyText rangeOfString:@"@"].location != NSNotFound) x.replyText = [WAPairing resolveMentions:x.replyText];
+      if ([x.text length] && [x.text rangeOfString:@"@"].location != NSNotFound && x.kind == WAKindText) { NSString *rt = [WAPairing resolveMentions:x.text]; if (![rt isEqualToString:x.text]) x.text = rt; }   // @numbers -> @names
+      if ([x.replyText length] && [x.replyText rangeOfString:@"@"].location != NSNotFound) x.replyText = [WAPairing resolveMentions:x.replyText];
       if (![x.replyId length] || x.replyStatus) continue;
       if ([x.replyName length] && ![x.replyName hasPrefix:@"+"] && ![x.replyName hasPrefix:@"~"]) continue;
       WAMessage *q = [byId objectForKey:x.replyId];

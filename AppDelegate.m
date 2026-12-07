@@ -1,5 +1,6 @@
 #import "AppDelegate.h"
 #import "WASignal.h"
+#import "WABackup.h"
 #import "MediaViewControllers.h"
 #import "WAUI.h"
 #import "ListViewControllers.h"
@@ -133,6 +134,7 @@ void WACheckForUpdate(BOOL force) {
 
 - (BOOL)application:(UIApplication *)a didFinishLaunchingWithOptions:(NSDictionary *)o {
   WAStartLog("didFinishLaunching: start");
+  [WABackup finishPendingRestore];                                                // a backup chosen last time goes in before chats and keys load
   // A reinstall keeps the login in the Keychain but loses the encryption sessions and the chats with the app's files:
   // such a login can neither read new messages nor get the history again. It is dropped, so linking anew (QR) brings both.
   {

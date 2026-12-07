@@ -6,4 +6,5 @@
 @interface WABackup : NSObject
 + (void)exportFrom:(UIViewController *)vc;
 + (void)importFrom:(UIViewController *)vc;
++ (void)finishPendingRestore;      // at launch, before anything loads: puts a restored backup in place
 @end

@@ -346,7 +346,7 @@ static NSString *sCurIid;     // id of the stanza being processed (stamped on th
 }
 + (void)appendLog:(NSString *)s { LiveLog(s); }
 + (NSString *)resolveMentions:(NSString *)text {
-  if ([text rangeOfString:@"@"].location == NSNotFound) return text;
+  if (![text isKindOfClass:[NSString class]] || ![text length] || [text rangeOfString:@"@"].location == NSNotFound) return text;
   static NSRegularExpression *re; if (!re) re = [NSRegularExpression regularExpressionWithPattern:@"@(\\d{5,20})" options:0 error:NULL];
   NSArray *ms = [re matchesInString:text options:0 range:NSMakeRange(0, [text length])];
   if (![ms count]) return text;
