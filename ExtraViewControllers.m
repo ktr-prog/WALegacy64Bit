@@ -227,7 +227,11 @@ static UIImage *WAStatusThumb(UIImage *im) {
     c.accessoryType = UITableViewCellAccessoryDisclosureIndicator; return c;
   }
   if (s == 0) {
-    if (_chat.isGroup && [self realGroup] && r >= (NSInteger)[_chat.members count]) { c.textLabel.text = WAT(@"Aggiungi partecipante"); c.textLabel.textColor = WA_RGB(56, 84, 135); c.selectionStyle = UITableViewCellSelectionStyleBlue; return c; }
+    if (_chat.isGroup && [self realGroup] && r >= (NSInteger)[_chat.members count]) {
+      c.textLabel.text = WAT(@"Aggiungi partecipante"); c.textLabel.textColor = WAGreen(); c.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
+      UIGraphicsBeginImageContextWithOptions(CGSizeMake(40, 40), NO, 0); [WA_RGB(44, 44, 46) setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, 40, 40)] fill];
+      [WAGlyph(@"plus", 18, WAGreen()) drawInRect:CGRectMake(11, 11, 18, 18)]; c.imageView.image = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
+      c.selectionStyle = UITableViewCellSelectionStyleDefault; return c; }
     if (_chat.isGroup) {
       c.textLabel.text = [_chat.members count] ? [_chat.members objectAtIndex:r] : WAT(@"Nessun partecipante");
       if ([_chat.members count]) {
@@ -236,9 +240,14 @@ static UIImage *WAStatusThumb(UIImage *im) {
         UIImage *pic = [ph length] ? [WAStore personPhotoForPhone:ph] : nil;
         if (r == 0 && !pic) pic = [WASettings profilePhoto];
         if (!pic) pic = [WAUI avatarForName:[_chat.members objectAtIndex:r] size:80];
-        c.imageView.image = [WAUI scaled:pic max:40];
-        c.imageView.layer.cornerRadius = 6; c.imageView.clipsToBounds = YES;
-        if (r > 0 && [ph length]) { c.detailTextLabel.text = WAT(@"Scrivi"); c.detailTextLabel.textColor = WA_RGB(56, 84, 135); c.selectionStyle = UITableViewCellSelectionStyleBlue; return c; }
+        // round pictures drawn into the image itself (a corner radius on the cell's image view is lost when the cell re-lays out)
+        { UIGraphicsBeginImageContextWithOptions(CGSizeMake(40, 40), NO, 0); [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, 40, 40)] addClip];
+          CGSize ps = pic.size; CGFloat k = MAX(40 / MAX(ps.width, 1), 40 / MAX(ps.height, 1));
+          [pic drawInRect:CGRectMake((40 - ps.width * k) / 2, (40 - ps.height * k) / 2, ps.width * k, ps.height * k)];
+          c.imageView.image = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext(); }
+        c.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
+        if (r == 0) { c.detailTextLabel.text = WAT(@"You"); c.detailTextLabel.textColor = WASecondaryText(); }
+        if (r > 0 && [ph length]) { c.detailTextLabel.text = nil; c.accessoryType = UITableViewCellAccessoryDisclosureIndicator; c.selectionStyle = UITableViewCellSelectionStyleDefault; return c; }
       }
     }
     else if (r == 0) {
