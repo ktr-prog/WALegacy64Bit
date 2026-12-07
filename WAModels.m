@@ -156,7 +156,7 @@ static NSString *ChatsPath(void) { return [[WASettings documentsPath] stringByAp
   NSArray *a = [NSArray arrayWithContentsOfFile:ChatsPath()];
   BOOL fromBak = NO; if (![a count]) { a = [NSArray arrayWithContentsOfFile:[ChatsPath() stringByAppendingString:@".bak"]]; fromBak = [a count] > 0; }
   if (!a) { NSData *raw = [NSData dataWithContentsOfFile:ChatsPath()]; if ([raw length]) a = [NSPropertyListSerialization propertyListFromData:raw mutabilityOption:NSPropertyListImmutable format:NULL errorDescription:NULL]; }   // last try: parse the bytes ourselves
-  [WAPairing appendLog:[NSString stringWithFormat:@"chat salvate: %lu lette%@ (file %@)", (unsigned long)[a count], fromBak ? @" dalla copia .bak" : @"", [[NSFileManager defaultManager] fileExistsAtPath:ChatsPath()] ? @"presente" : @"ASSENTE"]];   // main file lost/empty: use the last good copy
+  [WAPairing appendLog:[NSString stringWithFormat:@"chats saved: %lu read%@ (file %@)", (unsigned long)[a count], fromBak ? @" from the .bak copy" : @"", [[NSFileManager defaultManager] fileExistsAtPath:ChatsPath()] ? @"present" : @"ASSENTE"]];   // main file lost/empty: use the last good copy
   for (NSDictionary *d in a) {
     if (![d isKindOfClass:[NSDictionary class]]) continue;
     WAChat *c = [[WAChat alloc] init];
@@ -289,7 +289,7 @@ static NSString *ChatsPath(void) { return [[WASettings documentsPath] stringByAp
       if (!okw) okw = [data writeToFile:path options:NSDataWritingAtomic error:&we];
       if (!okw) okw = [data writeToFile:path atomically:NO];
       static BOOL logged = NO; BOOL fileOk = [[NSFileManager defaultManager] fileExistsAtPath:path];
-      if (!okw || !fileOk || !logged) { logged = YES; [WAPairing appendLog:[NSString stringWithFormat:@"salvataggio chat: %lu chat, %lu byte, %@", (unsigned long)[out count], (unsigned long)[data length], (okw && fileOk) ? @"ok" : [NSString stringWithFormat:@"ERRORE (%@)", we ? [we localizedDescription] : @"scrittura fallita"]]]; }
+      if (!okw || !fileOk || !logged) { logged = YES; [WAPairing appendLog:[NSString stringWithFormat:@"saving chats: %lu chats, %lu bytes, %@", (unsigned long)[out count], (unsigned long)[data length], (okw && fileOk) ? @"ok" : [NSString stringWithFormat:@"ERRORE (%@)", we ? [we localizedDescription] : @"write failed"]]]; }
     }
   };
   if (inactive) dispatch_sync(wq, doWrite); else dispatch_async(wq, doWrite);
@@ -1069,6 +1069,14 @@ static NSString *const kWASessionOldFallback = @"waSessionFallback";   // plaint
   m.state = st;
   [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:c];
 }
+// What I send is kept apart from what I receive: Documents/Media/<chat>/Sent/<Photos|Videos|Audio> (returns a path relative to Documents)
+static NSString *WASentRel(WAChat *c, NSString *kind, NSString *file) {
+  NSString *who = [[[c.name length] ? c.name : @"Chat" stringByReplacingOccurrencesOfString:@"/" withString:@"-"] stringByReplacingOccurrencesOfString:@":" withString:@"-"];
+  who = [who stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]; if (![who length] || [who hasPrefix:@"."]) who = @"Chat";
+  NSString *rel = [[[@"Media" stringByAppendingPathComponent:who] stringByAppendingPathComponent:@"Sent"] stringByAppendingPathComponent:kind];
+  [[NSFileManager defaultManager] createDirectoryAtPath:[[WASettings documentsPath] stringByAppendingPathComponent:rel] withIntermediateDirectories:YES attributes:nil error:NULL];
+  return [rel stringByAppendingPathComponent:file];
+}
 - (void)sendMessage:(WAMessage *)m inChat:(WAChat *)c {
   if (!m || !c) return;
   if ([WASettings isChatBlocked:c]) { [WAUI alert:WAT(@"Hai bloccato questo contatto. Sbloccalo per scrivergli.")]; return; }
@@ -1105,7 +1113,7 @@ static NSString *const kWASessionOldFallback = @"waSessionFallback";   // plaint
     } else if (m.kind == WAKindImage && ![m.videoPath length] && m.image) {
       NSData *jpg = UIImageJPEGRepresentation(m.image, 0.8);
       UIImage *th = [WAUI scaled:m.image max:90]; NSData *tj = th ? UIImageJPEGRepresentation(th, 0.6) : nil;
-      NSString *fn = [NSString stringWithFormat:@"tx_%@.jpg", m.msgId];
+      NSString *fn = WASentRel(c, @"Photos", [NSString stringWithFormat:@"WA-%@.jpg", m.msgId]);
       if ([jpg writeToFile:[[WASettings documentsPath] stringByAppendingPathComponent:fn] atomically:YES]) m.mediaFile = fn;
       NSMutableDictionary *md = [NSMutableDictionary dictionaryWithObjectsAndKeys:@"image", @"kind", jpg, @"data", @"image/jpeg", @"mime", [NSNumber numberWithInt:(int)m.image.size.width], @"width", [NSNumber numberWithInt:(int)m.image.size.height], @"height", nil];
       if (tj) [md setObject:tj forKey:@"thumb"];
@@ -1116,6 +1124,8 @@ static NSString *const kWASessionOldFallback = @"waSessionFallback";   // plaint
       if ([vd length] > 14 * 1024 * 1024) { [WAUI alert:WAT(@"Video troppo grande (massimo 14 MB per ora).")]; return; }
       double secs = 0; { AVURLAsset *as = [AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:m.videoPath] options:nil]; secs = CMTimeGetSeconds(as.duration); if (secs != secs || secs < 0) secs = 0; }
       m.mediaFile = [m.videoPath lastPathComponent];
+      { NSString *keep = [[WASettings documentsPath] stringByAppendingPathComponent:WASentRel(c, @"Videos", [NSString stringWithFormat:@"WA-%@.mp4", m.msgId])];     // a copy in the chat's Sent folder
+        if (![[NSFileManager defaultManager] fileExistsAtPath:keep]) [[NSFileManager defaultManager] copyItemAtPath:m.videoPath toPath:keep error:NULL]; }
       if (m.image) [UIImageJPEGRepresentation(m.image, 0.7) writeToFile:[m.videoPath stringByAppendingString:@".jpg"] atomically:YES];
       UIImage *th = [WAUI scaled:m.image max:90]; NSData *tj = th ? UIImageJPEGRepresentation(th, 0.6) : nil;
       NSMutableDictionary *md = [NSMutableDictionary dictionaryWithObjectsAndKeys:@"video", @"kind", vd, @"data", @"video/mp4", @"mime", [NSNumber numberWithInt:(int)(secs + 0.5)], @"seconds", [NSNumber numberWithInt:(int)m.image.size.width], @"width", [NSNumber numberWithInt:(int)m.image.size.height], @"height", nil];
@@ -1132,6 +1142,8 @@ static NSString *const kWASessionOldFallback = @"waSessionFallback";   // plaint
       queued = [[WAPairing live] sendMedia:[NSDictionary dictionaryWithObjectsAndKeys:@"contact", @"kind", (m.contactName ? m.contactName : @""), @"name", (m.contactPhone ? m.contactPhone : @""), @"phone", nil] toUser:user group:gj msgId:m.msgId];
     } else if (m.kind == WAKindAudio && [m.audioPath hasPrefix:@"/"]) {
       m.mediaFile = [m.audioPath lastPathComponent];
+      { NSString *keep = [[WASettings documentsPath] stringByAppendingPathComponent:WASentRel(c, @"Audio", [NSString stringWithFormat:@"WA-%@.wav", m.msgId])];
+        if (![[NSFileManager defaultManager] fileExistsAtPath:keep]) [[NSFileManager defaultManager] copyItemAtPath:m.audioPath toPath:keep error:NULL]; }
       NSString *ap = m.audioPath, *mid = m.msgId; int secs = (int)(m.duration + 0.5); BOOL vo = m.viewOnce;    // Opus encoding takes a while: never on the main thread
       dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
         NSData *au = [NSData dataWithContentsOfFile:ap];

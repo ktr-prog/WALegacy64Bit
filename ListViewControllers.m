@@ -276,6 +276,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   [UIView animateWithDuration:animated ? 0.15 : 0 animations:^{ self->_composeBtn.alpha = 0; }];
   if (self.navigationController.topViewController != self && ![self.navigationController.topViewController isKindOfClass:NSClassFromString(@"ChatViewController")]) [self.navigationController setNavigationBarHidden:NO animated:animated];
 }
+- (BOOL)waHidesNavBar { return YES; }
 - (void)viewDidLayoutSubviews { [super viewDidLayoutSubviews]; [self placeComposeButton]; if (self.view.window && self.navigationController.topViewController == self) WATopShade(self, YES); }
 // New chat: a round green button beside the tab capsule, at its height (the capsule makes room for it).
 - (void)placeComposeButton {
@@ -283,19 +284,18 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   if (!host || !_onScreen || self.navigationController.topViewController != self) return;
   if (!_composeBtn) {
     _composeBtn = [UIButton buttonWithType:UIButtonTypeCustom];
-    UIGraphicsBeginImageContextWithOptions(CGSizeMake(50, 50), NO, 0);
-    [WAGreen() setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, 50, 50)] fill];
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(54, 54), NO, 0);
+    [WAGreen() setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, 54, 54)] fill];
     UIImage *disc = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
     [_composeBtn setBackgroundImage:disc forState:UIControlStateNormal];
     [_composeBtn setImage:WAGlyph(@"compose", 24, [UIColor whiteColor]) forState:UIControlStateNormal];
-    _composeBtn.layer.shadowColor = [[UIColor blackColor] CGColor]; _composeBtn.layer.shadowOpacity = 0.5f; _composeBtn.layer.shadowRadius = 8; _composeBtn.layer.shadowOffset = CGSizeMake(0, 2);
+    _composeBtn.layer.shadowColor = [[UIColor blackColor] CGColor]; _composeBtn.layer.shadowOpacity = 0.5f; _composeBtn.layer.shadowRadius = 8; _composeBtn.layer.shadowOffset = CGSizeMake(0, 2); _composeBtn.layer.shadowPath = [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, 54, 54)] CGPath];
     [_composeBtn addTarget:self action:@selector(compose) forControlEvents:UIControlEventTouchUpInside];
   }
   if (_composeBtn.superview != host) [host addSubview:_composeBtn];
-  WASetTabReserve(tbc.tabBar, 58);
-  UIView *cap = [tbc.tabBar viewWithTag:7301];
-  CGRect cr = cap ? [tbc.tabBar convertRect:cap.frame toView:host] : CGRectMake(0, host.bounds.size.height - 57, host.bounds.size.width - 70, 50);
-  _composeBtn.frame = CGRectMake(host.bounds.size.width - 12 - 50, cr.origin.y, 50, 50);
+  UIView *cap = [tbc.tabBar viewWithTag:7301];                                   // right above the tab capsule, flush with its right end
+  CGRect cr = cap ? [tbc.tabBar convertRect:cap.frame toView:host] : CGRectMake(12, host.bounds.size.height - 57, host.bounds.size.width - 24, 50);
+  _composeBtn.frame = CGRectMake(CGRectGetMaxX(cr) - 54, cr.origin.y - 10 - 54, 54, 54);
   [host bringSubviewToFront:_composeBtn];
 }
 

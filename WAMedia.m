@@ -84,6 +84,7 @@ static NSData *Expand(NSData *mediaKey, NSString *info) {
   // one folder per contact or group (its name as shown here), the kind inside: Media/Anna/Photos/...
   NSString *who = [[[media objectForKey:@"chatName"] description] stringByReplacingOccurrencesOfString:@"/" withString:@"-"];
   who = [[who stringByReplacingOccurrencesOfString:@":" withString:@"-"] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+  if ([[media objectForKey:@"mine"] boolValue]) dir = [@"Sent" stringByAppendingPathComponent:dir];
   if ([who length] && ![who hasPrefix:@"."] && [media objectForKey:@"chatName"]) dir = [who stringByAppendingPathComponent:dir];
   NSData *h = [self sha256:key]; const uint8_t *b = [h bytes]; NSMutableString *hex = [NSMutableString string]; int i;
   for (i = 0; i < 10; i++) [hex appendFormat:@"%02x", b[i]];
@@ -98,9 +99,13 @@ static NSData *Expand(NSData *mediaKey, NSString *info) {
     NSString *local = [self localPathFor:media];
     NSData *kept = local ? [NSData dataWithContentsOfFile:local] : nil;
     if (![kept length] && local && [media objectForKey:@"chatName"]) {            // kept by an earlier build in the shared folder: move it into the chat's folder
-      NSMutableDictionary *flat = [NSMutableDictionary dictionaryWithDictionary:media]; [flat removeObjectForKey:@"chatName"];
-      NSString *old = [self localPathFor:flat];
-      if (old && [[NSFileManager defaultManager] moveItemAtPath:old toPath:local error:NULL]) kept = [NSData dataWithContentsOfFile:local];
+      NSMutableDictionary *flat = [NSMutableDictionary dictionaryWithDictionary:media]; [flat removeObjectForKey:@"mine"];
+      NSString *old = [self localPathFor:flat];                                  // mine, kept before the Sent folder existed
+      if (old && ![old isEqualToString:local] && [[NSFileManager defaultManager] moveItemAtPath:old toPath:local error:NULL]) kept = [NSData dataWithContentsOfFile:local];
+      if (![kept length]) {
+        [flat removeObjectForKey:@"chatName"]; old = [self localPathFor:flat];
+        if (old && [[NSFileManager defaultManager] moveItemAtPath:old toPath:local error:NULL]) kept = [NSData dataWithContentsOfFile:local];
+      }
     }
     if ([kept length]) { dispatch_async(dispatch_get_main_queue(), ^{ done(kept, nil); }); return; }
 

@@ -6,6 +6,8 @@
 #import <CoreMedia/CoreMedia.h>
 #import <QuartzCore/QuartzCore.h>
 #import <MapKit/MapKit.h>
+#import <MediaPlayer/MediaPlayer.h>
+#import <AVKit/AVKit.h>
 
 static WAAudioView *gCurrentAudio = nil;
 
@@ -91,7 +93,10 @@ static WAAudioView *gCurrentAudio = nil;
 
 - (void)toggle {
   if (![_m.audioPath length]) { [WAUI alert:WAT(@"This voice message has not been downloaded.")]; return; }
-  if (_player && _player.playing) { [_player pause]; [_timer invalidate]; _timer = nil; [self setNeedsDisplay]; return; }
+  if (_player && _player.playing) { [_player pause]; [_timer invalidate]; _timer = nil; [self publishNowPlaying]; [self setNeedsDisplay]; return; }
+  { AVAudioSession *as = [AVAudioSession sharedInstance];                         // plays on with the screen locked / the app in the background
+    [as setCategory:AVAudioSessionCategoryPlayback error:NULL]; [as setActive:YES error:NULL];
+    [[UIApplication sharedApplication] beginReceivingRemoteControlEvents]; }
   if (!_player) {
     NSError *err = nil;
     _player = [[AVAudioPlayer alloc] initWithContentsOfURL:[self audioURL] error:&err];
@@ -104,6 +109,7 @@ static WAAudioView *gCurrentAudio = nil;
   if (gCurrentAudio && gCurrentAudio != self) [gCurrentAudio stop];
   gCurrentAudio = self;
   [_player play];
+  [self publishNowPlaying];
   [_timer invalidate];
   _timer = [NSTimer timerWithTimeInterval:1.0 / 24.0 target:self selector:@selector(tick) userInfo:nil repeats:YES];
   [[NSRunLoop mainRunLoop] addTimer:_timer forMode:NSRunLoopCommonModes];   // keeps animating while the list scrolls
@@ -111,10 +117,39 @@ static WAAudioView *gCurrentAudio = nil;
 }
 
 - (void)tick { [self setNeedsDisplay]; }
+
+// Lock screen / Control Centre: the playing voice note shows up there and keeps playing with the app in the background.
+- (void)publishNowPlaying {
+  NSString *who = _m.outgoing ? WAT(@"You") : (self.thumbName ? self.thumbName : (_m.senderName ? _m.senderName : @"WhatsApp"));
+  NSMutableDictionary *i = [NSMutableDictionary dictionary];
+  [i setObject:([_m.audioTitle length] ? _m.audioTitle : WAT(@"Voice message")) forKey:MPMediaItemPropertyTitle];
+  [i setObject:([_m.audioArtist length] ? _m.audioArtist : who) forKey:MPMediaItemPropertyArtist];
+  if (_player) {
+    [i setObject:[NSNumber numberWithDouble:_player.duration] forKey:MPMediaItemPropertyPlaybackDuration];
+    [i setObject:[NSNumber numberWithDouble:_player.currentTime] forKey:MPNowPlayingInfoPropertyElapsedPlaybackTime];
+    [i setObject:[NSNumber numberWithDouble:_player.playing ? _player.rate : 0] forKey:MPNowPlayingInfoPropertyPlaybackRate];
+  }
+  [MPNowPlayingInfoCenter defaultCenter].nowPlayingInfo = i;
+  static BOOL wired;
+  if (!wired) {
+    wired = YES;
+    MPRemoteCommandCenter *rc = [MPRemoteCommandCenter sharedCommandCenter];
+    [rc.playCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *e) { if (!gCurrentAudio) return MPRemoteCommandHandlerStatusNoActionableNowPlayingItem; [gCurrentAudio resume]; return MPRemoteCommandHandlerStatusSuccess; }];
+    [rc.pauseCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *e) { if (!gCurrentAudio) return MPRemoteCommandHandlerStatusNoActionableNowPlayingItem; [gCurrentAudio pauseOnly]; return MPRemoteCommandHandlerStatusSuccess; }];
+    [rc.togglePlayPauseCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *e) { if (!gCurrentAudio) return MPRemoteCommandHandlerStatusNoActionableNowPlayingItem; [gCurrentAudio toggle]; return MPRemoteCommandHandlerStatusSuccess; }];
+    if (@available(iOS 9.1, *)) [rc.changePlaybackPositionCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *e) {
+      if (!gCurrentAudio) return MPRemoteCommandHandlerStatusNoActionableNowPlayingItem;
+      [gCurrentAudio seekTo:((MPChangePlaybackPositionCommandEvent *)e).positionTime]; return MPRemoteCommandHandlerStatusSuccess; }];
+  }
+}
+- (void)resume { if (_player && !_player.playing) [self toggle]; else if (!_player) [self toggle]; }
+- (void)pauseOnly { if (_player.playing) [self toggle]; }
+- (void)seekTo:(NSTimeInterval)t { if (_player) { _player.currentTime = MAX(0, MIN(_player.duration, t)); [self publishNowPlaying]; [self setNeedsDisplay]; } }
 + (void)stopCurrent { [gCurrentAudio stop]; gCurrentAudio = nil; }
 
 - (void)stop {
   [_player stop]; _player.currentTime = 0;
+  if (gCurrentAudio == self) [MPNowPlayingInfoCenter defaultCenter].nowPlayingInfo = nil;
   [_timer invalidate]; _timer = nil;
   [self setNeedsDisplay];
 }
@@ -595,8 +630,13 @@ static BOOL WAJumbo(WAMessage *m) {
     NSString *t = m.text ? [WAUI emojiFix:m.text] : @"";
     t = WAClipText(m, t);
     CGFloat ex = m.mediaTag > 0 ? 24 : 0;                 // room for the classic media icon in front of the label
-    CGSize s = [t sizeWithFont:[self textFont] constrainedToSize:CGSizeMake(MAX(60, maxW - 28 - ex), 4000) lineBreakMode:NSLineBreakByWordWrapping];
-    r = CGSizeMake(MAX(ceilf(s.width) + ex, m.edited ? 118 : (m.starred ? 92 : 70)), MAX(ceilf(s.height), 20));
+    // measured exactly as the label draws it (emoji pictures, underlined links), so long texts are never cut off at the bubble's end
+    UIFont *tf = [self textFont];
+    NSAttributedString *ma = [WAUI emojiAttributed:t font:tf color:[UIColor whiteColor]];
+    if (!ma) ma = [[NSAttributedString alloc] initWithString:t attributes:[NSDictionary dictionaryWithObject:tf forKey:NSFontAttributeName]];
+    CGRect br = [ma boundingRectWithSize:CGSizeMake(MAX(60, maxW - 28 - ex), 100000) options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading context:nil];
+    CGSize s = CGSizeMake(ceilf(br.size.width) + 1, ceilf(br.size.height) + 2);
+    r = CGSizeMake(MAX(s.width + ex, m.edited ? 118 : (m.starred ? 92 : 70)), MAX(s.height, 20));
     CGFloat lph = [WALinkPreview heightForText:t];
     if (lph > 0 && m.kind == WAKindText) { r.width = MAX(r.width, MIN(240, maxW - 28)); r.height += lph; }     // room for the link preview card under the text
   }
@@ -877,7 +917,7 @@ static BOOL WAJumbo(WAMessage *m) {
       NSMutableAttributedString *cas = _text.attributedText ? [_text.attributedText mutableCopy] : [[NSMutableAttributedString alloc] initWithString:(_text.text ? _text.text : @"") attributes:[NSDictionary dictionaryWithObjectsAndKeys:[WAMessageCell textFont], NSFontAttributeName, [UIColor whiteColor], NSForegroundColorAttributeName, nil]];
       NSRange cr = [[cas string] rangeOfString:WAT(@"Continua a leggere") options:NSBackwardsSearch];
       if (cr.location != NSNotFound) {
-        UIColor *blue = [UIColor colorWithRed:0.02 green:0.28 blue:0.78 alpha:1];
+        UIColor *blue = [UIColor whiteColor];                                   // readable on both bubble colours
         BOOL modern = ([[[UIDevice currentDevice] systemVersion] floatValue] >= 7.0);
         NSMutableDictionary *ca = [NSMutableDictionary dictionaryWithObjectsAndKeys:[UIFont boldSystemFontOfSize:[WAMessageCell textFont].pointSize], NSFontAttributeName, (modern ? [UIColor whiteColor] : blue), NSForegroundColorAttributeName, [NSNumber numberWithInt:1], NSUnderlineStyleAttributeName, [UIColor clearColor], NSBackgroundColorAttributeName, nil];
         if (modern) [ca setObject:blue forKey:@"NSUnderlineColor"];
@@ -986,4 +1026,30 @@ static BOOL WAJumbo(WAMessage *m) {
   }
   return self;
 }
+@end
+
+
+// Videos in the system player: picture, scrubbing, AirPlay, and the sound keeps going when the app goes to the background.
+@implementation WAVideoPlayer {
+  AVPlayer *_bg;
+}
++ (void)play:(NSString *)path from:(UIViewController *)vc {
+  AVAudioSession *as = [AVAudioSession sharedInstance];
+  [as setCategory:AVAudioSessionCategoryPlayback error:NULL]; [as setActive:YES error:NULL];
+  [WAAudioView stopCurrent];
+  WAVideoPlayer *p = [[WAVideoPlayer alloc] init];
+  p.player = [AVPlayer playerWithURL:[NSURL fileURLWithPath:path]];
+  if (@available(iOS 10.0, *)) p.updatesNowPlayingInfoCenter = YES;
+  [vc presentViewController:p animated:YES completion:^{ [p.player play]; }];
+}
+- (void)viewDidLoad {
+  [super viewDidLoad];
+  NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+  [nc addObserver:self selector:@selector(toBackground) name:UIApplicationDidEnterBackgroundNotification object:nil];
+  [nc addObserver:self selector:@selector(toForeground) name:UIApplicationWillEnterForegroundNotification object:nil];
+}
+- (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; }
+// iOS pauses a player that still shows its picture: detach it while in the background, attach it again on return
+- (void)toBackground { if (self.player.rate > 0) { _bg = self.player; self.player = nil; [_bg play]; } }
+- (void)toForeground { if (_bg) { self.player = _bg; _bg = nil; } }
 @end

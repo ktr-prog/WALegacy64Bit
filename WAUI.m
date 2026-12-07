@@ -800,8 +800,41 @@ static BOOL EmojiOK(UTF32Char cp) {
 // Twemoji as fallback), downloaded once into Documents/Emoji and read from there afterwards. Returns nil when the text needs none.
 static NSString *WAEmojiDir(void) {
   NSString *d = [[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) objectAtIndex:0] stringByAppendingPathComponent:@"Emoji"];
+  static BOOL sChecked;
+  if (!sChecked) {                                                                   // pictures saved before they were evened out: fetched again
+    sChecked = YES;
+    NSString *mark = [d stringByAppendingPathComponent:@".v2"];
+    if (![[NSFileManager defaultManager] fileExistsAtPath:mark]) { [[NSFileManager defaultManager] removeItemAtPath:d error:NULL]; [[NSFileManager defaultManager] createDirectoryAtPath:d withIntermediateDirectories:YES attributes:nil error:NULL]; [[NSData data] writeToFile:mark atomically:YES]; }
+  }
   [[NSFileManager defaultManager] createDirectoryAtPath:d withIntermediateDirectories:YES attributes:nil error:NULL];
   return d;
+}
+// The two sources draw with different margins: trims each picture to its visible part and centres it at the
+// same share of the square as Apple's own emoji glyph (about 90 %), so every picture matches the system emoji.
+static NSData *WAEvenEmoji(NSData *png) {
+  UIImage *im = [UIImage imageWithData:png]; CGImageRef cg = im.CGImage;
+  if (!cg) return png;
+  size_t w = CGImageGetWidth(cg), h = CGImageGetHeight(cg);
+  if (w < 8 || h < 8 || w > 512 || h > 512) return png;
+  unsigned char *px = calloc(w * h * 4, 1);
+  CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+  CGContextRef c = CGBitmapContextCreate(px, w, h, 8, w * 4, cs, kCGImageAlphaPremultipliedLast);
+  CGColorSpaceRelease(cs);
+  if (!c) { free(px); return png; }
+  CGContextDrawImage(c, CGRectMake(0, 0, w, h), cg);
+  long x0 = w, y0 = h, x1 = -1, y1 = -1, x, y;
+  for (y = 0; y < (long)h; y++) for (x = 0; x < (long)w; x++) if (px[(y * w + x) * 4 + 3] > 12) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  CGContextRelease(c); free(px);
+  if (x1 < x0 || y1 < y0) return png;
+  CGImageRef crop = CGImageCreateWithImageInRect(cg, CGRectMake(x0, y0, x1 - x0 + 1, y1 - y0 + 1));     // bitmap rows run top-down here, like the image
+  if (!crop) return png;
+  CGFloat S = 72, art = S * 0.9f, cw = x1 - x0 + 1, ch = y1 - y0 + 1, k = art / MAX(cw, ch);
+  UIGraphicsBeginImageContextWithOptions(CGSizeMake(S, S), NO, 1);
+  [[UIImage imageWithCGImage:crop] drawInRect:CGRectMake((S - cw * k) / 2, (S - ch * k) / 2, cw * k, ch * k)];
+  UIImage *out = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
+  CGImageRelease(crop);
+  NSData *r = out ? UIImagePNGRepresentation(out) : nil;
+  return [r length] ? r : png;
 }
 static NSString *WATwemojiName(NSString *cluster, BOOL keepFE0F) {
   NSMutableArray *parts = [NSMutableArray array]; NSUInteger i, n = [cluster length];
@@ -843,7 +876,7 @@ static void WAFetchTwemoji(NSString *cluster) {
       NSHTTPURLResponse *r = nil; NSData *got = [NSURLConnection sendSynchronousRequest:[NSURLRequest requestWithURL:u cachePolicy:NSURLRequestUseProtocolCachePolicy timeoutInterval:20] returningResponse:&r error:NULL];
       if ([r statusCode] == 200 && [got length] > 32) { d = got; break; }
     }
-    if (d) [d writeToFile:path atomically:YES];
+    if (d) { d = WAEvenEmoji(d); [d writeToFile:path atomically:YES]; }
     dispatch_async(dispatch_get_main_queue(), ^{
       if (d) [[NSNotificationCenter defaultCenter] postNotificationName:@"WAStoreChanged" object:nil];
     });
@@ -961,7 +994,7 @@ UIView *WAGlassView(CGRect frame, CGFloat radius) {
   UIVisualEffectView *v = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
   v.frame = frame;
   { UIView *tint = [[UIView alloc] initWithFrame:v.bounds]; tint.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    tint.backgroundColor = [UIColor colorWithWhite:0.32f alpha:0.12f]; [v.contentView addSubview:tint]; }
+    tint.backgroundColor = [UIColor colorWithWhite:0.32f alpha:0.0f]; [v.contentView addSubview:tint]; }
   v.layer.cornerRadius = radius; v.clipsToBounds = YES;
   v.layer.borderWidth = 0.5f; v.layer.borderColor = [[UIColor colorWithWhite:1 alpha:0.12f] CGColor];
   v.userInteractionEnabled = NO;

@@ -118,14 +118,14 @@ static NSMutableDictionary *ParseStore(NSData *b) {
   NSMutableDictionary *d = ParseStore(b);
   if (!d && exists && !b) {                                  // file is there but cannot be read right now (device locked?): keep it, retry later, never overwrite it
     if (!_root) _root = [NSMutableDictionary dictionary];
-    static BOOL warned; if (!warned) { warned = YES; [WAPairing appendLog:@"store segnale: file non leggibile ora, riprovo (non lo sovrascrivo)"]; }
+    static BOOL warned; if (!warned) { warned = YES; [WAPairing appendLog:@"signal store: file not readable now, retrying (not overwriting it)"]; }
     return;
   }
   if (!d) {                                                   // missing or corrupt: try the backup copy
     d = ParseStore([NSData dataWithContentsOfFile:bp]);
-    if (d) [WAPairing appendLog:@"store segnale: ripristinato dalla copia di sicurezza"];
-    else if (!exists && (d = ParseStore([WAKeychain dataForAccount:kStoreKCAccount service:kStoreKCService error:NULL]))) [WAPairing appendLog:@"store segnale: ripristinato dal Portachiavi (reinstallazione)"];   // the app was reinstalled: the Keychain copy survived
-    else if (exists) { [fm removeItemAtPath:[p stringByAppendingString:@".corrotto"] error:NULL]; [fm moveItemAtPath:p toPath:[p stringByAppendingString:@".corrotto"] error:NULL]; [WAPairing appendLog:@"store segnale: file corrotto, ripartito da zero"]; }
+    if (d) [WAPairing appendLog:@"signal store: restored from the backup copy"];
+    else if (!exists && (d = ParseStore([WAKeychain dataForAccount:kStoreKCAccount service:kStoreKCService error:NULL]))) [WAPairing appendLog:@"signal store: restored from the Keychain (reinstall)"];   // the app was reinstalled: the Keychain copy survived
+    else if (exists) { [fm removeItemAtPath:[p stringByAppendingString:@".corrupt"] error:NULL]; [fm moveItemAtPath:p toPath:[p stringByAppendingString:@".corrupt"] error:NULL]; [WAPairing appendLog:@"signal store: file corrupt, started from scratch"]; }
   }
   _loaded = YES;
   _root = d ? d : [NSMutableDictionary dictionary];
@@ -136,13 +136,13 @@ static NSMutableDictionary *ParseStore(NSData *b) {
 - (void)save { { WA_LOCKED
   if (!_loaded) return;                                       // never write an empty store over a file we could not read
   NSData *b = [NSPropertyListSerialization dataFromPropertyList:_root format:NSPropertyListBinaryFormat_v1_0 errorDescription:NULL];
-  if (!b) { [WAPairing appendLog:@"store segnale: ERRORE serializzazione, non salvato"]; return; }
+  if (!b) { [WAPairing appendLog:@"signal store: serialization ERROR, not saved"]; return; }
   NSString *p = StorePath(); NSFileManager *fm = [NSFileManager defaultManager];
   static NSTimeInterval lastBak;
   NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
   if (now - lastBak > 60 && [fm fileExistsAtPath:p]) { NSString *bp = [p stringByAppendingString:@".bak"]; [fm removeItemAtPath:bp error:NULL]; [fm copyItemAtPath:p toPath:bp error:NULL]; lastBak = now; }
   NSError *we = nil;
-  if (![b writeToFile:p options:NSDataWritingAtomic | NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication error:&we]) [WAPairing appendLog:[NSString stringWithFormat:@"store segnale: ERRORE scrittura: %@", [we localizedDescription]]];
+  if (![b writeToFile:p options:NSDataWritingAtomic | NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication error:&we]) [WAPairing appendLog:[NSString stringWithFormat:@"signal store: write ERROR: %@", [we localizedDescription]]];
   [WASignal mirrorToKeychain:b];
 }}
 // The Keychain outlives a reinstall, the app's files do not: a copy of the store there keeps the sessions readable after one.

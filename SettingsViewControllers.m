@@ -3,6 +3,7 @@
 #import <QuartzCore/QuartzCore.h>
 #import "WAModels.h"
 #import "WAUI.h"
+#import "WABackup.h"
 #import "ListViewControllers.h"
 #import "MediaViewControllers.h"
 #import "ExtraViewControllers.h"
@@ -418,11 +419,11 @@ static NSArray *SwitchKeys(void) { return [NSArray arrayWithObjects:@"showPrevie
 #endif
   NSString *t = [WAPairing recentLog:(WA_TECH ? 1200 : 200)];
   NSString *crash = [[NSUserDefaults standardUserDefaults] stringForKey:@"wa_lastcrash"];
-  NSString *head = [WAPairing live] ? ([[WAPairing live] isConnected] ? WAT(@"STATO: connesso\n\n") : WAT(@"STATO: non connesso\n\n")) : WAT(@"STATO: nessuna connessione attiva\n\n");
+  NSString *head = [WAPairing live] ? ([[WAPairing live] isConnected] ? @"STATE: connected\n\n" : @"STATE: not connected\n\n") : @"STATE: no active connection\n\n";     // the log is in English, whatever the phone's language
   if (![t length]) { NSString *lp = [[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) objectAtIndex:0] stringByAppendingPathComponent:@"wa_live.log"];
     NSString *old = [NSString stringWithContentsOfFile:lp encoding:NSUTF8StringEncoding error:NULL]; if ([old length] > 6000) old = [old substringFromIndex:[old length] - 6000]; t = old; }
-  NSString *cr = [crash length] ? [NSString stringWithFormat:WAT(@"ULTIMO CRASH:\n%@\n-----\n"), crash] : @"";
-  _tv.text = [[head stringByAppendingString:cr] stringByAppendingString:[t length] ? t : WAT(@"(nessun evento)")];
+  NSString *cr = [crash length] ? [NSString stringWithFormat:@"LAST CRASH:\n%@\n-----\n", crash] : @"";
+  _tv.text = [[head stringByAppendingString:cr] stringByAppendingString:[t length] ? t : @"(no events)"];
   if ([_tv.text length]) [_tv scrollRangeToVisible:NSMakeRange([_tv.text length] - 1, 1)];
 }
 - (void)copyLog { [UIPasteboard generalPasteboard].string = _tv.text; [WAUI alert:WAT(@"Registro copiato negli appunti.")]; }
@@ -764,8 +765,11 @@ NSArray *WALatestNewsSlide(void) {
 - (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [_header reload]; [self.tableView reloadData]; }
 
 // Rows: 0 About, Chats, Sync, Cloud | 1 Feedback, About WA for Legacy iOS | 2 Diagnostica, Disconnetti
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return 3; }
-- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { static const int n[3] = {5, 3, 4}; return s == 2 ? ([WASettings flag:@"devMode" def:NO] ? 4 : 2) : n[s]; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return 4; }
+- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { static const int n[3] = {5, 3, 4}; if (s == 3) return 2; return s == 2 ? ([WASettings flag:@"devMode" def:NO] ? 4 : 2) : n[s]; }
+- (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s {
+  return s == 3 ? WAT(@"A backup file survives deleting the app. Keep it in Files or iCloud Drive and restore it after a reinstall. Photos and videos are not included.") : nil;
+}
 
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
   UITableViewCell *c = [t dequeueReusableCellWithIdentifier:@"me"];
@@ -774,6 +778,11 @@ NSArray *WALatestNewsSlide(void) {
   c.detailTextLabel.text = nil; c.imageView.image = nil; c.textLabel.font = [UIFont boldSystemFontOfSize:16];
   NSInteger s = ip.section, r = ip.row;
   if (s == 0 && r >= 2) r++;                                                    // no "Aspetto": the app has one look
+  if (s == 3) {                                                                 // backup kept outside the app
+    c.textLabel.text = r == 0 ? WAT(@"Export backup") : WAT(@"Restore backup");
+    c.accessoryType = UITableViewCellAccessoryNone;
+    return c;
+  }
   if (s == 0) {
     static NSString *const T[6] = {@"About", @"Chats", @"Aspetto", @"Sync", @"Dispositivi collegati", @"Cloud"};
     c.textLabel.text = WAT(T[r]); c.imageView.image = [WAIcons rowIcon:r == 4 ? 11 : (r == 5 ? 3 : (r == 3 ? 2 : (r == 2 ? 16 : (int)r)))];
@@ -807,6 +816,7 @@ NSArray *WALatestNewsSlide(void) {
   [t deselectRowAtIndexPath:ip animated:YES];
   NSInteger s = ip.section, r = ip.row;
   if (s == 0 && r >= 2) r++;
+  if (s == 3) { if (r == 0) [WABackup exportFrom:self]; else [WABackup importFrom:self]; return; }
   if (s == 2 && ![WASettings flag:@"devMode" def:NO]) r = (r == 0) ? 1 : 3;
   UINavigationController *nav = self.navigationController;
   if (s == 1 && r == 0) {                                                       // hidden switch for the developer tools: tap "Novita e correzioni" 7 times

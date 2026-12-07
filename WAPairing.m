@@ -46,7 +46,7 @@ static void WARefreshRevision(void) {
     NSRange k = [t rangeOfString:@"client_revision"]; if (k.location == NSNotFound) return;
     NSUInteger i = k.location + k.length, n = [t length]; long long v = 0; int digits = 0;
     while (i < n) { unichar ch = [t characterAtIndex:i++]; if (ch >= '0' && ch <= '9') { v = v * 10 + (ch - '0'); digits++; } else if (digits) break; }
-    if (digits >= 9 && v > 1000000000LL && v < 2000000000LL) { kWAVer[2] = (int)v; [[NSUserDefaults standardUserDefaults] setInteger:(NSInteger)v forKey:@"WAVerRev"]; LiveLog([NSString stringWithFormat:@"versione WhatsApp Web aggiornata: %lld", v]); }
+    if (digits >= 9 && v > 1000000000LL && v < 2000000000LL) { kWAVer[2] = (int)v; [[NSUserDefaults standardUserDefaults] setInteger:(NSInteger)v forKey:@"WAVerRev"]; LiveLog([NSString stringWithFormat:@"WhatsApp Web version updated: %lld", v]); }
   });
 }
 void WASetRevision(int rev) {
@@ -332,7 +332,7 @@ static NSString *sCurIid;     // id of the stanza being processed (stamped on th
   [p onConn:^{
     NSString *iid = [p newId]; [p->_pending setObject:@"set:info (testo)" forKey:iid];
     [p sendNode:[WABinary node:@"iq" attrs:[NSDictionary dictionaryWithObjectsAndKeys:iid, @"id", @"s.whatsapp.net", @"to", @"set", @"type", @"status", @"xmlns", nil] content:[NSArray arrayWithObject:[WABinary node:@"status" attrs:nil content:d]]]];
-    LiveLog(@"info: pubblicata");
+    LiveLog(@"about: published");
   }];
 }
 + (void)pushMyPhoto:(UIImage *)img {
@@ -341,7 +341,7 @@ static NSString *sCurIid;     // id of the stanza being processed (stamped on th
   [p onConn:^{
     NSString *iid = [p newId]; [p->_pending setObject:@"set:foto profilo" forKey:iid];
     [p sendNode:[WABinary node:@"iq" attrs:[NSDictionary dictionaryWithObjectsAndKeys:iid, @"id", @"s.whatsapp.net", @"to", @"set", @"type", @"w:profile:picture", @"xmlns", nil] content:[NSArray arrayWithObject:[WABinary node:@"picture" attrs:[NSDictionary dictionaryWithObject:@"image" forKey:@"type"] content:jpg]]]];
-    LiveLog([NSString stringWithFormat:@"foto profilo: inviata (%lu byte)", (unsigned long)[jpg length]]);
+    LiveLog([NSString stringWithFormat:@"profile photo: sent (%lu bytes)", (unsigned long)[jpg length]]);
   }];
 }
 + (void)appendLog:(NSString *)s { LiveLog(s); }
@@ -377,7 +377,7 @@ static NSString *sCurIid;     // id of the stanza being processed (stamped on th
 - (BOOL)isConnected { return _loggedIn; }
 - (void)resyncNow {                                           // sync button: reconnect now; the server then delivers everything we missed
   _offlineDone = NO; _loginAt = nil;
-  LiveLog(@"sincronizzazione manuale richiesta");
+  LiveLog(@"manual sync requested");
   if (_running) { if (_loggedIn) _forceReconnect = YES; else _kick = YES; }
   else if ([WAPairing hasStoredLogin]) [self start];
 }
@@ -421,7 +421,7 @@ static void RandBytes(uint8_t *p, size_t n) { SecRandomCopyBytes(kSecRandomDefau
   if (_accKey) [d setObject:_accKey forKey:@"accKey"];
   NSData *blob = [NSPropertyListSerialization dataFromPropertyList:d format:NSPropertyListBinaryFormat_v1_0 errorDescription:NULL];
   NSError *kerr = nil; BOOL kok = blob ? [WAKeychain setData:blob account:kKCAccount service:kKCService error:&kerr] : NO;
-  LiveLog([NSString stringWithFormat:@"credenziali salvate: %@ (%lu byte)%@, ora leggibili: %@", blob ? (kok ? @"Keychain ok" : @"Keychain NO (copia su file)") : @"serializzazione FALLITA", (unsigned long)[blob length], kerr ? [@" - " stringByAppendingString:[kerr localizedDescription]] : @"", [WAPairing hasStoredLogin] ? @"SI" : @"NO"]);
+  LiveLog([NSString stringWithFormat:@"credentials saved: %@ (%lu bytes)%@, readable now: %@", blob ? (kok ? @"Keychain ok" : @"Keychain NO (copy in a file)") : @"serialization FAILED", (unsigned long)[blob length], kerr ? [@" - " stringByAppendingString:[kerr localizedDescription]] : @"", [WAPairing hasStoredLogin] ? @"YES" : @"NO"]);
 }
 - (BOOL)loadCreds {
   NSData *blob = [WAKeychain dataForAccount:kKCAccount service:kKCService error:NULL];
@@ -634,7 +634,7 @@ static int TLSReadExact(SSLContextRef ctx, uint8_t *d, size_t n, volatile BOOL *
 - (void)watchTick {
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(15 * NSEC_PER_SEC)), dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
     if (self->_running && self->_loggedIn && CFAbsoluteTimeGetCurrent() - sTick > 60) {
-      int fd = self->_fd; LiveLog(@"watchdog: connessione bloccata, la riavvio");
+      int fd = self->_fd; LiveLog(@"watchdog: connection stuck, restarting it");
       if (fd >= 0) shutdown(fd, SHUT_RDWR);
       sTick = CFAbsoluteTimeGetCurrent();
     }
@@ -644,7 +644,7 @@ static int TLSReadExact(SSLContextRef ctx, uint8_t *d, size_t n, volatile BOOL *
 
 - (void)runLoop {
   _loginMode = NO; _authRejected = NO;
-  { BOOL hs = [WAPairing hasStoredLogin]; if (hs && !([self loadCreds] && _jid)) { LiveLog(@"credenziali non leggibili al primo tentativo, riprovo"); [NSThread sleepForTimeInterval:1.5]; hs = [WAPairing hasStoredLogin]; if (hs) [self loadCreds]; } }
+  { BOOL hs = [WAPairing hasStoredLogin]; if (hs && !([self loadCreds] && _jid)) { LiveLog(@"credentials not readable on the first try, retrying"); [NSThread sleepForTimeInterval:1.5]; hs = [WAPairing hasStoredLogin]; if (hs) [self loadCreds]; } }
   if ([WAPairing hasStoredLogin] && [self loadCreds] && _jid) _loginMode = YES; else { [self generateCreds]; [[WASignal shared] wipe]; }   // new identity: old Signal sessions would be undecryptable
   if (_loginMode) [[WASignal shared] setIdentityPriv:_idPriv pub:_idPub signedPreKeyPriv:_spkPriv pub:_spkPub registrationId:_regId];
   int backoff = 2;
@@ -655,9 +655,9 @@ static int TLSReadExact(SSLContextRef ctx, uint8_t *d, size_t n, volatile BOOL *
     [self closeSocket];
     if (_stop) return;
     if (why == nil) return;                           // finished normally
-    if ([why isEqualToString:@"RESYNC"]) { LiveLog(@"riconnessione richiesta dall'utente"); backoff = 2; continue; }
-    if ([why isEqualToString:@"RESTART"]) { _loginMode = YES; LiveLog(@"riconnessione dopo il pairing"); [self say:@"Account collegato. Riconnessione in corso…"]; backoff = 2; continue; }
-    LiveLog([NSString stringWithFormat:@"sessione terminata: %@", why]);
+    if ([why isEqualToString:@"RESYNC"]) { LiveLog(@"reconnect requested by the user"); backoff = 2; continue; }
+    if ([why isEqualToString:@"RESTART"]) { _loginMode = YES; LiveLog(@"reconnecting after pairing"); [self say:@"Account collegato. Riconnessione in corso…"]; backoff = 2; continue; }
+    LiveLog([NSString stringWithFormat:@"session ended: %@", why]);
     if (!_loginMode || _authRejected) { [self fail:why]; return; }
     if (wasIn) backoff = 2;
     [self say:[NSString stringWithFormat:WAT(@"Riconnessione tra %d s…"), backoff]];
@@ -707,8 +707,8 @@ static int TLSReadExact(SSLContextRef ctx, uint8_t *d, size_t n, volatile BOOL *
       if (st < 0) return gotFirstQR || _loginMode ? WAT(@"Connessione chiusa dal server.") : WAT(@"Connessione chiusa dal server prima del QR.");
       ++idle;
       if (_loggedIn) {
-        if (_probe) { _probe = NO; probeAt = idle + 7; [self sendPing]; LiveLog(@"controllo connessione al ritorno in primo piano"); }
-        if (probeAt && idle >= probeAt) { LiveLog(@"la connessione non risponde: mi ricollego"); return WAT(@"Connessione non pi\u00f9 attiva."); }
+        if (_probe) { _probe = NO; probeAt = idle + 7; [self sendPing]; LiveLog(@"checking the connection on return to the foreground"); }
+        if (probeAt && idle >= probeAt) { LiveLog(@"the connection does not answer: reconnecting"); return WAT(@"Connessione non pi\u00f9 attiva."); }
         if (idle >= 45) return WAT(@"Connessione persa (nessuna risposta al ping).");
         if (idle % 20 == 0) [self sendPing];
       } else if (idle > 2000) return WAT(@"Timeout.");
@@ -724,7 +724,7 @@ static int TLSReadExact(SSLContextRef ctx, uint8_t *d, size_t n, volatile BOOL *
     if (!node) {
       const uint8_t *pb = [plain bytes]; NSMutableString *hx = [NSMutableString string]; NSUInteger hi;
       for (hi = 0; hi < [plain length] && hi < 20; hi++) [hx appendFormat:@"%02x", pb[hi]];
-      LiveLog([NSString stringWithFormat:@"pacchetto NON decodificabile (%lu byte): %@", (unsigned long)[plain length], hx]);
+      LiveLog([NSString stringWithFormat:@"packet NOT decodable (%lu bytes): %@", (unsigned long)[plain length], hx]);
       continue;
     }
     NSString *tag = [node objectForKey:@"tag"]; NSDictionary *attrs = [node objectForKey:@"attrs"];
@@ -732,7 +732,7 @@ static int TLSReadExact(SSLContextRef ctx, uint8_t *d, size_t n, volatile BOOL *
     if ([tag isEqualToString:@"success"]) {
       [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"wa_authstrike"];
       _loggedIn = YES; _loginAttrs = attrs; _loginAt = [NSDate date]; _forceReconnect = NO;
-      LiveLog([NSString stringWithFormat:@"login accettato (%@)", [attrs objectForKey:@"lid"] ? @"lid" : @"ok"]);
+      LiveLog([NSString stringWithFormat:@"login accepted (%@)", [attrs objectForKey:@"lid"] ? @"lid" : @"ok"]);
       NSDictionary *info = [NSDictionary dictionaryWithObjectsAndKeys:(_jid ? _jid : @""), @"jid", nil];
       [self ui:^(id<WAPairingDelegate> d) { [d pairing:self loggedIn:info]; }];
       [self afterLogin];
@@ -815,17 +815,17 @@ static NSString *Str(NSData *d) { return d ? [[NSString alloc] initWithData:d en
 - (BOOL)authStrikeConfirmed:(NSString *)why {
   NSUserDefaults *u = [NSUserDefaults standardUserDefaults];
   NSTimeInterval now = [[NSDate date] timeIntervalSince1970], prev = [u doubleForKey:@"wa_authstrike"];
-  LiveLog([NSString stringWithFormat:@"accesso rifiutato (%@), %@", why, (prev > 0 && now - prev < 900) ? @"seconda volta: scollego" : @"prima volta: riprovo prima di scollegare"]);
+  LiveLog([NSString stringWithFormat:@"login refused (%@), %@", why, (prev > 0 && now - prev < 900) ? @"second time: unlinking" : @"first time: retrying before unlinking"]);
   if (prev > 0 && now - prev < 900) { [u removeObjectForKey:@"wa_authstrike"]; [u synchronize]; return YES; }
   [u setDouble:now forKey:@"wa_authstrike"]; [u synchronize];
   return NO;
 }
 + (void)logLoginState {
   NSError *e = nil; NSData *d = [WAKeychain dataForAccount:kKCAccount service:kKCService error:&e];
-  LiveLog([NSString stringWithFormat:@"avvio: login salvato %@ (%lu byte)%@ - iOS %@", [d length] ? @"SI" : @"NO", (unsigned long)[d length], e ? [@" errore " stringByAppendingString:[e localizedDescription]] : @"", [[UIDevice currentDevice] systemVersion]]);
+  LiveLog([NSString stringWithFormat:@"start: saved login %@ (%lu bytes)%@ - iOS %@", [d length] ? @"YES" : @"NO", (unsigned long)[d length], e ? [@" error " stringByAppendingString:[e localizedDescription]] : @"", [[UIDevice currentDevice] systemVersion]]);
 }
 - (void)loggedOutByServer {
-  LiveLog(@"sessione terminata dal telefono");
+  LiveLog(@"session ended by the phone");
   _authRejected = YES;
   [WAPairing clearStoredLogin];
   [[WASignal shared] wipe];
@@ -840,7 +840,7 @@ static NSString *Str(NSData *d) { return d ? [[NSString alloc] initWithData:d en
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self resumePendingMedia]; });
   { NSString *mp = UserOf(_jid), *oldMe = [[NSUserDefaults standardUserDefaults] stringForKey:@"wa_myphone"];
     BOOL switched = [oldMe length] && [mp length] && ![oldMe isEqualToString:mp];       // a different WhatsApp number was paired on this device
-    if (switched) { LiveLog([NSString stringWithFormat:@"account cambiato (%@ -> %@): azzero sessioni e chat locali", oldMe, mp]); [[WASignal shared] wipe]; }
+    if (switched) { LiveLog([NSString stringWithFormat:@"account changed (%@ -> %@): resetting sessions and local chats", oldMe, mp]); [[WASignal shared] wipe]; }
     dispatch_async(dispatch_get_main_queue(), ^{
       if (switched) { [[WAStore shared] resetForLogout]; [WASettings setString:[@"+" stringByAppendingString:mp] key:@"profilePhone"]; }
       [WASettings setString:mp key:@"wa_myphone"];
@@ -860,7 +860,7 @@ static NSString *Str(NSData *d) { return d ? [[NSString alloc] initWithData:d en
     [self sendNode:[WABinary node:@"presence" attrs:pa content:nil]]; }
   dispatch_async(dispatch_get_main_queue(), ^{ NSDictionary *all = [[NSUserDefaults standardUserDefaults] dictionaryRepresentation]; for (NSString *k in all) if ([k hasPrefix:@"wa_online_"] && [[all objectForKey:k] boolValue]) [self subscribePresenceOf:[k substringFromIndex:10]]; });
   LiveLog(@"build #106");
-  LiveLog(@"inviato: active + richiesta conteggio prekey");
+  LiveLog(@"sent: active + prekey count request");
   [self fetchAllGroups];
   [self queueMissingPictures];
   [self fetchBlocklist];
@@ -888,7 +888,7 @@ static NSString *Str(NSData *d) { return d ? [[NSString alloc] initWithData:d en
       [WABinary node:@"list" attrs:nil content:list], skey, nil]];
   [_pending setObject:@"upload" forKey:uid];
   [self sendNode:iq];
-  LiveLog([NSString stringWithFormat:@"caricate %d prekey", n]);
+  LiveLog([NSString stringWithFormat:@"uploaded %d prekeys", n]);
 }
 
 - (void)handleIqReply:(NSDictionary *)node {
@@ -896,15 +896,15 @@ static NSString *Str(NSData *d) { return d ? [[NSString alloc] initWithData:d en
   if (!kind) return;
   [_pending removeObjectForKey:iid];
   if ([kind hasPrefix:@"set:"]) {
-    if ([Attr(node, @"type") isEqualToString:@"error"]) LiveLog([NSString stringWithFormat:@"%@: ERRORE del server %@", [kind substringFromIndex:4], Attr([WABinary child:node tag:@"error"], @"code")]);
-    else LiveLog([NSString stringWithFormat:@"%@: accettato dal server", [kind substringFromIndex:4]]);
+    if ([Attr(node, @"type") isEqualToString:@"error"]) LiveLog([NSString stringWithFormat:@"%@: server ERROR %@", [kind substringFromIndex:4], Attr([WABinary child:node tag:@"error"], @"code")]);
+    else LiveLog([NSString stringWithFormat:@"%@: accepted by the server", [kind substringFromIndex:4]]);
     return;
   }
   if ([kind isEqualToString:@"ldev"] || [kind isEqualToString:@"ldrm"]) { [self handleLinkedReply:node kind:kind]; return; }
   if ([kind hasPrefix:@"usync:"] || [kind hasPrefix:@"keys:"] || [kind hasPrefix:@"gjob:"] || [kind hasPrefix:@"mc:"]) { [self jobReply:node kind:kind]; return; }
   if ([kind isEqualToString:@"gmeta"] || [kind isEqualToString:@"gall"]) { [self handleGroupInfo:node]; return; }
   if ([kind hasPrefix:@"gcreate:"]) { [self handleGroupCreated:node chatId:[kind substringFromIndex:8]]; return; }
-  if ([kind hasPrefix:@"gop:"]) { LiveLog([NSString stringWithFormat:@"gruppo %@: operazione %@", [kind substringFromIndex:4], [Attr(node, @"type") isEqualToString:@"error"] ? @"RIFIUTATA dal server" : @"ok"]); [self fetchGroupInfo:[kind substringFromIndex:4] for:nil]; return; }
+  if ([kind hasPrefix:@"gop:"]) { LiveLog([NSString stringWithFormat:@"group %@: operation %@", [kind substringFromIndex:4], [Attr(node, @"type") isEqualToString:@"error"] ? @"REFUSED by the server" : @"ok"]); [self fetchGroupInfo:[kind substringFromIndex:4] for:nil]; return; }
   if ([kind hasPrefix:@"gleave:"]) { [self handleGroupLeft:node group:[kind substringFromIndex:7]]; return; }
   if ([kind hasPrefix:@"about:"]) {
     NSString *ph = [kind substringFromIndex:6];
@@ -913,7 +913,7 @@ static NSString *Str(NSData *d) { return d ? [[NSString alloc] initWithData:d en
       NSDictionary *st = [WABinary child:u tag:@"status"]; id c = [st objectForKey:@"content"];
       NSString *txt = [c isKindOfClass:[NSData class]] ? [[NSString alloc] initWithData:c encoding:NSUTF8StringEncoding] : ([c isKindOfClass:[NSString class]] ? c : nil);
       if (st && !txt) txt = @"";
-      if (txt) { LiveLog([NSString stringWithFormat:@"info di %@: %lu caratteri", ph, (unsigned long)[txt length]]); dispatch_async(dispatch_get_main_queue(), ^{ [[NSUserDefaults standardUserDefaults] setObject:txt forKey:[@"wa_about_" stringByAppendingString:ph]]; [[NSNotificationCenter defaultCenter] postNotificationName:WAPresenceChanged object:ph]; }); }
+      if (txt) { LiveLog([NSString stringWithFormat:@"about of %@: %lu characters", ph, (unsigned long)[txt length]]); dispatch_async(dispatch_get_main_queue(), ^{ [[NSUserDefaults standardUserDefaults] setObject:txt forKey:[@"wa_about_" stringByAppendingString:ph]]; [[NSNotificationCenter defaultCenter] postNotificationName:WAPresenceChanged object:ph]; }); }
     }
     return;
   }
@@ -921,20 +921,20 @@ static NSString *Str(NSData *d) { return d ? [[NSString alloc] initWithData:d en
   if ([kind isEqualToString:@"blist"]) { [self handleBlocklist:node]; return; }
   if ([Attr(node, @"type") isEqualToString:@"error"]) {
     NSDictionary *er = [WABinary child:node tag:@"error"];
-    LiveLog([NSString stringWithFormat:@"iq %@ errore %@ %@", kind, Attr(er, @"code") ? Attr(er, @"code") : @"?", Attr(er, @"text") ? Attr(er, @"text") : @""]);
+    LiveLog([NSString stringWithFormat:@"iq %@ error %@ %@", kind, Attr(er, @"code") ? Attr(er, @"code") : @"?", Attr(er, @"text") ? Attr(er, @"text") : @""]);
     return;
   }
   if ([kind isEqualToString:@"count"]) {
     int server = [Attr([WABinary child:node tag:@"count"], @"value") intValue], local = [[WASignal shared] preKeyCount];
-    LiveLog([NSString stringWithFormat:@"prekey: server %d, locali %d", server, local]);
+    LiveLog([NSString stringWithFormat:@"prekeys: server %d, local %d", server, local]);
     if (server < 20 || local < 20) [self uploadPreKeys:100];
-  } else if ([kind isEqualToString:@"upload"]) LiveLog(@"prekey accettate dal server");
-  else if ([kind isEqualToString:@"active"]) LiveLog(@"modalità attiva confermata");
-  else if ([kind isEqualToString:@"block"]) LiveLog(@"blocco: confermato dal server");
+  } else if ([kind isEqualToString:@"upload"]) LiveLog(@"prekeys accepted by the server");
+  else if ([kind isEqualToString:@"active"]) LiveLog(@"active mode confirmed");
+  else if ([kind isEqualToString:@"block"]) LiveLog(@"block: confirmed by the server");
 }
 
 - (void)sendOfflineBatch {
-  LiveLog(@"richiesta lotto di messaggi in coda (offline_batch 100)");
+  LiveLog(@"requesting a batch of queued messages (offline_batch 100)");
   [self sendNode:[WABinary node:@"ib" attrs:nil content:[NSArray arrayWithObject:[WABinary node:@"offline_batch" attrs:[NSDictionary dictionaryWithObject:@"100" forKey:@"count"] content:nil]]]];
 }
 
@@ -1001,8 +1001,8 @@ static void ProbeOne(struct sockaddr_in sa, NSString *label, NSData *pkt) {
   fd_set rs; FD_ZERO(&rs); FD_SET(fd, &rs); struct timeval tv; tv.tv_sec = 1; tv.tv_usec = 200000;
   if (select(fd + 1, &rs, NULL, NULL, &tv) > 0) {
     uint8_t buf[512]; ssize_t n = recv(fd, buf, sizeof buf, 0); NSMutableString *hx = [NSMutableString string]; ssize_t i; for (i = 0; i < n && i < 72; i++) [hx appendFormat:@"%02x", buf[i]];
-    LiveLog([NSString stringWithFormat:@"relay %@: risposta %ld byte: %@", label, (long)n, hx]);
-  } else LiveLog([NSString stringWithFormat:@"relay %@: nessuna risposta", label]);
+    LiveLog([NSString stringWithFormat:@"relay %@: answer %ld bytes: %@", label, (long)n, hx]);
+  } else LiveLog([NSString stringWithFormat:@"relay %@: no answer", label]);
   close(fd);
 }
 static void ProbeRelays(NSArray *eps) {
@@ -1105,7 +1105,7 @@ static NSString *ErrHint(NSString *e) {
     }
   }
   [self sendNode:[WABinary node:@"receipt" attrs:ra content:rc]];
-  LiveLog([NSString stringWithFormat:@"richiesto il reinvio del messaggio %@ (retry %d)", iid, cnt]);
+  LiveLog([NSString stringWithFormat:@"requested a resend of message %@ (retry %d)", iid, cnt]);
   return NO;
 }
 
@@ -1129,14 +1129,14 @@ static NSString *ErrHint(NSString *e) {
     for (NSDictionary *e0 in encs) { if ([Attr(e0, @"type") isEqualToString:@"skmsg"]) [late addObject:e0]; else [ord addObject:e0]; }
     [ord addObjectsFromArray:late]; encs = ord;
   }
-  if (![encs count]) LiveLog([NSString stringWithFormat:@"messaggio %@ senza <enc> (type=%@ from=%@)", iid ? iid : @"?", Attr(node, @"type") ? Attr(node, @"type") : @"-", from ? from : @"?"]);
+  if (![encs count]) LiveLog([NSString stringWithFormat:@"message %@ without <enc> (type=%@ from=%@)", iid ? iid : @"?", Attr(node, @"type") ? Attr(node, @"type") : @"-", from ? from : @"?"]);
   for (NSDictionary *enc in encs) {
     NSString *type = Attr(enc, @"type"); id cnt = [enc objectForKey:@"content"];
-    if (![cnt isKindOfClass:[NSData class]]) { LiveLog(@"enc senza contenuto binario"); failed++; continue; }
+    if (![cnt isKindOfClass:[NSData class]]) { LiveLog(@"enc without binary content"); failed++; continue; }
     NSString *err = nil;
     if ([type isEqualToString:@"skmsg"]) {
       NSData *gpt = [[WASignal shared] groupDecrypt:cnt group:from sender:addr error:&err];
-      if (!gpt) { failed++; _statFail++; LiveLog([NSString stringWithFormat:@"ERRORE gruppo %@ da %@: %@", from, addr, err ? err : @"?"]); continue; }
+      if (!gpt) { failed++; _statFail++; LiveLog([NSString stringWithFormat:@"ERROR group %@ from %@: %@", from, addr, err ? err : @"?"]); continue; }
       if ([self handleReaction:gpt sender:addr mine:mine]) { got++; _statOK++; continue; }
       if ([self handlePollUpdate:gpt sender:addr mine:mine]) { got++; _statOK++; continue; }
       if ([self handleProtocolMessage:gpt node:node]) { got++; _statOK++; continue; }
@@ -1151,17 +1151,17 @@ static NSString *ErrHint(NSString *e) {
       NSString *dev = (co.location != NSNotFound && co.location < at.location) ? [addr substringWithRange:NSMakeRange(co.location, at.location - co.location)] : @"";
       NSString *alt = [NSString stringWithFormat:@"%@%@@s.whatsapp.net", UserOf(pn), dev]; NSString *err2 = nil;
       pt = [[WASignal shared] decrypt:cnt type:type from:alt error:&err2];
-      if (pt) { LiveLog(@"decifrato con la sessione dell'indirizzo telefono"); err = nil; }
+      if (pt) { LiveLog(@"decrypted with the phone-number address session"); err = nil; }
     }
     if (!pt) {
       failed++; _statFail++;
-      LiveLog([NSString stringWithFormat:@"ERRORE decifratura %@ da %@ [%lu byte, v=%@]: %@", type, addr, (unsigned long)[cnt length], Attr(enc, @"v") ? Attr(enc, @"v") : @"?", ErrHint(err)]);
+      LiveLog([NSString stringWithFormat:@"ERROR decrypting %@ from %@ [%lu bytes, v=%@]: %@", type, addr, (unsigned long)[cnt length], Attr(enc, @"v") ? Attr(enc, @"v") : @"?", ErrHint(err)]);
       continue;
     }
     { NSData *sk = PBGetBytes(pt, 2);                  // SenderKeyDistributionMessage: the sender hands us the key of a group
       if (sk) {
         NSString *gid = Str(PBGetBytes(sk, 1)); NSData *dist = PBGetBytes(sk, 2);
-        if ([gid length] && dist && [[WASignal shared] processSenderKeyDistribution:dist group:gid sender:addr]) LiveLog([NSString stringWithFormat:@"ricevuta chiave di gruppo %@ da %@", gid, addr]);
+        if ([gid length] && dist && [[WASignal shared] processSenderKeyDistribution:dist group:gid sender:addr]) LiveLog([NSString stringWithFormat:@"received group key %@ from %@", gid, addr]);
       } }
     if ([self handleReaction:pt sender:addr mine:mine]) { got++; _statOK++; continue; }
     if ([self handlePollUpdate:pt sender:addr mine:mine]) { got++; _statOK++; continue; }
@@ -1170,15 +1170,15 @@ static NSString *ErrHint(NSString *e) {
     if (isGroup) { [self deliverGroupPlain:pt node:node group:from sender:addr mine:mine]; got++; _statOK++; continue; }
     NSString *dest = nil; int mtag = 0; NSString *text = MsgText(pt, &dest, &mtag, 0);
     got++; _statOK++;
-    LiveLog([NSString stringWithFormat:@"OK %@ da %@ (%lu byte) — totale ok %d / errori %d", type, fromUser, (unsigned long)[pt length], _statOK, _statFail]);
+    LiveLog([NSString stringWithFormat:@"OK %@ from %@ (%lu bytes) — total ok %d / errors %d", type, fromUser, (unsigned long)[pt length], _statOK, _statFail]);
     BOOL unsup = NO;
     if (!text) {
-      if (!mine && HasUnknownContent(pt)) { LiveLog([@"messaggio non riconosciuto, campi: " stringByAppendingString:TopFields(pt)]); text = HasViewOnceWrapper(pt, 0) ? WAT(@"Hai ricevuto un messaggio da visualizzare una volta. Per maggiore privacy, puoi aprirlo solo sul telefono.") : WAT(@"This message is not compatible with this WhatsApp version."); unsup = YES; LiveLog(@"messaggio di tipo non supportato"); }
-      else { LiveLog(@"contenuto non testuale (protocollo/reazione): ignorato"); continue; }
+      if (!mine && HasUnknownContent(pt)) { LiveLog([@"unrecognised message, fields: " stringByAppendingString:TopFields(pt)]); text = HasViewOnceWrapper(pt, 0) ? WAT(@"Hai ricevuto un messaggio da visualizzare una volta. Per maggiore privacy, puoi aprirlo solo sul telefono.") : WAT(@"This message is not compatible with this WhatsApp version."); unsup = YES; LiveLog(@"unsupported message type"); }
+      else { LiveLog(@"non-text content (protocol/reaction): ignored"); continue; }
     }
     NSString *chatUser = peer;
     if (mine && dest) chatUser = ResolvePhone(dest, nil);
-    if (![chatUser length]) { LiveLog(@"mittente senza numero: messaggio scartato"); continue; }
+    if (![chatUser length]) { LiveLog(@"sender without a number: message dropped"); continue; }
     NSString *name = [@"+" stringByAppendingString:chatUser];
     NSString *push = Attr(node, @"notify");
     if ([push length] && mine) { NSString *mp = me; dispatch_async(dispatch_get_main_queue(), ^{ [WAContacts setPushName:push forPhone:mp]; }); }
@@ -1388,15 +1388,16 @@ static void DlPump(void) {
     if (isVid && [[media objectForKey:@"seconds"] intValue] > 0) m.duration = [[media objectForKey:@"seconds"] doubleValue];
     NSMutableDictionary *dl = [NSMutableDictionary dictionaryWithDictionary:media];
     if ([c.name length]) [dl setObject:c.name forKey:@"chatName"];               // kept in Documents/Media/<chat name>
+    if (m.outgoing) [dl setObject:[NSNumber numberWithBool:YES] forKey:@"mine"];   // ...in its Sent folder when I sent it (from the phone)
     __block void (^attempt)(int) = nil; __block BOOL released = NO;
     void (^relSlot)(void) = ^{ if (!released) { released = YES; m.dlBusy = NO; sDlActive--; DlPump(); } };
     attempt = ^(int tryN) {
     [WAMedia download:dl completion:^(NSData *plain0, NSString *err) {
       if (!plain0) {
-        LiveLog([NSString stringWithFormat:@"download media fallito (tentativo %d): %@", tryN + 1, err ? err : @"?"]);
+        LiveLog([NSString stringWithFormat:@"media download failed (attempt %d): %@", tryN + 1, err ? err : @"?"]);
         BOOL gone = [err rangeOfString:@"404"].location != NSNotFound || [err rangeOfString:@"410"].location != NSNotFound;
         if (tryN < 5 && !gone) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((tryN == 0 ? 4 : (tryN == 1 ? 12 : (tryN == 2 ? 30 : 60))) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ attempt(tryN + 1); });
-        else { relSlot(); if (gone) { m.pendingDl = nil; } else LiveLog(@"media: lo riprovo alla prossima connessione"); }
+        else { relSlot(); if (gone) { m.pendingDl = nil; } else LiveLog(@"media: retrying on the next connection"); }
         return;
       }
       dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
@@ -1409,13 +1410,13 @@ static void DlPump(void) {
       if (isStk) {                                                 // WebP sticker: iOS 6 cannot open it, decode to PNG
         NSData *rawWebp = plain; stkRaw = rawWebp;
         NSData *png = [WAMedia pngFromWebP:plain maxSide:256];
-        if (png) { plain = png; ext = @"png"; if (memmem([rawWebp bytes], [rawWebp length], "ANMF", 4)) stkAnim = rawWebp; } else { LiveLog([NSString stringWithFormat:@"sticker: decodifica WebP fallita (%lu byte, fourcc %.4s)", (unsigned long)[rawWebp length], [rawWebp length] > 15 ? (const char *)[rawWebp bytes] + 12 : "?"]); return; }
+        if (png) { plain = png; ext = @"png"; if (memmem([rawWebp bytes], [rawWebp length], "ANMF", 4)) stkAnim = rawWebp; } else { LiveLog([NSString stringWithFormat:@"sticker: WebP decoding failed (%lu bytes, fourcc %.4s)", (unsigned long)[rawWebp length], [rawWebp length] > 15 ? (const char *)[rawWebp bytes] + 12 : "?"]); return; }
       }
       if (isAud) {                                                 // Opus voice note: iOS 6 cannot play it, so decode to WAV
         const uint8_t *hd = [plain bytes];
         if ([plain length] > 4 && memcmp(hd, "OggS", 4) == 0) {
           NSData *wav = [WAMedia wavFromOgg:plain];
-          if (wav) { plain = wav; ext = @"wav"; } else LiveLog(@"vocale: decodifica Opus fallita");
+          if (wav) { plain = wav; ext = @"wav"; } else LiveLog(@"voice note: Opus decoding failed");
         }
       }
       NSString *fn = [NSString stringWithFormat:@"rx_%@.%@", hx, ext], *fp = [[WASettings documentsPath] stringByAppendingPathComponent:fn];
@@ -1429,7 +1430,7 @@ static void DlPump(void) {
       if (isImg) { if (dim) m.image = dim; }
       else if (isVid) { m.videoPath = fp; if (m.image) [UIImageJPEGRepresentation(m.image, 0.7) writeToFile:[fp stringByAppendingString:@".jpg"] atomically:YES]; }
       else { m.audioPath = fp; m.audioView = nil; }
-      LiveLog([NSString stringWithFormat:@"media scaricato e decifrato (%lu byte)", (unsigned long)plen]);
+      LiveLog([NSString stringWithFormat:@"media downloaded and decrypted (%lu bytes)", (unsigned long)plen]);
       [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:c];
       });
       });
@@ -1448,10 +1449,10 @@ static void DlPump(void) {
   if (m.docSize > 30.0 * 1024 * 1024) { m.docError = WAT(@"File troppo grande (massimo 30 MB)"); [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:c]; return; }
   m.dlBusy = YES; m.docError = nil;
   [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:c];
-  LiveLog([NSString stringWithFormat:@"documento: download di %@ (%.0f byte)", m.docName, m.docSize]);
+  LiveLog([NSString stringWithFormat:@"document: downloading %@ (%.0f bytes)", m.docName, m.docSize]);
   [WAMedia download:media completion:^(NSData *plain, NSString *err) {
     if (!plain) {
-      LiveLog([NSString stringWithFormat:@"documento: download fallito: %@", err ? err : @"?"]);
+      LiveLog([NSString stringWithFormat:@"document: download failed: %@", err ? err : @"?"]);
       BOOL gone = [err rangeOfString:@"404"].location != NSNotFound || [err rangeOfString:@"410"].location != NSNotFound;
       m.dlBusy = NO; m.docError = gone ? WAT(@"Il documento non \u00e8 pi\u00f9 sul server") : WAT(@"Download fallito. Tocca per riprovare."); if (gone) m.pendingDl = nil;
       [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:c];
@@ -1467,7 +1468,7 @@ static void DlPump(void) {
       NSUInteger len = [plain length];
       dispatch_async(dispatch_get_main_queue(), ^{
         m.dlBusy = NO;
-        if (ok) { m.docFile = [@"WALegacy Downloads" stringByAppendingPathComponent:fn]; m.pendingDl = nil; if (!m.docSize) m.docSize = len; LiveLog([NSString stringWithFormat:@"documento salvato: %@ (%lu byte)", fn, (unsigned long)len]); }
+        if (ok) { m.docFile = [@"WALegacy Downloads" stringByAppendingPathComponent:fn]; m.pendingDl = nil; if (!m.docSize) m.docSize = len; LiveLog([NSString stringWithFormat:@"document saved: %@ (%lu bytes)", fn, (unsigned long)len]); }
         else m.docError = WAT(@"Impossibile salvare il file");
         [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:c];
         [[WAStore shared] saveNow];
@@ -1520,7 +1521,7 @@ static NSDictionary *ParseQuote(NSData *pt) {
   { NSData *sm = PBGetBytes(pt, 87); if (!sm) sm = PBGetBytes(pt, 92);
     if (sm) {
       NSString *sid = MentionStatusId(pt, 0);
-      LiveLog([NSString stringWithFormat:@"menzione in uno stato: id %@, campi %@", sid ? sid : @"?", TopFields(sm)]);
+      LiveLog([NSString stringWithFormat:@"mention in a status: id %@, fields %@", sid ? sid : @"?", TopFields(sm)]);
       return [NSDictionary dictionaryWithObjectsAndKeys:@"", @"name", WAT(@"@ Hai ricevuto una menzione."), @"text", (sid ? sid : @""), @"id", [NSNumber numberWithBool:YES], @"status", nil];
     } }
   NSData *ext = PBGetBytes(pt, 6); NSData *ctx = ext ? PBGetBytes(ext, 17) : nil;
@@ -1545,8 +1546,8 @@ static NSDictionary *ParseQuote(NSData *pt) {
   if (![_groupParts objectForKey:gid] && ![_groupAsked containsObject:gid]) [self fetchGroupInfo:gid for:nil];
   BOOL unsup = NO;
   if (!text) {
-    if (!mine && HasUnknownContent(pt)) { LiveLog([@"messaggio non riconosciuto, campi: " stringByAppendingString:TopFields(pt)]); text = HasViewOnceWrapper(pt, 0) ? WAT(@"Hai ricevuto un messaggio da visualizzare una volta. Per maggiore privacy, puoi aprirlo solo sul telefono.") : WAT(@"This message is not compatible with this WhatsApp version."); unsup = YES; }
-    else { LiveLog(@"gruppo: contenuto non testuale (chiave/protocollo): ignorato"); return; }
+    if (!mine && HasUnknownContent(pt)) { LiveLog([@"unrecognised message, fields: " stringByAppendingString:TopFields(pt)]); text = HasViewOnceWrapper(pt, 0) ? WAT(@"Hai ricevuto un messaggio da visualizzare una volta. Per maggiore privacy, puoi aprirlo solo sul telefono.") : WAT(@"This message is not compatible with this WhatsApp version."); unsup = YES; }
+    else { LiveLog(@"group: non-text content (key/protocol): ignored"); return; }
   }
   NSString *pn = Attr(node, @"participant_pn"); if (!pn) pn = Attr(node, @"sender_pn");
   NSString *who = PartName(addr, pn), *push = Attr(node, @"notify");
@@ -1567,7 +1568,7 @@ static NSDictionary *ParseQuote(NSData *pt) {
   NSDictionary *q = [WABinary node:@"participating" attrs:nil content:[NSArray arrayWithObjects:[WABinary node:@"participants" attrs:nil content:nil], [WABinary node:@"description" attrs:nil content:nil], nil]];
   [_pending setObject:@"gall" forKey:iid];
   [self sendNode:[WABinary node:@"iq" attrs:[NSDictionary dictionaryWithObjectsAndKeys:iid, @"id", @"g.us", @"to", @"get", @"type", @"w:g2", @"xmlns", nil] content:[NSArray arrayWithObject:q]]];
-  LiveLog(@"richiesta elenco gruppi");
+  LiveLog(@"requesting the group list");
 }
 
 // job == nil: informational query ("gmeta"); otherwise the reply continues a send job ("gjob:<mid>").
@@ -1581,13 +1582,13 @@ static NSDictionary *ParseQuote(NSData *pt) {
 
 // Reads <group> nodes (single query or "participating" list): updates the chat (name, participants) and the send cache.
 - (void)handleGroupInfo:(NSDictionary *)node {
-  if ([Attr(node, @"type") isEqualToString:@"error"]) { LiveLog(@"informazioni gruppo: errore dal server"); return; }
+  if ([Attr(node, @"type") isEqualToString:@"error"]) { LiveLog(@"group info: server error"); return; }
   NSMutableArray *groups = [NSMutableArray array];
   NSDictionary *gs = [WABinary child:node tag:@"groups"];
   if (gs) [groups addObjectsFromArray:[WABinary children:gs tag:@"group"]];
   NSDictionary *g1 = [WABinary child:node tag:@"group"]; if (g1) [groups addObject:g1];
   for (NSDictionary *g in groups) [self applyGroupNode:g];
-  LiveLog([NSString stringWithFormat:@"gruppi aggiornati: %lu", (unsigned long)[groups count]]);
+  LiveLog([NSString stringWithFormat:@"groups updated: %lu", (unsigned long)[groups count]]);
 }
 
 - (NSString *)applyGroupNode:(NSDictionary *)g {
@@ -1642,7 +1643,7 @@ static NSDictionary *ParseQuote(NSData *pt) {
   NSMutableDictionary *job = [NSMutableDictionary dictionaryWithObjectsAndKeys:msg->d, @"plain", mid, @"mid", [NSNumber numberWithInt:0], @"stage", [NSDate date], @"t0", @"7", @"edit", nil];
   if ([gjid length]) [job setObject:gjid forKey:@"group"]; else [job setObject:user forKey:@"user"];
   [_outLock lock]; [_outbox addObject:job]; [_outLock unlock];
-  LiveLog([NSString stringWithFormat:@"revoca messaggio %@ in coda", orig]);
+  LiveLog([NSString stringWithFormat:@"revoke of message %@ queued", orig]);
   return _loggedIn || _running;
 }
 
@@ -1659,14 +1660,14 @@ static NSDictionary *ParseQuote(NSData *pt) {
   NSMutableDictionary *job = [NSMutableDictionary dictionaryWithObjectsAndKeys:msg->d, @"plain", mid, @"mid", [NSNumber numberWithInt:0], @"stage", [NSDate date], @"t0", @"1", @"edit", nil];
   if ([gjid length]) [job setObject:gjid forKey:@"group"]; else [job setObject:user forKey:@"user"];
   [_outLock lock]; [_outbox addObject:job]; [_outLock unlock];
-  LiveLog([NSString stringWithFormat:@"modifica messaggio %@ in coda", orig]);
+  LiveLog([NSString stringWithFormat:@"edit of message %@ queued", orig]);
   return _loggedIn || _running;
 }
 
 - (BOOL)isLidGroup:(NSString *)g { BOOL r; [_outLock lock]; r = [sLidGroups containsObject:g]; [_outLock unlock]; return r; }
 static BOOL sReactPN = NO;          // second copy of a reaction, keyed by phone number instead of LID (receivers differ in what they match)
 - (BOOL)sendReaction:(NSString *)emoji toMessageId:(NSString *)orig fromMe:(BOOL)fm participant:(NSString *)part toUser:(NSString *)user group:(NSString *)gjid {
-  if (![orig length] || (![user length] && ![gjid length])) { LiveLog([NSString stringWithFormat:@"reazione: NON inviata (id messaggio %@, destinatario %@)", [orig length] ? @"ok" : @"mancante", ([user length] || [gjid length]) ? @"ok" : @"sconosciuto"]); return NO; }
+  if (![orig length] || (![user length] && ![gjid length])) { LiveLog([NSString stringWithFormat:@"reaction: NOT sent (message id %@, recipient %@)", [orig length] ? @"ok" : @"missing", ([user length] || [gjid length]) ? @"ok" : @"unknown"]); return NO; }
   NSString *laR = ([gjid length] || sReactPN) ? nil : [[WASignal shared] lidAliasForUser:user];             // LID-migrated contact: its chat is addressed by LID
   NSString *chatJid = [gjid length] ? gjid : (laR ? [laR stringByAppendingString:@"@lid"] : [user stringByAppendingString:@"@s.whatsapp.net"]);
   PBW *key = [PBW new]; [key string:1 value:chatJid]; [key bool:2 value:fm]; [key string:3 value:orig];
@@ -1681,7 +1682,7 @@ static BOOL sReactPN = NO;          // second copy of a reaction, keyed by phone
   NSMutableDictionary *job = [NSMutableDictionary dictionaryWithObjectsAndKeys:msg->d, @"plain", mid, @"mid", [NSNumber numberWithInt:0], @"stage", [NSDate date], @"t0", @"reaction", @"stype", nil];
   if ([gjid length]) [job setObject:gjid forKey:@"group"]; else [job setObject:user forKey:@"user"];
   [_outLock lock]; [_outbox addObject:job]; [_outLock unlock];
-  LiveLog([NSString stringWithFormat:@"reazione %@ al messaggio %@ in coda (chat %@, fromMe %d)", [emoji length] ? emoji : @"(rimossa)", orig, chatJid, (int)fm]);
+  LiveLog([NSString stringWithFormat:@"reaction %@ to message %@ queued (chat %@, fromMe %d)", [emoji length] ? emoji : @"(removed)", orig, chatJid, (int)fm]);
   if ([laR length] && !sReactPN) { sReactPN = YES; [self sendReaction:emoji toMessageId:orig fromMe:fm participant:part toUser:user group:gjid]; sReactPN = NO; }
   return _loggedIn || _running;
 }
@@ -1740,9 +1741,9 @@ static NSData *PollAAD(NSString *pid, NSString *voter) {
     if (!pm || [pm.pollSecret length] != 32) {
       static const int delays[4] = {4, 12, 40, 120};
       if (tries < 4) {
-        LiveLog([NSString stringWithFormat:@"voto: sondaggio %@ non ancora presente, riprovo tra %d s", pid, delays[tries]]);
+        LiveLog([NSString stringWithFormat:@"vote: poll %@ not there yet, retrying in %d s", pid, delays[tries]]);
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delays[tries] * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self applyPollVotePid:pid ct:ct iv:iv voterAddr:voterAddr who:who vkey:vkey meJid:meJid tries:tries + 1]; });
-      } else LiveLog([NSString stringWithFormat:@"voto: sondaggio %@ non trovato o senza chiave", pid]);
+      } else LiveLog([NSString stringWithFormat:@"vote: poll %@ not found or without a key", pid]);
       return;
     }
     NSArray *cc = pm.outgoing ? PollJidCands(meJid) : ([pm.pollCreator length] ? PollJidCands(pm.pollCreator) : [NSArray array]);
@@ -1750,9 +1751,9 @@ static NSData *PollAAD(NSString *pid, NSString *voter) {
     NSMutableData *plain = [NSMutableData dataWithLength:[ct length]]; BOOL ok = NO;
     for (NSString *cj in cc) { for (NSString *vj in vc) {
       NSData *key = PollKey(pm.pollSecret, pid, cj, vj); NSData *aad = PollAAD(pid, vj);
-      if (wa_n_gcm_decrypt((const uint8_t *)[key bytes], (const uint8_t *)[iv bytes], (const uint8_t *)[aad bytes], [aad length], (const uint8_t *)[ct bytes], [ct length], (uint8_t *)[plain mutableBytes]) == 0) { ok = YES; LiveLog([NSString stringWithFormat:@"voto: chiave decifrata con creatore %@ e votante %@", cj, vj]); break; }
+      if (wa_n_gcm_decrypt((const uint8_t *)[key bytes], (const uint8_t *)[iv bytes], (const uint8_t *)[aad bytes], [aad length], (const uint8_t *)[ct bytes], [ct length], (uint8_t *)[plain mutableBytes]) == 0) { ok = YES; LiveLog([NSString stringWithFormat:@"vote: key decrypted with creator %@ and voter %@", cj, vj]); break; }
     } if (ok) break; }
-    if (!ok) { LiveLog([NSString stringWithFormat:@"voto: impossibile decifrare (creatore %@, votante %@)", [cc count] ? [cc objectAtIndex:0] : @"?", [vc count] ? [vc objectAtIndex:0] : @"?"]); return; }
+    if (!ok) { LiveLog([NSString stringWithFormat:@"vote: cannot decrypt (creator %@, voter %@)", [cc count] ? [cc objectAtIndex:0] : @"?", [vc count] ? [vc objectAtIndex:0] : @"?"]); return; }
     NSData *pl = [plain subdataWithRange:NSMakeRange(0, [ct length] - 16)];
     NSMutableArray *idxs = [NSMutableArray array];
     for (NSData *h in PBAll(pl, 1)) {
@@ -1761,7 +1762,7 @@ static NSData *PollAAD(NSString *pid, NSString *voter) {
         if ([h length] == 32 && memcmp(hh, [h bytes], 32) == 0) { [idxs addObject:[NSNumber numberWithUnsignedInteger:oi]]; break; }
       }
     }
-    LiveLog([NSString stringWithFormat:@"voto: %@ ha votato %lu opzione/i", who, (unsigned long)[idxs count]]);
+    LiveLog([NSString stringWithFormat:@"vote: %@ voted %lu option(s)", who, (unsigned long)[idxs count]]);
     [[WAStore shared] applyPollVote:idxs voter:vkey name:who toMessageId:pid];
   });
 }
@@ -1771,7 +1772,7 @@ static NSData *PollAAD(NSString *pid, NSString *voter) {
   if (![pm.msgId length] || [pm.pollSecret length] != 32 || (![user length] && ![gjid length])) return NO;
   NSString *me = UserOf(_jid), *myLid = UserOf([_loginAttrs objectForKey:@"lid"]);
   NSString *creator = pm.outgoing ? [me stringByAppendingString:@"@s.whatsapp.net"] : pm.pollCreator;
-  if (![creator length]) { LiveLog(@"voto: creatore del sondaggio sconosciuto (sondaggio vecchio): non inviato"); return NO; }
+  if (![creator length]) { LiveLog(@"vote: poll creator unknown (old poll): not sent"); return NO; }
   NSString *laP = [gjid length] ? nil : [[WASignal shared] lidAliasForUser:user];               // LID-migrated contact: creator, voter and chat are all LIDs
   BOOL lidGrp = [gjid length] && [myLid length] && [self isLidGroup:gjid];
   BOOL lidForm = lidGrp || [creator rangeOfString:@"@lid"].location != NSNotFound || ([laP length] && [myLid length]);
@@ -1795,7 +1796,7 @@ static NSData *PollAAD(NSString *pid, NSString *voter) {
   NSMutableData *out = [NSMutableData dataWithLength:[sel->d length] + 16];
   wa_n_gcm_encrypt((const uint8_t *)[key bytes], ivb, (const uint8_t *)[aad bytes], [aad length], (const uint8_t *)[sel->d bytes], [sel->d length], (uint8_t *)[out mutableBytes]);
   NSString *chatJid = [gjid length] ? gjid : ([laP length] ? [laP stringByAppendingString:@"@lid"] : [user stringByAppendingString:@"@s.whatsapp.net"]);
-  LiveLog([NSString stringWithFormat:@"voto: invio (chat %@, creatore %@, votante %@, %lu opzioni)", chatJid, cr, vt, (unsigned long)[idxs count]]);
+  LiveLog([NSString stringWithFormat:@"vote: sending (chat %@, creator %@, voter %@, %lu options)", chatJid, cr, vt, (unsigned long)[idxs count]]);
   PBW *mk = [PBW new]; [mk string:1 value:chatJid]; [mk bool:2 value:pm.outgoing]; [mk string:3 value:pm.msgId];
   if ([gjid length] && !pm.outgoing) [mk string:4 value:creator];
   PBW *enc = [PBW new]; [enc bytes:1 data:out]; [enc bytes:2 data:[NSData dataWithBytes:ivb length:12]];
@@ -1827,11 +1828,11 @@ static NSData *UnwrapMsg(NSData *pt) {
   NSData *k = PBGetBytes(rm, 1); NSString *rid = k ? Str(PBGetBytes(k, 3)) : nil; NSString *e = Str(PBGetBytes(rm, 2));
   if (![rid length]) return YES;
   NSString *who = mine ? WAT(@"You") : PartName(addr, nil);
-  LiveLog([NSString stringWithFormat:@"reazione %@ da %@", [e length] ? e : @"(rimossa)", who]);
-  if (k) { uint64_t fm = 0; PBGetUInt(k, 2, &fm); LiveLog([NSString stringWithFormat:@"reazione ricevuta, chiave: remoteJid=%@ fromMe=%d participant=%@", Str(PBGetBytes(k, 1)), (int)fm, Str(PBGetBytes(k, 4))]); }
+  LiveLog([NSString stringWithFormat:@"reaction %@ from %@", [e length] ? e : @"(removed)", who]);
+  if (k) { uint64_t fm = 0; PBGetUInt(k, 2, &fm); LiveLog([NSString stringWithFormat:@"reaction received, key: remoteJid=%@ fromMe=%d participant=%@", Str(PBGetBytes(k, 1)), (int)fm, Str(PBGetBytes(k, 4))]); }
   NSString *rph = mine ? nil : ResolvePhone(addr, nil);
   dispatch_async(dispatch_get_main_queue(), ^{
-    if (![[WAStore shared] hasMessageId:rid]) LiveLog([NSString stringWithFormat:@"reazione: messaggio %@ NON trovato (riprovo)", rid]);
+    if (![[WAStore shared] hasMessageId:rid]) LiveLog([NSString stringWithFormat:@"reaction: message %@ NOT found (retrying)", rid]);
     [[WAStore shared] applyReaction:e toMessageId:rid who:who phone:rph];
   });
   return YES;
@@ -1839,7 +1840,7 @@ static NSData *UnwrapMsg(NSData *pt) {
 
 - (void)rememberJob:(NSMutableDictionary *)job plain:(NSData *)plain {
   NSString *mid = [job objectForKey:@"mid"]; if (!mid || !plain) return;
-  if (TechOn()) LiveLog([NSString stringWithFormat:@"tx plain %@ %@ campi[%@] %@", [job objectForKey:@"stype"] ? [job objectForKey:@"stype"] : @"text", mid, TopFields(plain), HexHead(plain, 220)]);
+  if (TechOn()) LiveLog([NSString stringWithFormat:@"tx plain %@ %@ fields[%@] %@", [job objectForKey:@"stype"] ? [job objectForKey:@"stype"] : @"text", mid, TopFields(plain), HexHead(plain, 220)]);
   NSMutableDictionary *r = [NSMutableDictionary dictionaryWithObjectsAndKeys:plain, @"plain", mid, @"mid", [NSNumber numberWithInt:[[job objectForKey:@"tries"] intValue]], @"tries", nil];
   for (NSString *k in [NSArray arrayWithObjects:@"user", @"group", @"stype", @"polltype", @"mediatype", @"usedDevs", @"edit", @"toLid", nil]) if ([job objectForKey:k]) [r setObject:[job objectForKey:k] forKey:k];
   [_sent setObject:r forKey:mid];
@@ -1859,14 +1860,14 @@ static NSData *UnwrapMsg(NSData *pt) {
   if (lid) [variants addObject:DevJid(lid, dn, @"lid")];
   for (NSString *mid in ids) {
     NSDictionary *r = [_sent objectForKey:mid];
-    if (!r) { LiveLog([NSString stringWithFormat:@"retry per %@: messaggio non più in memoria", mid]); continue; }
+    if (!r) { LiveLog([NSString stringWithFormat:@"retry for %@: message no longer in memory", mid]); continue; }
     int tries = [[r objectForKey:@"tries"] intValue];
-    if (tries >= 2) { LiveLog([NSString stringWithFormat:@"retry per %@: già rinviato %d volte, mi fermo", mid, tries]); continue; }
+    if (tries >= 2) { LiveLog([NSString stringWithFormat:@"retry for %@: already resent %d times, stopping", mid, tries]); continue; }
     for (NSString *vj in variants) { [[WASignal shared] forgetSession:vj]; if ([r objectForKey:@"group"]) [[WASignal shared] group:[r objectForKey:@"group"] unmarkKeySentTo:vj]; }
     NSMutableDictionary *job = [NSMutableDictionary dictionaryWithDictionary:r];
     [job setObject:[NSNumber numberWithInt:tries + 1] forKey:@"tries"]; [job setObject:[NSNumber numberWithInt:0] forKey:@"stage"]; [job setObject:[NSDate date] forKey:@"t0"];
     [_outLock lock]; [_outbox addObject:job]; [_outLock unlock];
-    LiveLog([NSString stringWithFormat:@"retry richiesto da %@ per %@: rinvio (tentativo %d)", dev, mid, tries + 1]);
+    LiveLog([NSString stringWithFormat:@"retry requested by %@ for %@: resending (attempt %d)", dev, mid, tries + 1]);
   }
 }
 
@@ -1877,7 +1878,7 @@ static NSData *UnwrapMsg(NSData *pt) {
   if (![cid length] || ![creator length]) return;
   NSDictionary *rj = [WABinary node:@"reject" attrs:[NSDictionary dictionaryWithObjectsAndKeys:cid, @"call-id", creator, @"call-creator", @"0", @"count", nil] content:nil];
   [self sendNode:[WABinary node:@"call" attrs:[NSDictionary dictionaryWithObjectsAndKeys:creator, @"to", [WAPairing newMessageId], @"id", nil] content:[NSArray arrayWithObject:rj]]];
-  LiveLog([NSString stringWithFormat:@"chiamata %@ rifiutata", cid]);
+  LiveLog([NSString stringWithFormat:@"call %@ declined", cid]);
 }
 
 // Compact structural dump of a node (tags, attributes, content sizes) for the connection log: lets us see what a call offer carries.
@@ -1898,14 +1899,14 @@ static NSString *NodeDump(NSDictionary *n, int d) {
 }
 
 - (void)handleCall:(NSDictionary *)node {
-  { NSString *dump = NodeDump(node, 0); LiveLog([NSString stringWithFormat:@"chiamata nodo: %@", [dump length] > 1800 ? [dump substringToIndex:1800] : dump]); }
+  { NSString *dump = NodeDump(node, 0); LiveLog([NSString stringWithFormat:@"call node: %@", [dump length] > 1800 ? [dump substringToIndex:1800] : dump]); }
   NSArray *cs = [WABinary children:node tag:nil]; NSDictionary *c = [cs count] ? [cs objectAtIndex:0] : nil; if (!c) return;
   NSString *t = [c objectForKey:@"tag"], *cid = Attr(c, @"call-id"), *creator = Attr(c, @"call-creator");
   if (![cid length]) return;
   if ([t isEqualToString:@"offer"]) {
     BOOL video = [WABinary child:c tag:@"video"] != nil;
     [_calls setObject:[NSMutableDictionary dictionaryWithObjectsAndKeys:(creator ? creator : @""), @"who", [NSNumber numberWithBool:video], @"video", [NSDate date], @"t", nil] forKey:cid];
-    LiveLog(@"chiamata in arrivo (rispondi dal telefono)");
+    LiveLog(@"incoming call (answer on the phone)");
     {
       NSMutableArray *eps = [NSMutableArray array];
       for (NSDictionary *rl in [WABinary children:c tag:@"relay"]) {
@@ -1927,8 +1928,8 @@ static NSString *NodeDump(NSDictionary *n, int d) {
       if ([ect isKindOfClass:[NSData class]]) {
         NSString *err = nil; NSData *pt = [[WASignal shared] decrypt:ect type:(Attr(en, @"type") ? Attr(en, @"type") : @"msg") from:Attr(node, @"from") error:&err];
         if (pt) { NSMutableString *hx = [NSMutableString string]; const uint8_t *q = [pt bytes]; for (NSUInteger i = 0; i < [pt length] && i < 96; i++) [hx appendFormat:@"%02x", q[i]];
-          LiveLog([NSString stringWithFormat:@"chiamata: offerta decifrata (%lu byte): %@", (unsigned long)[pt length], hx]); }
-        else LiveLog([NSString stringWithFormat:@"chiamata: offerta non decifrata: %@", err ? err : @"?"]);
+          LiveLog([NSString stringWithFormat:@"call: offer decrypted (%lu bytes): %@", (unsigned long)[pt length], hx]); }
+        else LiveLog([NSString stringWithFormat:@"call: offer not decrypted: %@", err ? err : @"?"]);
       }
     }
     double ct = [Attr(node, @"t") doubleValue]; BOOL fresh = !Attr(node, @"offline") && (ct < 1000000000 || fabs([[NSDate date] timeIntervalSince1970] - ct) < 90);
@@ -1973,13 +1974,13 @@ static NSString *NodeDump(NSDictionary *n, int d) {
   NSDate *when = ts > 1000000000 ? [NSDate dateWithTimeIntervalSince1970:ts] : [NSDate date];
   NSDictionary *media = ParseMedia(pt, 0);
   NSString *sid = Attr(node, @"id"), *sph = own ? nil : ResolvePhone(addr, pn);
-  if (!own) LiveLog([NSString stringWithFormat:@"stato ricevuto da %@ (%@)", who, media ? [media objectForKey:@"kind"] : @"testo"]);
+  if (!own) LiveLog([NSString stringWithFormat:@"status received from %@ (%@)", who, media ? [media objectForKey:@"kind"] : @"text"]);
   if ([[media objectForKey:@"kind"] isEqualToString:@"image"]) {
     NSString *cap = [media objectForKey:@"caption"];
     dispatch_async(dispatch_get_main_queue(), ^{
       [WAMedia download:media completion:^(NSData *plain, NSString *err) {
         UIImage *im = plain ? [WAMedia scaledImageWithData:plain maxSide:900] : nil;
-        if (im) [[WAStatusStore shared] addFromName:who image:im caption:cap date:when sid:sid phone:sph]; else LiveLog([NSString stringWithFormat:@"stato: download fallito %@", err ? err : @""]);
+        if (im) [[WAStatusStore shared] addFromName:who image:im caption:cap date:when sid:sid phone:sph]; else LiveLog([NSString stringWithFormat:@"status: download failed %@", err ? err : @""]);
       }];
     });
     return;
@@ -1988,13 +1989,13 @@ static NSString *NodeDump(NSDictionary *n, int d) {
     NSString *cap = [media objectForKey:@"caption"]; NSData *thd = [media objectForKey:@"thumb"];
     dispatch_async(dispatch_get_main_queue(), ^{
       [WAMedia download:media completion:^(NSData *plain, NSString *err) {
-        if (![plain length]) { LiveLog([NSString stringWithFormat:@"stato video: download fallito %@", err ? err : @""]); return; }
+        if (![plain length]) { LiveLog([NSString stringWithFormat:@"video status: download failed %@", err ? err : @""]); return; }
         NSString *fp = [[WASettings documentsPath] stringByAppendingPathComponent:[NSString stringWithFormat:@"status_vid_%.0f_%u.mp4", [[NSDate date] timeIntervalSince1970] * 1000, arc4random() % 1000]];
         [plain writeToFile:fp atomically:YES];
         UIImage *th = [thd length] ? [UIImage imageWithData:thd] : nil;
         if (!th) { UIGraphicsBeginImageContext(CGSizeMake(90, 120)); [[UIColor blackColor] setFill]; UIRectFill(CGRectMake(0, 0, 90, 120)); th = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext(); }
         [[WAStatusStore shared] addFromName:who image:th caption:cap date:when sid:sid phone:sph video:fp];
-        LiveLog([NSString stringWithFormat:@"stato video di %@ scaricato (%lu byte)", who, (unsigned long)[plain length]]);
+        LiveLog([NSString stringWithFormat:@"video status of %@ downloaded (%lu bytes)", who, (unsigned long)[plain length]]);
       }];
     });
     return;
@@ -2024,7 +2025,7 @@ static NSData *Inflate(NSData *in) {
 
 // Returns YES when the plaintext is a protocolMessage (handled or ignored here, never shown as a chat message).
 - (BOOL)handleProtocolMessage:(NSData *)pt node:(NSDictionary *)node {
-  if (TechOn()) LiveLog([NSString stringWithFormat:@"rx plain da %@ campi[%@] %@", Attr(node, @"participant") ? Attr(node, @"participant") : Attr(node, @"from"), TopFields(pt), HexHead(pt, 220)]);
+  if (TechOn()) LiveLog([NSString stringWithFormat:@"rx plain from %@ fields[%@] %@", Attr(node, @"participant") ? Attr(node, @"participant") : Attr(node, @"from"), TopFields(pt), HexHead(pt, 220)]);
   NSData *pm = nil;
   for (int depth = 0; depth < 5 && !pm; depth++) {                       // edits can come wrapped (editedMessage, ephemeral, view-once, device-sent...)
     if ((pm = PBGetBytes(pt, 12))) break;
@@ -2035,7 +2036,7 @@ static NSData *Inflate(NSData *in) {
     if (!in) break;
     pt = in;
   }
-  if (!pm && HasUnknownContent(pt)) { pm = FindEditPM(pt, 0); if (pm) LiveLog(@"modifica trovata in un contenitore sconosciuto"); }
+  if (!pm && HasUnknownContent(pt)) { pm = FindEditPM(pt, 0); if (pm) LiveLog(@"edit found in an unknown container"); }
   if (!pm) return NO;
   NSData *hs = PBGetBytes(pm, 6);
   if (!hs) {
@@ -2043,12 +2044,12 @@ static NSData *Inflate(NSData *in) {
     NSString *rid = rk ? Str(PBGetBytes(rk, 3)) : nil;
     if ([rid length] && ty == 14) {                          // message edited by the sender
       NSData *em = PBGetBytes(pm, 14); NSString *nt = em ? MsgText(em, NULL, NULL, 0) : nil;
-      LiveLog([NSString stringWithFormat:@"messaggio %@ modificato dal mittente", rid]);
+      LiveLog([NSString stringWithFormat:@"message %@ edited by the sender", rid]);
       if ([nt length]) dispatch_async(dispatch_get_main_queue(), ^{ [[WAStore shared] applyEditToMessageId:rid text:nt]; });
       return YES;
     }
     if ([rid length] && ty == 0) {                           // message deleted for everyone by the sender
-      LiveLog([NSString stringWithFormat:@"messaggio %@ eliminato dal mittente", rid]);
+      LiveLog([NSString stringWithFormat:@"message %@ deleted by the sender", rid]);
       dispatch_async(dispatch_get_main_queue(), ^{ [[WAStore shared] markRevokedId:rid]; });
     }
     return YES;
@@ -2056,7 +2057,7 @@ static NSData *Inflate(NSData *in) {
   uint64_t st = 99; PBGetUInt(hs, 6, &st);
   _lastHist = [NSDate date];
   dispatch_async(dispatch_get_main_queue(), ^{ if ([WAStore shared].syncing) { [WAStore shared].syncText = WAT(@"Scarico la cronologia dal telefono\u2026"); [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:nil]; } });
-  LiveLog([NSString stringWithFormat:@"cronologia: notifica di sincronizzazione (tipo %llu)", st]);
+  LiveLog([NSString stringWithFormat:@"history: sync notification (type %llu)", st]);
   NSString *iid = Attr(node, @"id"), *from = Attr(node, @"from");
   if (iid && from) [self sendNode:[WABinary node:@"receipt" attrs:[NSDictionary dictionaryWithObjectsAndKeys:iid, @"id", @"hist_sync", @"type", from, @"to", nil] content:nil]];
   BOOL statusChunk = (st == 1);                              // status-v3 chunk: the statuses already published by the contacts
@@ -2065,7 +2066,7 @@ static NSData *Inflate(NSData *in) {
     static dispatch_queue_t hq; static dispatch_once_t ho; dispatch_once(&ho, ^{ hq = dispatch_queue_create("walegacy.history", DISPATCH_QUEUE_SERIAL); });
     dispatch_async(hq, ^{
       NSData *raw = Inflate(comp);
-      if (!raw) { LiveLog(@"cronologia: decompressione fallita"); return; }
+      if (!raw) { LiveLog(@"history: decompression failed"); return; }
       if (statusChunk) [self importStatusHistory:raw]; else [self importHistory:raw];
     });
   };
@@ -2075,7 +2076,7 @@ static NSData *Inflate(NSData *in) {
   if (mk) [media setObject:mk forKey:@"mediaKey"]; if (dp) [media setObject:dp forKey:@"directPath"];
   dispatch_async(dispatch_get_main_queue(), ^{
     [WAMedia download:media completion:^(NSData *plain, NSString *err) {
-      if (!plain) { LiveLog([NSString stringWithFormat:@"cronologia: download fallito: %@", err ? err : @"?"]); return; }
+      if (!plain) { LiveLog([NSString stringWithFormat:@"history: download failed: %@", err ? err : @"?"]); return; }
       process(plain);
     }];
   });
@@ -2110,7 +2111,7 @@ static NSData *Inflate(NSData *in) {
     [self deliverStatusPlain:[NSData dataWithData:msg] node:nd sender:part];
     n++;
     return YES; } });
-  LiveLog([NSString stringWithFormat:@"cronologia: %d status dei contatti importati", n]);
+  LiveLog([NSString stringWithFormat:@"history: %d contact statuses imported", n]);
 }
 - (void)importHistory:(NSData *)raw {
   NSMutableArray *convs = [NSMutableArray array]; __block int total = 0, skipped = 0;
@@ -2124,7 +2125,7 @@ static NSData *Inflate(NSData *in) {
       [pnames setObject:pname forKey:u];
     }
     if ([pnames count]) {
-      LiveLog([NSString stringWithFormat:@"cronologia: %lu nomi profilo", (unsigned long)[pnames count]]);
+      LiveLog([NSString stringWithFormat:@"history: %lu profile names", (unsigned long)[pnames count]]);
       dispatch_async(dispatch_get_main_queue(), ^{ for (NSString *k in pnames) [WAContacts setPushName:[pnames objectForKey:k] forPhone:k]; [[WAStore shared] refreshNames]; });
     }
   }
@@ -2133,7 +2134,7 @@ static NSData *Inflate(NSData *in) {
       NSString *pn = [x rangeOfString:@"@lid"].location != NSNotFound ? y : x, *ld = [x rangeOfString:@"@lid"].location != NSNotFound ? x : y;
       if ([pn rangeOfString:@"@s.whatsapp.net"].location == NSNotFound || [ld rangeOfString:@"@lid"].location == NSNotFound) continue;
       [[WASignal shared] setLidAlias:UserOf(ld) forUser:UserOf(pn)]; nm++; }
-    if (nm) LiveLog([NSString stringWithFormat:@"cronologia: %d corrispondenze numero/LID", nm]); }
+    if (nm) LiveLog([NSString stringWithFormat:@"history: %d phone/LID mappings", nm]); }
   PBEach(raw, 2, ^BOOL(const uint8_t *cq, size_t cl) { @autoreleasepool {
     if ([convs count] >= 150) return NO;
     NSData *cv = PBView(cq, cl);
@@ -2216,7 +2217,7 @@ static NSData *Inflate(NSData *in) {
     total += (int)[msgs count];
     [convs addObject:[NSDictionary dictionaryWithObjectsAndKeys:jid, @"jid", (name ? name : @""), @"name", msgs, @"msgs", loose, @"loose", nil]];
   } return YES; });
-  LiveLog([NSString stringWithFormat:@"cronologia: %lu chat, %d messaggi da importare (%d senza numero)", (unsigned long)[convs count], total, skipped]);
+  LiveLog([NSString stringWithFormat:@"history: %lu chats, %d messages to import (%d without a number)", (unsigned long)[convs count], total, skipped]);
   dispatch_async(dispatch_get_main_queue(), ^{ [self applyHistConvs:convs from:0 total:total]; });
 }
 
@@ -2290,7 +2291,7 @@ static NSData *Inflate(NSData *in) {
     [[WAStore shared].chats sortUsingComparator:^NSComparisonResult(WAChat *a, WAChat *b) { return [[b lastDate] compare:[a lastDate]]; }];
     [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:nil];
     [[WAStore shared] refreshNames];
-    LiveLog(@"cronologia importata");
+    LiveLog(@"history imported");
     [self queueMissingPictures];
   }
 }
@@ -2306,13 +2307,13 @@ static NSData *Inflate(NSData *in) {
     [_pending setObject:[@"gcreate:" stringByAppendingString:cid] forKey:iid];
     NSDictionary *cr = [WABinary node:@"create" attrs:[NSDictionary dictionaryWithObjectsAndKeys:subject, @"subject", [WAPairing newMessageId], @"key", nil] content:users];
     [self sendNode:[WABinary node:@"iq" attrs:[NSDictionary dictionaryWithObjectsAndKeys:iid, @"id", @"g.us", @"to", @"set", @"type", @"w:g2", @"xmlns", nil] content:[NSArray arrayWithObject:cr]]];
-    LiveLog([NSString stringWithFormat:@"creo il gruppo \"%@\" con %lu partecipanti", subject, (unsigned long)[ps count]]);
+    LiveLog([NSString stringWithFormat:@"creating the group \"%@\" with %lu participants", subject, (unsigned long)[ps count]]);
   }];
 }
 
 - (void)handleGroupCreated:(NSDictionary *)node chatId:(NSString *)cid {
   if ([Attr(node, @"type") isEqualToString:@"error"]) {
-    LiveLog([NSString stringWithFormat:@"creazione gruppo RIFIUTATA (errore %@)", Attr([WABinary child:node tag:@"error"], @"code") ? Attr([WABinary child:node tag:@"error"], @"code") : @"?"]);
+    LiveLog([NSString stringWithFormat:@"group creation REJECTED (error %@)", Attr([WABinary child:node tag:@"error"], @"code") ? Attr([WABinary child:node tag:@"error"], @"code") : @"?"]);
     dispatch_async(dispatch_get_main_queue(), ^{ [WAUI alert:WAT(@"WhatsApp ha rifiutato la creazione del gruppo.")]; });
     return;
   }
@@ -2320,7 +2321,7 @@ static NSData *Inflate(NSData *in) {
   NSString *gid = GroupJid(Attr(g, @"id"));
   dispatch_async(dispatch_get_main_queue(), ^{ WAChat *c = [[WAStore shared] chatWithId:cid]; if (c) c.groupJid = gid; });
   [self applyGroupNode:g];
-  LiveLog([NSString stringWithFormat:@"gruppo creato: %@", gid]);
+  LiveLog([NSString stringWithFormat:@"group created: %@", gid]);
 }
 
 - (void)groupParticipantOp:(NSString *)op phones:(NSArray *)phones group:(NSString *)gjid {
@@ -2349,7 +2350,7 @@ static NSData *Inflate(NSData *in) {
   if ([Attr(node, @"type") isEqualToString:@"error"]) { dispatch_async(dispatch_get_main_queue(), ^{ [WAUI alert:WAT(@"Impossibile uscire dal gruppo.")]; }); return; }
   [_groupParts removeObjectForKey:gjid];
   dispatch_async(dispatch_get_main_queue(), ^{ WAChat *c = [[WAStore shared] chatForGroupJid:gjid create:NO]; if (c) [[WAStore shared] removeChat:c]; });
-  LiveLog(@"uscito dal gruppo");
+  LiveLog(@"left the group");
 }
 
 #pragma mark profile pictures
@@ -2440,7 +2441,7 @@ static NSData *Inflate(NSData *in) {
     [_pending setObject:@"block" forKey:iid];
     [self sendNode:[WABinary node:@"iq" attrs:[NSDictionary dictionaryWithObjectsAndKeys:iid, @"id", @"s.whatsapp.net", @"to", @"set", @"type", @"blocklist", @"xmlns", nil]
       content:[NSArray arrayWithObject:[WABinary node:@"item" attrs:[NSDictionary dictionaryWithObjectsAndKeys:(b ? @"block" : @"unblock"), @"action", jid, @"jid", nil] content:nil]]]];
-    LiveLog([NSString stringWithFormat:@"blocco: %@ %@ inviato", b ? @"blocca" : @"sblocca", phone]);
+    LiveLog([NSString stringWithFormat:@"block: %@ %@ sent", b ? @"block" : @"unblock", phone]);
   }];
 }
 
@@ -2451,7 +2452,7 @@ static NSData *Inflate(NSData *in) {
 }
 
 - (void)handleBlocklist:(NSDictionary *)node {
-  if ([Attr(node, @"type") isEqualToString:@"error"]) { LiveLog([NSString stringWithFormat:@"lista blocchi: errore %@", Attr([WABinary child:node tag:@"error"], @"code")]); return; }
+  if ([Attr(node, @"type") isEqualToString:@"error"]) { LiveLog([NSString stringWithFormat:@"block list: error %@", Attr([WABinary child:node tag:@"error"], @"code")]); return; }
   NSDictionary *list = [WABinary child:node tag:@"list"]; if (!list) list = node;
   NSMutableArray *ph = [NSMutableArray array];
   for (NSDictionary *it in [WABinary children:list tag:@"item"]) {
@@ -2459,7 +2460,7 @@ static NSData *Inflate(NSData *in) {
     if ([j rangeOfString:@"@lid"].location != NSNotFound && ![Attr(it, @"pn_jid") length]) continue;     // only a LID, no number: cannot be matched to a chat
     NSString *u = UserOf(j); if ([u length] && ![ph containsObject:u]) [ph addObject:u];
   }
-  LiveLog([NSString stringWithFormat:@"lista blocchi: %lu contatti", (unsigned long)[ph count]]);
+  LiveLog([NSString stringWithFormat:@"block list: %lu contacts", (unsigned long)[ph count]]);
   dispatch_async(dispatch_get_main_queue(), ^{ [WASettings replaceBlockedPhones:ph]; });
 }
 
@@ -2499,7 +2500,7 @@ static void (^sLdrmCb)(BOOL) = nil;
   if (![jids count]) return NO;
   NSMutableDictionary *md = [NSMutableDictionary dictionaryWithObjectsAndKeys:@"image", @"kind", jpg, @"data", @"image/jpeg", @"mime", [NSNumber numberWithInt:w], @"width", [NSNumber numberWithInt:h], @"height", nil];
   if ([cap length]) [md setObject:cap forKey:@"caption"];
-  LiveLog([NSString stringWithFormat:@"stato: pubblico a %lu contatti", (unsigned long)[jids count]]);
+  LiveLog([NSString stringWithFormat:@"status: publishing to %lu contacts", (unsigned long)[jids count]]);
   [[NSUserDefaults standardUserDefaults] setObject:jids forKey:@"wa_status_parts"];
   [_outLock lock]; sStatusParts = [jids copy]; [_outLock unlock];     // read by the send ladder; never dispatch_sync on _q from the UI thread
   return [self sendMedia:md toUser:nil group:@"status@broadcast" msgId:mid];
@@ -2514,7 +2515,7 @@ static void (^sLdrmCb)(BOOL) = nil;
   NSString *mid = [WAPairing newMessageId];
   NSMutableDictionary *job = [NSMutableDictionary dictionaryWithObjectsAndKeys:msg->d, @"plain", mid, @"mid", [NSNumber numberWithInt:0], @"stage", [NSDate date], @"t0", @"7", @"edit", @"status@broadcast", @"group", nil];
   [_outLock lock]; [_outbox addObject:job]; [_outLock unlock];
-  LiveLog([NSString stringWithFormat:@"revoca stato %@ in coda", orig]);
+  LiveLog([NSString stringWithFormat:@"revoke of status %@ queued", orig]);
   return _loggedIn || _running;
 }
 - (int)myDeviceId {
@@ -2548,7 +2549,7 @@ static void (^sLdrmCb)(BOOL) = nil;
 }
 - (void)handleLinkedReply:(NSDictionary *)node kind:(NSString *)kind {
   BOOL err = [Attr(node, @"type") isEqualToString:@"error"];
-  if ([kind isEqualToString:@"ldrm"]) { if (sLdrmCb) { void (^f)(BOOL) = sLdrmCb; sLdrmCb = nil; f(!err); } LiveLog(err ? @"dispositivi: rimozione RIFIUTATA" : @"dispositivi: rimosso"); return; }
+  if ([kind isEqualToString:@"ldrm"]) { if (sLdrmCb) { void (^f)(BOOL) = sLdrmCb; sLdrmCb = nil; f(!err); } LiveLog(err ? @"devices: removal REFUSED" : @"devices: removed"); return; }
   if (!sLdevCb) return;
   void (^f)(NSArray *, NSString *) = sLdevCb; sLdevCb = nil;
   if (err) { f(nil, WAT(@"Il server ha rifiutato la richiesta.")); return; }
@@ -2562,7 +2563,7 @@ static void (^sLdrmCb)(BOOL) = nil;
       [out addObject:[NSDictionary dictionaryWithObjectsAndKeys:[NSNumber numberWithInt:dev], @"id", [NSNumber numberWithBool:dev == mine], @"me", nil]];
     }
   }
-  LiveLog([NSString stringWithFormat:@"dispositivi collegati: %lu", (unsigned long)[out count]]);
+  LiveLog([NSString stringWithFormat:@"linked devices: %lu", (unsigned long)[out count]]);
   f(out, nil);
 }
 
@@ -2587,7 +2588,7 @@ static void (^sLdrmCb)(BOOL) = nil;
   NSMutableDictionary *job = [NSMutableDictionary dictionaryWithObjectsAndKeys:text, @"text", user, @"user", mid, @"mid", [NSNumber numberWithInt:0], @"stage", [NSDate date], @"t0", nil];
   if (q) [job setObject:[self quotedPlain:text quote:q] forKey:@"plain"];
   [_outLock lock]; [_outbox addObject:job]; [_outLock unlock];
-  LiveLog([NSString stringWithFormat:@"messaggio %@ in coda per +%@", mid, user]);
+  LiveLog([NSString stringWithFormat:@"message %@ queued for +%@", mid, user]);
   return _loggedIn || _running;
 }
 
@@ -2608,7 +2609,7 @@ static NSDictionary *EncAttrsJ(NSString *type, NSString *mediatype, NSDictionary
   NSMutableDictionary *job = [NSMutableDictionary dictionaryWithObjectsAndKeys:plain, @"plain", mid, @"mid", [NSNumber numberWithInt:0], @"stage", [NSDate date], @"t0", @"poll", @"stype", pt, @"polltype", nil];
   if ([gjid length]) [job setObject:gjid forKey:@"group"]; else [job setObject:user forKey:@"user"];
   [_outLock lock]; [_outbox addObject:job]; [_outLock unlock];
-  LiveLog([NSString stringWithFormat:@"sondaggio (%@) %@ in coda", pt, mid]);
+  LiveLog([NSString stringWithFormat:@"poll (%@) %@ queued", pt, mid]);
   return _loggedIn || _running;
 }
 - (BOOL)sendMedia:(NSDictionary *)media toUser:(NSString *)user group:(NSString *)gjid msgId:(NSString *)mid {
@@ -2642,7 +2643,7 @@ static NSDictionary *EncAttrsJ(NSString *type, NSString *mediatype, NSDictionary
     ([[media objectForKey:@"kind"] isEqualToString:@"audio"] ? @"ptt" : ([[media objectForKey:@"kind"] isEqualToString:@"video"] ? @"video" : ([[media objectForKey:@"kind"] isEqualToString:@"sticker"] ? @"sticker" : ([[media objectForKey:@"kind"] isEqualToString:@"document"] ? @"document" : @"image")))), @"mediatype", nil];
   if ([gjid length]) [job setObject:gjid forKey:@"group"]; else [job setObject:user forKey:@"user"];
   [_outLock lock]; [_outbox addObject:job]; [_outLock unlock];
-  LiveLog([NSString stringWithFormat:@"media %@ (%@, %lu byte) in coda", mid, [media objectForKey:@"kind"], (unsigned long)[[media objectForKey:@"data"] length]]);
+  LiveLog([NSString stringWithFormat:@"media %@ (%@, %lu bytes) queued", mid, [media objectForKey:@"kind"], (unsigned long)[[media objectForKey:@"data"] length]]);
   return _loggedIn || _running;
 }
 
@@ -2654,7 +2655,7 @@ static NSDictionary *EncAttrsJ(NSString *type, NSString *mediatype, NSDictionary
   if (![auth length] || ![host length]) { [self failJob:job why:WAT(@"server di upload media non disponibile")]; return; }
   NSMutableDictionary *snap = [NSMutableDictionary dictionaryWithDictionary:job];
   [_jobs removeObjectForKey:[job objectForKey:@"mid"]];
-  LiveLog([NSString stringWithFormat:@"media: upload su %@", host]);
+  LiveLog([NSString stringWithFormat:@"media: uploading to %@", host]);
   dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
     NSDictionary *mi = [snap objectForKey:@"media"]; NSString *kind = [mi objectForKey:@"kind"]; NSData *data = [mi objectForKey:@"data"];
     uint8_t mk[32]; RandBytes(mk, 32); NSData *mediaKey = [NSData dataWithBytes:mk length:32];
@@ -2705,7 +2706,7 @@ static NSDictionary *EncAttrsJ(NSString *type, NSString *mediatype, NSDictionary
       }
       [snap removeObjectForKey:@"media"];
       [snap setObject:[NSDate date] forKey:@"t0"]; [snap setObject:[NSNumber numberWithInt:0] forKey:@"stage"];
-      LiveLog(@"media caricato, invio il messaggio");
+      LiveLog(@"media uploaded, sending the message");
     }
     [self->_outLock lock]; [self->_outbox addObject:snap]; [self->_outLock unlock];
   });
@@ -2717,7 +2718,7 @@ static NSDictionary *EncAttrsJ(NSString *type, NSString *mediatype, NSDictionary
   NSMutableDictionary *job = [NSMutableDictionary dictionaryWithObjectsAndKeys:text, @"text", gjid, @"group", mid, @"mid", [NSNumber numberWithInt:0], @"stage", [NSDate date], @"t0", nil];
   if (q) [job setObject:[self quotedPlain:text quote:q] forKey:@"plain"];
   [_outLock lock]; [_outbox addObject:job]; [_outLock unlock];
-  LiveLog([NSString stringWithFormat:@"messaggio %@ in coda per il gruppo %@", mid, gjid]);
+  LiveLog([NSString stringWithFormat:@"message %@ queued for group %@", mid, gjid]);
   return _loggedIn || _running;
 }
 
@@ -2748,8 +2749,8 @@ static NSDictionary *EncAttrsJ(NSString *type, NSString *mediatype, NSDictionary
     NSTimeInterval since = -[(_lastHist ? _lastHist : _syncStart) timeIntervalSinceNow], total = -[_syncStart timeIntervalSinceNow];
     if ((_lastHist && since > 12) || (!_lastHist && since > 25) || total > 150) {
       _syncStart = nil;
-      dispatch_async(dispatch_get_main_queue(), ^{ WAStore *st = [WAStore shared]; LiveLog(@"fine sincronizzazione: salvo le chat"); [st saveNow]; st.syncing = NO; st.hideWhileSync = NO; st.syncText = nil; dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [st mergeAliasChats]; LiveLog(@"fine sincronizzazione: chat unite"); }); [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:nil]; });
-      LiveLog(@"sincronizzazione completata");
+      dispatch_async(dispatch_get_main_queue(), ^{ WAStore *st = [WAStore shared]; LiveLog(@"sync finished: saving the chats"); [st saveNow]; st.syncing = NO; st.hideWhileSync = NO; st.syncText = nil; dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [st mergeAliasChats]; LiveLog(@"sync finished: chats merged"); }); [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:nil]; });
+      LiveLog(@"sync complete");
     }
   }
   [_outLock lock]; NSArray *fresh = [_outbox copy]; [_outbox removeAllObjects]; NSArray *tasks = [_tasks copy]; [_tasks removeAllObjects]; [_outLock unlock];
@@ -2760,7 +2761,7 @@ static NSDictionary *EncAttrsJ(NSString *type, NSString *mediatype, NSDictionary
     NSMutableDictionary *rec = [_sent objectForKey:sk]; NSDate *sa = [rec objectForKey:@"sentAt"];
     if (!sa || [[rec objectForKey:@"stype"] isEqualToString:@"reaction"] || [[rec objectForKey:@"stype"] isEqualToString:@"poll"] || [rec objectForKey:@"recv"] || [rec objectForKey:@"wd"] || [[NSDate date] timeIntervalSinceDate:sa] < 25) continue;
     [rec setObject:[NSNumber numberWithBool:YES] forKey:@"wd"];
-    LiveLog([NSString stringWithFormat:@"%@: nessuna ricevuta di consegna dopo 25 s (telefono spento o messaggio non decifrato); azzero le sessioni", sk]);
+    LiveLog([NSString stringWithFormat:@"%@: no delivery receipt after 25 s (phone off or message not decrypted); resetting the sessions", sk]);
     if (![rec objectForKey:@"group"]) for (NSString *dj in [rec objectForKey:@"usedDevs"]) [[WASignal shared] forgetSession:dj];
   }
   for (NSString *k in [_jobs allKeys]) {
@@ -2783,7 +2784,7 @@ static NSString *DevJid(NSString *user, int dev, NSString *server) {
     [_pending setObject:[@"mc:" stringByAppendingString:[job objectForKey:@"mid"]] forKey:mc];
     [self sendNode:[WABinary node:@"iq" attrs:[NSDictionary dictionaryWithObjectsAndKeys:mc, @"id", @"s.whatsapp.net", @"to", @"set", @"type", @"w:m", @"xmlns", nil] content:[NSArray arrayWithObject:[WABinary node:@"media_conn" attrs:nil content:nil]]]];
     [job setObject:[NSNumber numberWithInt:1] forKey:@"stage"];
-    LiveLog(@"media: chiedo il server di upload");
+    LiveLog(@"media: asking for the upload server");
     return;
   }
   NSString *me = UserOf(_jid), *peer = [job objectForKey:@"user"];
@@ -2791,11 +2792,11 @@ static NSString *DevJid(NSString *user, int dev, NSString *server) {
     NSString *ml = [[WASignal shared] lidAliasForUser:me], *rp = [[WASignal shared] userForLid:peer];
     if (ml && [ml isEqualToString:peer]) { peer = me; }
     else if (rp) { peer = rp; }
-    if (![peer isEqualToString:[job objectForKey:@"user"]]) { [job setObject:peer forKey:@"user"]; LiveLog([NSString stringWithFormat:@"destinatario %@ risolto in %@", [job objectForKey:@"user"], peer]); }
+    if (![peer isEqualToString:[job objectForKey:@"user"]]) { [job setObject:peer forKey:@"user"]; LiveLog([NSString stringWithFormat:@"recipient %@ resolved to %@", [job objectForKey:@"user"], peer]); }
   }
   NSString *gj = [job objectForKey:@"group"];
   if ([gj isEqualToString:@"status@broadcast"]) { [_outLock lock]; NSArray *sp = sStatusParts; [_outLock unlock]; if ([sp count]) [_groupParts setObject:sp forKey:gj]; }
-  if (gj && ![_groupParts objectForKey:gj]) { [self fetchGroupInfo:gj for:[job objectForKey:@"mid"]]; [job setObject:[NSNumber numberWithInt:1] forKey:@"stage"]; LiveLog(@"gruppo: scarico i partecipanti"); return; }
+  if (gj && ![_groupParts objectForKey:gj]) { [self fetchGroupInfo:gj for:[job objectForKey:@"mid"]]; [job setObject:[NSNumber numberWithInt:1] forKey:@"stage"]; LiveLog(@"group: fetching the participants"); return; }
   NSString *iid = [self newId], *tag = [NSString stringWithFormat:@"usync:%@", [job objectForKey:@"mid"]];
   NSMutableArray *users = gj ? [NSMutableArray array] : [NSMutableArray arrayWithObject:[WABinary node:@"user" attrs:[NSDictionary dictionaryWithObject:DevJid(peer, 0, @"s.whatsapp.net") forKey:@"jid"] content:nil]];
   if (gj) {
@@ -2810,14 +2811,14 @@ static NSString *DevJid(NSString *user, int dev, NSString *server) {
   [_pending setObject:tag forKey:iid];
   [self sendNode:[WABinary node:@"iq" attrs:[NSDictionary dictionaryWithObjectsAndKeys:iid, @"id", @"s.whatsapp.net", @"to", @"get", @"type", @"usync", @"xmlns", nil] content:[NSArray arrayWithObject:us]]];
   [job setObject:[NSNumber numberWithInt:1] forKey:@"stage"];
-  LiveLog([NSString stringWithFormat:@"invio %@: cerco i dispositivi", [job objectForKey:@"mid"]]);
+  LiveLog([NSString stringWithFormat:@"sending %@: looking up the devices", [job objectForKey:@"mid"]]);
 }
 
 - (void)jobReply:(NSDictionary *)node kind:(NSString *)kind {
   NSString *mid = [kind substringFromIndex:[kind rangeOfString:@":"].location + 1];
   NSMutableDictionary *job = [_jobs objectForKey:mid]; if (!job) return;
   if ([Attr(node, @"type") isEqualToString:@"error"] && [kind hasPrefix:@"keys:"] && [[job objectForKey:@"stage"] intValue] == 2) {
-    LiveLog([NSString stringWithFormat:@"chiavi: errore %@", Attr([WABinary child:node tag:@"error"], @"code")]);
+    LiveLog([NSString stringWithFormat:@"keys: error %@", Attr([WABinary child:node tag:@"error"], @"code")]);
     int kw = [[job objectForKey:@"kwait"] intValue] - 1; [job setObject:[NSNumber numberWithInt:kw] forKey:@"kwait"];
     if (kw <= 0) [self finishJob:job];
     return;
@@ -2853,7 +2854,7 @@ static NSString *DevJid(NSString *user, int dev, NSString *server) {
   [job setObject:devs forKey:@"peerDevs"]; [job setObject:[NSArray array] forKey:@"myDevs"];
   NSMutableArray *need = [NSMutableArray array];
   for (NSString *j in devs) if (![[WASignal shared] group:[job objectForKey:@"group"] alreadySentKeyTo:j] && ![[WASignal shared] hasSessionWith:j]) [need addObject:j];
-  LiveLog([NSString stringWithFormat:@"gruppo: %lu dispositivi, %lu senza sessione", (unsigned long)[devs count], (unsigned long)[need count]]);
+  LiveLog([NSString stringWithFormat:@"group: %lu devices, %lu without a session", (unsigned long)[devs count], (unsigned long)[need count]]);
   if (![need count]) { [self finishJob:job]; return; }
   [self requestKeys:need job:job];
 }
@@ -2873,7 +2874,7 @@ static NSString *DevJid(NSString *user, int dev, NSString *server) {
     if (![gid isEqualToString:@"status@broadcast"] && [[WASignal shared] group:gid alreadySentKeyTo:j]) continue;     // status: the server has no member list, so EVERY device must be in <participants> each time (ack count=0 otherwise)
     NSString *type = nil, *e2 = nil;
     NSData *ct = [[WASignal shared] encrypt:wrap->d to:j type:&type error:&e2];
-    if (!ct) { LiveLog([NSString stringWithFormat:@"gruppo: chiave per %@ non inviata: %@", j, e2 ? e2 : @"?"]); continue; }
+    if (!ct) { LiveLog([NSString stringWithFormat:@"group: key for %@ not sent: %@", j, e2 ? e2 : @"?"]); continue; }
     if ([type isEqualToString:@"pkmsg"]) needIdentity = YES;
     [sentOK addObject:j];
     [parts addObject:[WABinary node:@"to" attrs:[NSDictionary dictionaryWithObject:j forKey:@"jid"]
@@ -2893,7 +2894,7 @@ static NSString *DevJid(NSString *user, int dev, NSString *server) {
     if ([job objectForKey:@"polltype"]) [content addObject:[WABinary node:@"meta" attrs:[NSDictionary dictionaryWithObject:[job objectForKey:@"polltype"] forKey:@"polltype"] content:nil]];
     [self sendNode:[WABinary node:@"message" attrs:ma content:content]]; }
   [job setObject:[NSNumber numberWithInt:3] forKey:@"stage"];
-  LiveLog([NSString stringWithFormat:@"inviato al gruppo %@ (%@): chiave a %lu dispositivi", gid, mid, (unsigned long)[parts count]]);
+  LiveLog([NSString stringWithFormat:@"sent to group %@ (%@): key to %lu devices", gid, mid, (unsigned long)[parts count]]);
 }
 
 - (void)jobGotDevices:(NSDictionary *)node job:(NSMutableDictionary *)job {
@@ -2915,7 +2916,7 @@ static NSString *DevJid(NSString *user, int dev, NSString *server) {
   }
   if (![peerDevs count] && !([peer isEqualToString:me] && [myDevs count])) { [self failJob:job why:WAT(@"il destinatario non risulta su WhatsApp (nessun dispositivo)")]; return; }
   [job setObject:peerDevs forKey:@"peerDevs"]; [job setObject:myDevs forKey:@"myDevs"];
-  LiveLog([NSString stringWithFormat:@"dispositivi: destinatario %lu, miei %lu", (unsigned long)[peerDevs count], (unsigned long)[myDevs count]]);
+  LiveLog([NSString stringWithFormat:@"devices: recipient %lu, mine %lu", (unsigned long)[peerDevs count], (unsigned long)[myDevs count]]);
   NSMutableArray *need = [NSMutableArray array];
   for (NSString *j in [peerDevs arrayByAddingObjectsFromArray:myDevs]) if (![[WASignal shared] hasSessionWith:j]) [need addObject:j];
   if (![need count]) { [self finishJob:job]; return; }
@@ -2933,20 +2934,20 @@ static NSString *DevJid(NSString *user, int dev, NSString *server) {
   [job setObject:[NSNumber numberWithInt:1] forKey:@"kwait"];
   [job setObject:[NSDate date] forKey:@"kt"];
   [job setObject:need forKey:@"kneed"];
-  LiveLog([NSString stringWithFormat:@"scarico le chiavi di %lu dispositivi", (unsigned long)[need count]]);
+  LiveLog([NSString stringWithFormat:@"fetching the keys of %lu devices", (unsigned long)[need count]]);
 }
 
 // key iq unanswered: after 6 s ask device by device, after 14 s send with the sessions we already have
 - (void)keyWatchdog:(NSMutableDictionary *)job {
   if ([[job objectForKey:@"stage"] intValue] != 2) return;
   NSTimeInterval el = [[NSDate date] timeIntervalSinceDate:[job objectForKey:@"kt"]];
-  if (el > 14) { LiveLog(@"chiavi non arrivate: invio con le sessioni gia' attive"); [self finishJob:job]; return; }
+  if (el > 14) { LiveLog(@"keys did not arrive: sending with the sessions already open"); [self finishJob:job]; return; }
   if (el > 6 && ![job objectForKey:@"kretry"]) {
     [job setObject:@"1" forKey:@"kretry"];
     NSMutableArray *left = [NSMutableArray array];
     for (NSString *j in [job objectForKey:@"kneed"]) if (![[WASignal shared] hasSessionWith:j]) [left addObject:j];
     if (![left count]) { [self finishJob:job]; return; }
-    LiveLog([NSString stringWithFormat:@"nessuna risposta alle chiavi: riprovo una per una (%lu)", (unsigned long)[left count]]);
+    LiveLog([NSString stringWithFormat:@"no answer for the keys: retrying one by one (%lu)", (unsigned long)[left count]]);
     int n = 0;
     for (NSString *j in left) {
       if (n++ >= 8) break;
@@ -2966,17 +2967,17 @@ static NSData *NodeData(NSDictionary *n) { id c = [n objectForKey:@"content"]; r
   NSDictionary *list = [WABinary child:node tag:@"list"]; int ok = 0;
   for (NSDictionary *u in [WABinary children:list tag:@"user"]) {
     NSString *jid = Attr(u, @"jid");
-    if ([WABinary child:u tag:@"error"]) { LiveLog([NSString stringWithFormat:@"chiavi di %@: errore %@", jid, Attr([WABinary child:u tag:@"error"], @"code")]); continue; }
+    if ([WABinary child:u tag:@"error"]) { LiveLog([NSString stringWithFormat:@"keys of %@: error %@", jid, Attr([WABinary child:u tag:@"error"], @"code")]); continue; }
     NSDictionary *sk = [WABinary child:u tag:@"skey"], *k = [WABinary child:u tag:@"key"];
     NSData *ident = NodeData([WABinary child:u tag:@"identity"]), *reg = NodeData([WABinary child:u tag:@"registration"]);
     NSData *spk = NodeData([WABinary child:sk tag:@"value"]), *sig = NodeData([WABinary child:sk tag:@"signature"]), *sid = NodeData([WABinary child:sk tag:@"id"]);
     NSData *pk = NodeData([WABinary child:k tag:@"value"]), *pid = NodeData([WABinary child:k tag:@"id"]);
-    if (!ident || !spk || !sig || !sid) { LiveLog([NSString stringWithFormat:@"chiavi di %@ incomplete", jid]); continue; }
+    if (!ident || !spk || !sig || !sid) { LiveLog([NSString stringWithFormat:@"keys of %@ incomplete", jid]); continue; }
     NSString *err = [[WASignal shared] startSessionWith:jid registrationId:BEUInt(reg) identity:ident signedPreKeyId:BEUInt(sid) signedPreKey:spk signature:sig
                                                preKeyId:(pk && pid) ? (int)BEUInt(pid) : -1 preKey:pk];
-    if (err) LiveLog([NSString stringWithFormat:@"sessione con %@ fallita: %@", jid, err]); else ok++;
+    if (err) LiveLog([NSString stringWithFormat:@"session with %@ failed: %@", jid, err]); else ok++;
   }
-  LiveLog([NSString stringWithFormat:@"sessioni create: %d", ok]);
+  LiveLog([NSString stringWithFormat:@"sessions created: %d", ok]);
   int kw = [[job objectForKey:@"kwait"] intValue] - 1; [job setObject:[NSNumber numberWithInt:kw] forKey:@"kwait"];
   if ([[job objectForKey:@"stage"] intValue] == 2 && (kw <= 0 || ok > 0 && ![job objectForKey:@"kretry"])) [self finishJob:job];
 }
@@ -3000,7 +3001,7 @@ static NSData *MsgConversation(NSString *text) { PBW *m = [PBW new]; [m bytes:1 
     for (NSString *j in (pass == 0 ? peerDevs : myDevs)) {
       NSString *type = nil, *err = nil;
       NSData *ct = [[WASignal shared] encrypt:(pass == 0 ? plain : dsm->d) to:j type:&type error:&err];
-      if (!ct) { LiveLog([NSString stringWithFormat:@"cifratura per %@ fallita: %@", j, err ? err : @"?"]); continue; }
+      if (!ct) { LiveLog([NSString stringWithFormat:@"encryption for %@ failed: %@", j, err ? err : @"?"]); continue; }
       if ([type isEqualToString:@"pkmsg"]) needIdentity = YES;
       [all addObject:j];
       [parts addObject:[WABinary node:@"to" attrs:[NSDictionary dictionaryWithObject:j forKey:@"jid"]
@@ -3025,10 +3026,10 @@ static NSData *MsgConversation(NSString *text) { PBW *m = [PBW new]; [m bytes:1 
   if ([job objectForKey:@"edit"]) [sa setObject:[job objectForKey:@"edit"] forKey:@"edit"];
   if ([job objectForKey:@"polltype"]) [content addObject:[WABinary node:@"meta" attrs:[NSDictionary dictionaryWithObject:[job objectForKey:@"polltype"] forKey:@"polltype"] content:nil]];
   NSDictionary *stanza = [WABinary node:@"message" attrs:sa content:content];
-  if ([[job objectForKey:@"stype"] isEqualToString:@"reaction"] || [[job objectForKey:@"stype"] isEqualToString:@"poll"]) LiveLog([NSString stringWithFormat:@"%@ %@: stanza a %@ (%lu dispositivi)", [job objectForKey:@"stype"], mid, peerJid, (unsigned long)[all count]]);
+  if ([[job objectForKey:@"stype"] isEqualToString:@"reaction"] || [[job objectForKey:@"stype"] isEqualToString:@"poll"]) LiveLog([NSString stringWithFormat:@"%@ %@: room for %@ (%lu devices)", [job objectForKey:@"stype"], mid, peerJid, (unsigned long)[all count]]);
   [self sendNode:stanza];
   [job setObject:[NSNumber numberWithInt:3] forKey:@"stage"];
-  LiveLog([NSString stringWithFormat:@"inviato %@ a %lu dispositivi%@", mid, (unsigned long)[parts count], needIdentity ? @" (con device-identity)" : @""]);
+  LiveLog([NSString stringWithFormat:@"sent %@ to %lu devices%@", mid, (unsigned long)[parts count], needIdentity ? @" (with device-identity)" : @""]);
 }
 
 - (void)markState:(WAMsgState)st forId:(NSString *)mid {
@@ -3043,9 +3044,9 @@ static NSData *MsgConversation(NSString *text) { PBW *m = [PBW new]; [m bytes:1 
   if (Attr(node, @"error")) {
     NSString *pu = [job objectForKey:@"user"]; NSString *la = [pu length] ? [[WASignal shared] lidAliasForUser:pu] : nil;
     NSMutableDictionary *rec = [_sent objectForKey:mid];
-    LiveLog([NSString stringWithFormat:@"ack con errore: %@", [self attrSummary:node]]);
+    LiveLog([NSString stringWithFormat:@"ack with error: %@", [self attrSummary:node]]);
     if (rec && ![job objectForKey:@"fresh"] && !(la && ![job objectForKey:@"toLid"])) {      // second chance: drop the old sessions and start from fresh keys
-      LiveLog(@"errore dal server: azzero le sessioni e riprovo con chiavi nuove");
+      LiveLog(@"server error: resetting the sessions and retrying with new keys");
       for (NSString *dj in [rec objectForKey:@"usedDevs"]) [[WASignal shared] forgetSession:dj];
       NSMutableDictionary *nj = [NSMutableDictionary dictionaryWithDictionary:rec];
       [nj setObject:[NSNumber numberWithInt:0] forKey:@"stage"]; [nj setObject:[NSDate date] forKey:@"t0"]; [nj setObject:@"1" forKey:@"fresh"];
@@ -3053,7 +3054,7 @@ static NSData *MsgConversation(NSString *text) { PBW *m = [PBW new]; [m bytes:1 
       return;
     }
     if (rec && la && ![job objectForKey:@"toLid"]) {                      // retry once addressing the chat by LID
-      LiveLog([NSString stringWithFormat:@"il server ha rifiutato (errore %@): riprovo con l'indirizzo LID", Attr(node, @"error")]);
+      LiveLog([NSString stringWithFormat:@"the server refused (error %@): retrying with the LID address", Attr(node, @"error")]);
       NSMutableDictionary *nj = [NSMutableDictionary dictionaryWithDictionary:rec];
       [nj setObject:[NSNumber numberWithInt:0] forKey:@"stage"]; [nj setObject:[NSDate date] forKey:@"t0"]; [nj setObject:@"1" forKey:@"toLid"];
       [_jobs removeObjectForKey:mid]; [_outLock lock]; [_outbox addObject:nj]; [_outLock unlock];
@@ -3061,7 +3062,7 @@ static NSData *MsgConversation(NSString *text) { PBW *m = [PBW new]; [m bytes:1 
     }
     [self failJob:job why:[NSString stringWithFormat:WAT(@"il server ha rifiutato il messaggio (errore %@)"), Attr(node, @"error")]]; return;
   }
-  LiveLog([NSString stringWithFormat:@"server ha ricevuto %@ (ack: %@)", mid, [self attrSummary:node]]);
+  LiveLog([NSString stringWithFormat:@"server received %@ (ack: %@)", mid, [self attrSummary:node]]);
   { NSMutableDictionary *rec = [_sent objectForKey:mid]; if (rec) [rec setObject:[NSDate date] forKey:@"sentAt"]; }
   [self markState:WAMsgSent forId:mid];
   [_jobs removeObjectForKey:mid];
@@ -3072,7 +3073,7 @@ static NSData *MsgConversation(NSString *text) { PBW *m = [PBW new]; [m bytes:1 
   LiveLog([NSString stringWithFormat:@"receipt: %@", [self attrSummary:node]]);
   if ([type isEqualToString:@"retry"]) {
     NSDictionary *rn = [WABinary child:node tag:@"retry"];
-    LiveLog([NSString stringWithFormat:@"il destinatario NON ha decifrato: retry (%@)", [self attrSummary:rn]]);
+    LiveLog([NSString stringWithFormat:@"the recipient could NOT decrypt: retry (%@)", [self attrSummary:rn]]);
     [self handleRetryReceipt:node]; return;
   }
   WAMsgState st = WAMsgDelivered;
@@ -3085,7 +3086,7 @@ static NSData *MsgConversation(NSString *text) { PBW *m = [PBW new]; [m bytes:1 
   for (NSDictionary *it in [WABinary children:lst tag:@"item"]) if (Attr(it, @"id")) [ids addObject:Attr(it, @"id")];
   { NSString *par = Attr(node, @"participant"); if ([par length]) { NSString *ph = ResolvePhone(par, Attr(node, @"participant_pn")); BOOL rd = st == WAMsgRead; if ([ph length]) { NSArray *cp = [NSArray arrayWithArray:ids]; dispatch_async(dispatch_get_main_queue(), ^{ for (NSString *i in cp) [[WAStore shared] noteReceiptFor:i phone:ph read:rd]; }); } } }
   for (NSString *i in ids) { [self markState:st forId:i]; [_jobs removeObjectForKey:i]; [[_sent objectForKey:i] setObject:[NSNumber numberWithBool:YES] forKey:@"recv"]; }
-  if ([ids count]) LiveLog([NSString stringWithFormat:@"ricevuta %@ per %lu messaggi", type ? type : @"consegna", (unsigned long)[ids count]]);
+  if ([ids count]) LiveLog([NSString stringWithFormat:@"receipt %@ for %lu messages", type ? type : @"delivery", (unsigned long)[ids count]]);
 }
 
 // First ref lives 60 s, each following one 20 s (same cadence as WhatsApp Web). Call from any thread.

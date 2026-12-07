@@ -53,10 +53,10 @@ static BOOL sWanted = NO;
   [s setActive:YES error:NULL];
   NSURL *u = [NSURL fileURLWithPath:[WAKeepAlive silencePath]];
   sPlayer = [[AVAudioPlayer alloc] initWithContentsOfURL:u error:&e];
-  if (!sPlayer) { [WAPairing appendLog:@"background: audio silenzioso non avviato"]; return; }
+  if (!sPlayer) { [WAPairing appendLog:@"background: silent audio not started"]; return; }
   sPlayer.delegate = self; sPlayer.numberOfLoops = -1; sPlayer.volume = 0.0;
   [sPlayer prepareToPlay]; [sPlayer play];
-  [WAPairing appendLog:@"background: connessione mantenuta attiva"];
+  [WAPairing appendLog:@"background: connection kept alive"];
   [sWatch invalidate];
   sWatch = [NSTimer scheduledTimerWithTimeInterval:45 target:self selector:@selector(check) userInfo:nil repeats:YES];
 }

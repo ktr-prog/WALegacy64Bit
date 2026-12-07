@@ -75,3 +75,7 @@ UIView *WATitleHeader(NSString *title, UIView *below, CGFloat width);   // a big
 void WATopShade(UIViewController *vc, BOOL show);                     // black fade under the status bar while a bar-less list scrolls
 UIButton *WATitleHeaderButton(UIView *header, NSString *title, id target, SEL action);   // green text button on the right of the big title
 void WASetTabReserve(UITabBar *tb, CGFloat r);   // keep room on the right of the tab capsule
+
+@protocol WAHidesNavBar
+- (BOOL)waHidesNavBar;   // view controllers that draw their own title (the nav bar stays hidden)
+@end

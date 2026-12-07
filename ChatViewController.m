@@ -369,6 +369,7 @@ static NSString *DocMimeFor(NSString *name) {
 @end
 
 @implementation ChatViewController {
+  BOOL _shownOnce;                                              // back from a photo / profile: keep the reading position
   NSUInteger _winLimit, _winLastN; BOOL _winLoading;          // only the newest messages are laid out at first: opening a long chat was slow
   UIImageView *_wpView;
   WAMessage *_editTarget; UIView *_searchBox; UISearchBar *_sbar; NSArray *_hits; NSInteger _hitPos;
@@ -510,6 +511,7 @@ static BOOL SameRun(WAMessage *a, WAMessage *b) {
   if (@available(iOS 11.0, *)) _table.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
   _table.keyboardDismissMode = UIScrollViewKeyboardDismissModeNone;            // reading never closes it: only a downward drag that starts at the input row      // drag the chat down: the keyboard follows and closes   // layoutChat sets the insets: bubbles scroll under the glass
   _table.dataSource = self; _table.delegate = self;
+  _table.estimatedRowHeight = 0; _table.estimatedSectionHeaderHeight = 0; _table.estimatedSectionFooterHeight = 0;   // exact heights: estimates made the chat jump while media loaded
   [self.view addSubview:_table];
 
   UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(longPress:)];
@@ -815,9 +817,12 @@ static UIImage *SearchGlyph(void) {
   [self updateHeader];
   [_statusTimer invalidate];
   _statusTimer = [NSTimer scheduledTimerWithTimeInterval:20 target:self selector:@selector(refreshStatus) userInfo:nil repeats:YES];
-  [self layoutChat];
-  [_table reloadData];
-  [self scrollBottom:NO];
+  { CGPoint keep = _table.contentOffset;
+    [self layoutChat];
+    [_table reloadData];
+    if (!_shownOnce) [self scrollBottom:NO];                                      // only when the chat opens, not when coming back to it
+    else { [_table layoutIfNeeded]; CGFloat maxY = MAX(-_table.contentInset.top, _table.contentSize.height + _table.contentInset.bottom - _table.bounds.size.height); keep.y = MIN(keep.y, maxY); _table.contentOffset = keep; }
+    _shownOnce = YES; }
   [self checkUnknownContact];
   [self updateBlockedBar];
   [[NSNotificationCenter defaultCenter] removeObserver:self name:WAPresenceChanged object:nil];
@@ -838,7 +843,8 @@ static UIImage *SearchGlyph(void) {
   [self.view endEditing:YES];                                                  // the keyboard leaves with the chat (no keyboard sliding over the list)
   [_field resignFirstResponder];
   [super viewWillDisappear:animated];
-  if (![self.navigationController.topViewController isKindOfClass:[ChatViewController class]]) [self.navigationController setNavigationBarHidden:NO animated:animated];
+  UIViewController *nextTop = self.navigationController.topViewController;       // the lists draw their own big title: no bar flashing in while swiping back
+  if (![nextTop isKindOfClass:[ChatViewController class]] && ![nextTop respondsToSelector:@selector(waHidesNavBar)]) [self.navigationController setNavigationBarHidden:NO animated:animated];
   if ([[WAStore shared].openChatId isEqualToString:_chat.chatId]) [WAStore shared].openChatId = nil;
   [_statusTimer invalidate]; _statusTimer = nil;
   [[NSNotificationCenter defaultCenter] removeObserver:self name:WAPresenceChanged object:nil];
@@ -1024,10 +1030,20 @@ static UIImage *SearchGlyph(void) {
   CGRect kf = [[u objectForKey:UIKeyboardFrameEndUserInfoKey] CGRectValue];
   kf = [self.view.window convertRect:kf fromWindow:nil];
   kf = [self.view convertRect:kf fromView:nil];
-  _kbOver = [n.name isEqualToString:UIKeyboardWillHideNotification] ? 0 : MAX(0, self.view.bounds.size.height - kf.origin.y);
+  CGFloat newOver = [n.name isEqualToString:UIKeyboardWillHideNotification] ? 0 : MAX(0, self.view.bounds.size.height - kf.origin.y);
+  if (fabs(newOver - _kbOver) < 0.5 && [n.name isEqualToString:UIKeyboardWillShowNotification]) return;
+  _kbOver = newOver;
   NSTimeInterval d = [[u objectForKey:UIKeyboardAnimationDurationUserInfoKey] doubleValue];
-  [UIView animateWithDuration:d animations:^{ [self layoutChat]; }];
-  [self scrollBottom:NO];
+  UIViewAnimationCurve cv = (UIViewAnimationCurve)[[u objectForKey:UIKeyboardAnimationCurveUserInfoKey] integerValue];
+  // the messages move up with the keyboard by exactly its height, like Messages: no jump to the end
+  CGFloat oldBottom = _table.contentInset.bottom; CGPoint o = _table.contentOffset;
+  [UIView animateWithDuration:d delay:0 options:(UIViewAnimationOptions)(cv << 16) | UIViewAnimationOptionBeginFromCurrentState animations:^{
+    [self layoutChat];
+    CGFloat delta = self->_table.contentInset.bottom - oldBottom;
+    CGFloat maxY = MAX(-self->_table.contentInset.top, self->_table.contentSize.height + self->_table.contentInset.bottom - self->_table.bounds.size.height);
+    CGPoint no = CGPointMake(o.x, MAX(-self->_table.contentInset.top, MIN(maxY, o.y + delta)));
+    self->_table.contentOffset = no;
+  } completion:nil];
 }
 
 static BOOL sSwipeDeleting;
@@ -1173,8 +1189,13 @@ static BOOL sSwipeDeleting;
   if (m) [c configure:m width:t.bounds.size.width];
   // an old photo / video / voice note from the history: fetched now that it is on screen (or read from Documents/Media)
   NSArray *parts = (m.kind == WAKindAlbum) ? m.albumItems : (m ? [NSArray arrayWithObject:m] : nil);
+  // also any photo whose earlier download stopped half-way (mine from the phone too): tried again on sight, at most every 30 s
+  static NSMutableDictionary *sTried; if (!sTried) sTried = [NSMutableDictionary dictionary];
   for (WAMessage *pm in parts)
-    if (pm.pendingDl && !pm.dlBusy && ![pm.mediaFile length] && [[pm.pendingDl objectForKey:@"lazy"] boolValue] && [WAPairing live]) {
+    if (pm.pendingDl && !pm.dlBusy && ![pm.mediaFile length] && [WAPairing live]) {
+      NSString *tk = [NSString stringWithFormat:@"%p", pm]; NSDate *last = [sTried objectForKey:tk];
+      if (last && [[NSDate date] timeIntervalSinceDate:last] < 30) continue;
+      [sTried setObject:[NSDate date] forKey:tk];
       NSMutableDictionary *md = [NSMutableDictionary dictionaryWithDictionary:pm.pendingDl]; [md removeObjectForKey:@"lazy"];
       [[WAPairing live] startMediaDownload:pm chat:_chat media:md];
     }
@@ -1267,8 +1288,7 @@ static BOOL Owned(WAChat *c, WAMessage *m) { return m.kind == WAKindAlbum ? ([m.
     if (url && ![[UIApplication sharedApplication] openURL:url]) [WAUI alert:WAT(@"Could not open Maps.")];
   } else if (m.kind == WAKindImage && [m.videoPath length]) {
     if (![[NSFileManager defaultManager] fileExistsAtPath:m.videoPath]) { [WAUI alert:WAT(@"Video non disponibile.")]; return; }
-    MPMoviePlayerViewController *mv = [[MPMoviePlayerViewController alloc] initWithContentURL:[NSURL fileURLWithPath:m.videoPath]];
-    [self presentMoviePlayerViewControllerAnimated:mv];
+    [WAVideoPlayer play:m.videoPath from:self];
   } else if (m.kind == WAKindDocument) {
     NSString *fp = [m docFullPath];
     if (!fp) { [[WAPairing live] downloadDocument:m chat:_chat]; return; }
@@ -1734,29 +1754,41 @@ static UIView *sPanel; static UILabel *sTimeLbl; static UIButton *sPauseBtn, *sO
   if (_rec) [self showRecPanel];
 }
 
+static UIImage *RecGlyph(BOOL pause) {                                            // pause bars / play triangle, white
+  UIGraphicsBeginImageContextWithOptions(CGSizeMake(16, 16), NO, 0);
+  [[UIColor whiteColor] setFill];
+  if (pause) { [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(3, 2, 3.6, 12) cornerRadius:1.2] fill]; [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(9.4, 2, 3.6, 12) cornerRadius:1.2] fill]; }
+  else { UIBezierPath *t = [UIBezierPath bezierPath]; [t moveToPoint:CGPointMake(4, 2)]; [t addLineToPoint:CGPointMake(4, 14)]; [t addLineToPoint:CGPointMake(14, 8)]; [t closePath]; [t fill]; }
+  UIImage *i = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext(); return i;
+}
+static NSMutableArray *sLevels;
+
+// Recording panel in the Messages look: trash on the left, a glass capsule with the red dot, the time and the live
+// sound level, then pause and the green send button.
 - (void)showRecPanel {
-  sOnce = NO; sPausedRec = NO;
-  CGFloat w = _bar.bounds.size.width, h = _bar.bounds.size.height;
+  sOnce = NO; sPausedRec = NO; sLevels = [NSMutableArray array];
+  CGFloat w = _bar.bounds.size.width, h = _bar.bounds.size.height, d = 36, cy = (h - d) / 2;
   sPanel = [[UIView alloc] initWithFrame:_bar.bounds]; sPanel.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-  sPanel.backgroundColor = WA_RGB(214, 220, 230);
-  { CAGradientLayer *gl = [CAGradientLayer layer]; gl.frame = CGRectMake(0, 0, 2000, h); sPanel.clipsToBounds = YES; gl.colors = [NSArray arrayWithObjects:(id)[WA_RGB(246, 249, 253) CGColor], (id)[WA_RGB(196, 206, 220) CGColor], nil];
-    [sPanel.layer addSublayer:gl];
-    UIView *pill = [[UIView alloc] initWithFrame:CGRectMake(54, (h - 28) / 2, 74, 28)]; pill.backgroundColor = [UIColor colorWithWhite:1 alpha:0.75]; pill.layer.cornerRadius = 14;
-    pill.layer.borderWidth = 1; pill.layer.borderColor = [WA_RGB(160, 170, 186) CGColor]; [sPanel addSubview:pill]; }
-  UIButton *tr = [WAUI glossyButton:@"" top:WA_RGB(252, 214, 210) bottom:WA_RGB(226, 120, 112) border:WA_RGB(170, 70, 62) frame:CGRectMake(8, (h - 32) / 2, 40, 32)];
-  [tr setImage:[WAUI trashIcon:22 color:[UIColor whiteColor]] forState:UIControlStateNormal];
+  sPanel.backgroundColor = [UIColor blackColor];
+  UIButton *tr = WAGlassButton(CGRectMake(8, cy, d, d), [WAUI trashIcon:18 color:WA_RGB(255, 69, 58)]);
   [tr addTarget:self action:@selector(recTrash) forControlEvents:UIControlEventTouchUpInside]; [sPanel addSubview:tr];
-  UIView *dot = [[UIView alloc] initWithFrame:CGRectMake(66, h / 2 - 5, 10, 10)]; dot.layer.cornerRadius = 5; dot.backgroundColor = WA_RGB(214, 40, 32); dot.tag = 77; [sPanel addSubview:dot];
-  sTimeLbl = [[UILabel alloc] initWithFrame:CGRectMake(80, 0, 46, h)]; sTimeLbl.backgroundColor = [UIColor clearColor]; sTimeLbl.font = [UIFont boldSystemFontOfSize:15]; sTimeLbl.textColor = WA_RGB(40, 44, 52); sTimeLbl.text = @"0:00"; [sPanel addSubview:sTimeLbl];
-  sPauseBtn = [WAUI glossyButton:WAT(@"Pausa") top:WA_RGB(252, 252, 253) bottom:WA_RGB(214, 218, 224) border:WA_RGB(150, 156, 166) frame:CGRectMake(w - 148, (h - 32) / 2, 80, 32)];
-  sPauseBtn.titleLabel.font = [UIFont boldSystemFontOfSize:13]; sPauseBtn.contentEdgeInsets = UIEdgeInsetsMake(0, 2, 0, 2); [sPauseBtn setTitleColor:[UIColor blackColor] forState:UIControlStateNormal]; [sPauseBtn setTitleShadowColor:[UIColor whiteColor] forState:UIControlStateNormal];
-  sPauseBtn.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin; [sPauseBtn addTarget:self action:@selector(recPause) forControlEvents:UIControlEventTouchUpInside]; [sPanel addSubview:sPauseBtn];
-  UIButton *sd = [WAUI glossyButton:WAT(@"Invia") top:WA_RGB(150, 226, 130) bottom:WA_RGB(52, 168, 64) border:WA_RGB(30, 120, 40) frame:CGRectMake(w - 60, (h - 32) / 2, 54, 32)];
-  sd.contentEdgeInsets = UIEdgeInsetsZero; sd.titleLabel.font = [UIFont boldSystemFontOfSize:15];
+  UIButton *sd = [UIButton buttonWithType:UIButtonTypeCustom]; sd.frame = CGRectMake(w - 8 - d, cy, d, d);
+  { UIGraphicsBeginImageContextWithOptions(CGSizeMake(d, d), NO, 0); [WAGreen() setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, d, d)] fill];
+    UIImage *disc = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext(); [sd setBackgroundImage:disc forState:UIControlStateNormal]; }
+  [sd setImage:WASendGlyph(18) forState:UIControlStateNormal];
   sd.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin; [sd addTarget:self action:@selector(recSend) forControlEvents:UIControlEventTouchUpInside]; [sPanel addSubview:sd];
+  sPauseBtn = WAGlassButton(CGRectMake(w - 8 - d - 8 - d, cy, d, d), RecGlyph(YES));
+  sPauseBtn.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin; [sPauseBtn addTarget:self action:@selector(recPause) forControlEvents:UIControlEventTouchUpInside]; [sPanel addSubview:sPauseBtn];
+  CGFloat gx = 8 + d + 8, gw = w - gx - (8 + d + 8 + d + 8);
+  UIView *cap = WAGlassView(CGRectMake(gx, cy, gw, d), d / 2); cap.autoresizingMask = UIViewAutoresizingFlexibleWidth; [sPanel addSubview:cap];
+  UIView *dot = [[UIView alloc] initWithFrame:CGRectMake(gx + 14, h / 2 - 4.5f, 9, 9)]; dot.layer.cornerRadius = 4.5f; dot.backgroundColor = WA_RGB(255, 69, 58); dot.tag = 77; [sPanel addSubview:dot];
+  sTimeLbl = [[UILabel alloc] initWithFrame:CGRectMake(gx + 30, 0, 44, h)]; sTimeLbl.backgroundColor = [UIColor clearColor];
+  sTimeLbl.font = [UIFont monospacedDigitSystemFontOfSize:15 weight:UIFontWeightMedium]; sTimeLbl.textColor = [UIColor whiteColor]; sTimeLbl.text = @"0:00"; [sPanel addSubview:sTimeLbl];
+  UIView *lv = [[UIView alloc] initWithFrame:CGRectMake(gx + 78, cy + 6, MAX(10, gw - 78 - 14), d - 12)]; lv.tag = 78; lv.clipsToBounds = YES; lv.userInteractionEnabled = NO;
+  lv.autoresizingMask = UIViewAutoresizingFlexibleWidth; [sPanel addSubview:lv];
   sPanel.alpha = 0; [_bar addSubview:sPanel];
   [UIView animateWithDuration:0.18 animations:^{ sPanel.alpha = 1; }];
-  [sTick invalidate]; sTick = [NSTimer scheduledTimerWithTimeInterval:0.25 target:self selector:@selector(recTick) userInfo:nil repeats:YES];
+  [sTick invalidate]; sTick = [NSTimer scheduledTimerWithTimeInterval:0.08 target:self selector:@selector(recTick) userInfo:nil repeats:YES];
 }
 
 - (void)hideRecPanel {
@@ -1768,13 +1800,28 @@ static UIView *sPanel; static UILabel *sTimeLbl; static UIButton *sPauseBtn, *sO
 - (void)recTick {
   if (!_rec) return;
   int s = (int)_rec.currentTime; sTimeLbl.text = [NSString stringWithFormat:@"%d:%02d", s / 60, s % 60];
-  UIView *dot = [sPanel viewWithTag:77]; dot.alpha = sPausedRec ? 0.3 : ((s * 4 + (int)(_rec.currentTime * 4)) % 2 ? 1.0 : 0.35);
+  UIView *dot = [sPanel viewWithTag:77]; dot.alpha = sPausedRec ? 0.3 : ((int)(_rec.currentTime * 2) % 2 ? 1.0 : 0.4);
+  UIView *lv = [sPanel viewWithTag:78]; if (!lv) return;
+  float lvl = 0;
+  if (!sPausedRec) { [_rec updateMeters]; float db = [_rec averagePowerForChannel:0]; lvl = MAX(0.0f, MIN(1.0f, (db + 50) / 45)); }
+  if (sPausedRec) return;
+  [sLevels addObject:[NSNumber numberWithFloat:lvl]];
+  NSUInteger n = (NSUInteger)(lv.bounds.size.width / 4.5f);
+  while ([sLevels count] > n) [sLevels removeObjectAtIndex:0];
+  while ([lv.subviews count] < n) { UIView *b = [[UIView alloc] init]; b.backgroundColor = [UIColor colorWithWhite:1 alpha:0.85f]; b.layer.cornerRadius = 1.25f; [lv addSubview:b]; }
+  CGFloat H = lv.bounds.size.height; NSUInteger i, off = n - [sLevels count];             // newest on the right, scrolling left like Messages
+  for (i = 0; i < [lv.subviews count]; i++) {
+    UIView *b = [lv.subviews objectAtIndex:i];
+    if (i < off || i >= n) { b.hidden = YES; continue; }
+    CGFloat v = [[sLevels objectAtIndex:i - off] floatValue], bh = MAX(3, H * v);
+    b.hidden = NO; b.frame = CGRectMake(i * 4.5f, (H - bh) / 2, 2.5f, bh);
+  }
 }
 
 - (void)recPause {
   if (!_rec) return;
-  if (sPausedRec) { [_rec record]; sPausedRec = NO; [sPauseBtn setTitle:WAT(@"Pausa") forState:UIControlStateNormal]; }
-  else { [_rec pause]; sPausedRec = YES; [sPauseBtn setTitle:WAT(@"Riprendi") forState:UIControlStateNormal]; }
+  if (sPausedRec) { [_rec record]; sPausedRec = NO; [sPauseBtn setImage:RecGlyph(YES) forState:UIControlStateNormal]; }
+  else { [_rec pause]; sPausedRec = YES; [sPauseBtn setImage:RecGlyph(NO) forState:UIControlStateNormal]; }
 }
 
 - (void)recOnce {
@@ -1797,8 +1844,8 @@ static CGFloat sRecX = 0; static BOOL sRecCancel = NO; static UILabel *sRecHint 
     [self startRec];
     if (_rec) {
       if (!sRecHint) { sRecHint = [[UILabel alloc] init]; sRecHint.backgroundColor = [UIColor clearColor]; sRecHint.font = [UIFont boldSystemFontOfSize:14]; sRecHint.textAlignment = NSTextAlignmentCenter; }
-      sRecHint.font = [UIFont boldSystemFontOfSize:14]; sRecHint.frame = CGRectMake(14, 8, _bar.bounds.size.width - 70, 28); sRecHint.text = WAT(@"\u25C0  Scorri a sinistra per annullare"); sRecHint.textColor = WA_RGB(90, 96, 108);
-      sRecHint.transform = CGAffineTransformIdentity; sRecHint.alpha = 1; sRecHint.backgroundColor = [UIColor colorWithWhite:1 alpha:0.92];
+      sRecHint.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium]; sRecHint.frame = CGRectMake(14, 8, _bar.bounds.size.width - 70, 28); sRecHint.text = WAT(@"\u25C0  Scorri a sinistra per annullare"); sRecHint.textColor = [UIColor colorWithWhite:1 alpha:0.75f];
+      sRecHint.transform = CGAffineTransformIdentity; sRecHint.alpha = 1; sRecHint.backgroundColor = WA_RGB(28, 28, 30); sRecHint.layer.cornerRadius = 14; sRecHint.clipsToBounds = YES;
       [_bar addSubview:sRecHint];
     }
   } else if (g.state == UIGestureRecognizerStateChanged) {
@@ -1808,7 +1855,7 @@ static CGFloat sRecX = 0; static BOOL sRecCancel = NO; static UILabel *sRecHint 
     if (c != sRecCancel) {
       sRecCancel = c;
       sRecHint.text = c ? WAT(@"\U0001F5D1  Rilascia per eliminare") : WAT(@"\u25C0  Scorri a sinistra per annullare");
-      sRecHint.textColor = c ? WA_RGB(210, 50, 40) : WA_RGB(90, 96, 108);
+      sRecHint.textColor = c ? WA_RGB(255, 69, 58) : [UIColor colorWithWhite:1 alpha:0.75f];
     }
     CGFloat shift = MIN(0, MAX(-90, dx)); sRecHint.frame = CGRectMake(14 + shift * 0.4, 8, _bar.bounds.size.width - 70, 28);
   } else if (g.state == UIGestureRecognizerStateEnded) {
@@ -1849,6 +1896,7 @@ static CGFloat sRecX = 0; static BOOL sRecCancel = NO; static UILabel *sRecHint 
     [NSNumber numberWithBool:NO], AVLinearPCMIsBigEndianKey,
     [NSNumber numberWithBool:NO], AVLinearPCMIsFloatKey, nil];
   AVAudioRecorder *r = [[AVAudioRecorder alloc] initWithURL:[NSURL fileURLWithPath:_recPath] settings:set error:nil];
+  r.meteringEnabled = YES;                                                          // the live level in the recording panel
   if (!r || ![r record]) { gWARecording = NO; [WAUI alert:WAT(@"Impossibile registrare (microfono non disponibile?).")]; return; }
   _rec = r; _recStart = [NSDate date];
   [_micBtn setImage:[WAUI micImageActive:YES] forState:UIControlStateNormal];
@@ -2097,7 +2145,7 @@ static NSArray *Emojis(void) {
   BOOL adding = (!had || ![had isEqualToString:e]);
   if (adding) [keep addObject:[NSDictionary dictionaryWithObjectsAndKeys:WAT(@"You"), @"who", e, @"emoji", nil]];
   m.reactions = keep;
-  if (![m.msgId length]) [WAPairing appendLog:@"reazione: questo messaggio non ha un ID, non posso inviarla (solo locale)"];
+  if (![m.msgId length]) [WAPairing appendLog:@"reaction: this message has no ID, cannot send it (local only)"];
   if ([m.msgId length]) {                                                 // tell the other side
     NSString *gj = (_chat.isGroup && [_chat.groupJid length]) ? _chat.groupJid : nil;
     NSString *user = gj ? nil : ([_chat.phone length] ? _chat.phone : [WAPairing recipientUserForChatName:_chat.name]);

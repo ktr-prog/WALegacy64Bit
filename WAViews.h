@@ -1,3 +1,4 @@
+#import <AVKit/AVKit.h>
 #import <UIKit/UIKit.h>
 #import "WAModels.h"
 
@@ -25,4 +26,8 @@ NSString *WAClipText(WAMessage *m, NSString *t);
 // Animated "sta scrivendo..." bubble (incoming = left, outgoing = right).
 @interface WATypingView : UIView
 - (id)initWithWidth:(CGFloat)w outgoing:(BOOL)out;
+@end
+
+@interface WAVideoPlayer : AVPlayerViewController
++ (void)play:(NSString *)path from:(UIViewController *)vc;
 @end

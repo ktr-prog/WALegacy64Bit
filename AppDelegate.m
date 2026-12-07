@@ -244,14 +244,14 @@ void WACheckForUpdate(BOOL force) {
   UIApplication *app = [UIApplication sharedApplication];
   [app setKeepAliveTimeout:600 handler:^{
     __block UIBackgroundTaskIdentifier t = [app beginBackgroundTaskWithExpirationHandler:^{ [[WAStore shared] saveNow]; [app endBackgroundTask:t]; t = UIBackgroundTaskInvalid; }];
-    [WAPairing appendLog:@"background: risveglio di iOS, controllo i messaggi"];
+    [WAPairing appendLog:@"background: woken by iOS, checking for messages"];
     [[WAPairing live] kick];
     [self armKeepAlive];                                                   // the handler must be installed again each time on newer iOS
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(40 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [[WAStore shared] saveNow]; if (t != UIBackgroundTaskInvalid) { [app endBackgroundTask:t]; t = UIBackgroundTaskInvalid; } });
   }];
 }
 - (void)applicationWillTerminate:(UIApplication *)app { [[WAStore shared] saveNow]; }
-- (void)applicationDidReceiveMemoryWarning:(UIApplication *)app { [WAPairing appendLog:@"avviso di memoria: salvo le chat"]; [[WAStore shared] saveNow]; [[WAStore shared] trimMemory]; }
+- (void)applicationDidReceiveMemoryWarning:(UIApplication *)app { [WAPairing appendLog:@"memory warning: saving the chats"]; [[WAStore shared] saveNow]; [[WAStore shared] trimMemory]; }
 
 - (void)toggleFullScreenChat {
   if (!self.split) return;
