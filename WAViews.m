@@ -7,6 +7,7 @@
 #import <QuartzCore/QuartzCore.h>
 #import <MapKit/MapKit.h>
 #import <CommonCrypto/CommonDigest.h>
+static void WATrackVideoLayer(AVPlayerLayer *l);
 #import <MediaPlayer/MediaPlayer.h>
 #import <AVKit/AVKit.h>
 
