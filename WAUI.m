@@ -1442,7 +1442,7 @@ void WAShowGlassMenu(UIView *host, CGRect anchor, NSArray *titles, void (^pick)(
   dim.frame = o.bounds; dim.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight; dim.userInteractionEnabled = NO; dim.alpha = 0.7f;
   [o addSubview:dim];
   CGFloat mw = 230, rh = 48, mh = rh * [titles count];
-  UIView *menu = WAGlassView(CGRectMake(0, 0, mw, mh), 14);
+  UIView *menu = WAGlassView(CGRectMake(0, 0, mw, mh), 14); menu.userInteractionEnabled = YES;
   NSUInteger i;
   for (i = 0; i < [titles count]; i++) {
     UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom]; b.tag = (NSInteger)i;

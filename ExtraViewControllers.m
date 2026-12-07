@@ -233,7 +233,7 @@ static UIImage *WAStatusThumb(UIImage *im) {
       [WAGlyph(@"plus", 18, WAGreen()) drawInRect:CGRectMake(11, 11, 18, 18)]; c.imageView.image = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
       c.selectionStyle = UITableViewCellSelectionStyleDefault; return c; }
     if (_chat.isGroup) {
-      c.textLabel.text = [_chat.members count] ? [_chat.members objectAtIndex:r] : WAT(@"Nessun partecipante");
+      c.textLabel.text = [_chat.members count] ? [WAContacts decorate:[_chat.members objectAtIndex:r]] : WAT(@"Nessun partecipante");
       if ([_chat.members count]) {
         NSString *ph = (NSInteger)[_chat.memberPhones count] > r ? [_chat.memberPhones objectAtIndex:r] : @"";
         if (r == 0) ph = [WASettings string:@"wa_myphone" def:@""];
@@ -648,7 +648,7 @@ static NSString *Ago(NSDate *d) {
   WAStatus *s = ip.section == 0 ? [_mine objectAtIndex:ip.row] : [grp lastObject];   // newest of the person
   BOOL allSeen = YES; for (WAStatus *x in grp) if (!x.viewed) allSeen = NO;
   c.imageView.image = StatusRing(s.image, s.mine || allSeen, NO);
-  c.textLabel.text = s.mine ? WAT(@"Il tuo status") : s.name;
+  c.textLabel.text = s.mine ? WAT(@"Il tuo status") : [WAContacts decorate:s.name];
   c.textLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
   c.textLabel.textColor = [UIColor whiteColor]; c.detailTextLabel.textColor = WASecondaryText(); c.backgroundColor = [UIColor blackColor];
   NSTimeInterval left = 86400 - [[NSDate date] timeIntervalSinceDate:s.date];
@@ -1152,7 +1152,7 @@ static const NSTimeInterval kStoryDuration = 5.0;
   if (i >= (NSInteger)[_items count]) { [self finish]; return; }
   _idx = i;
   WAStatus *s = [_items objectAtIndex:i]; s.viewed = YES;
-  _name.text = [NSString stringWithFormat:@"%@  \u2022  %@", s.mine ? WAT(@"Il tuo status") : s.name, [self ago:s.date]];
+  _name.text = [NSString stringWithFormat:@"%@  \u2022  %@", s.mine ? WAT(@"Il tuo status") : [WAContacts decorate:s.name], [self ago:s.date]];
   _caption.text = s.caption;
   if ([s.caption length]) {                                                         // links underlined, as in the chat
     NSMutableAttributedString *ca = [[NSMutableAttributedString alloc] initWithString:s.caption attributes:[NSDictionary dictionaryWithObjectsAndKeys:_caption.font, NSFontAttributeName, [UIColor whiteColor], NSForegroundColorAttributeName, nil]];

@@ -1378,6 +1378,7 @@ static NSDictionary *ParseMedia(NSData *m, int depth) {
     if ([stampId length]) m.msgId = stampId;
     if (c.isGroup && !mine) { m.showSender = YES; if ([curSender length]) m.senderPhone = curSender; }
     if (curQuote) { m.replyName = [curQuote objectForKey:@"name"]; m.replyText = [curQuote objectForKey:@"text"]; m.replyId = [curQuote objectForKey:@"id"];
+      if ([[curQuote objectForKey:@"part"] length]) m.replyParticipant = [curQuote objectForKey:@"part"];
       if ([[curQuote objectForKey:@"status"] boolValue]) { m.replyStatus = YES; NSString *wn = [sender length] ? sender : c.name; m.replyName = [NSString stringWithFormat:WAT(@"Stato di %@"), wn ? wn : @""]; } }
     if (mine) {                                                     // written on another device (the phone): it is surely read there
       m.state = WAMsgSent; [[WAStore shared] addMessage:m toChat:c];
@@ -1519,8 +1520,7 @@ static NSString *PartName(NSString *jid, NSString *pnHint) {
   NSString *u = UserOf([pnHint length] ? pnHint : jid);
   NSString *n = [WAContacts nameForPhone:u];
   if (!n && [pnHint length] == 0) { NSString *real = [[WASignal shared] userForLid:u]; if (real) { u = real; n = [WAContacts nameForPhone:u]; } }
-  if (!n) { NSString *pnn = [WAContacts pushNameForPhone:u]; if ([pnn length]) n = [pnn hasPrefix:@"~"] ? pnn : [@"~" stringByAppendingString:pnn]; }   // not in the address book: "~ProfileName" like WhatsApp
-  return n ? n : ([@"+" stringByAppendingString:u]);
+  return n ? n : [WAContacts decorate:[@"+" stringByAppendingString:u]];             // not saved: "+number (their WhatsApp name)"
 }
 
 static BOOL PlausibleMsgId(NSString *i) {
@@ -1565,7 +1565,8 @@ static NSDictionary *ParseQuote(NSData *pt) {
     name = me ? WAT(@"You") : PartName(part, nil);
   }
   else name = @"";
-  return [NSDictionary dictionaryWithObjectsAndKeys:name, @"name", t, @"text", (qid ? qid : @""), @"id", nil];
+  NSString *pd = [part length] ? UserOf(part) : nil; if ([part rangeOfString:@"@lid"].location != NSNotFound) { NSString *r = [[WASignal shared] userForLid:pd]; if ([r length]) pd = r; }
+  return [NSDictionary dictionaryWithObjectsAndKeys:name, @"name", t, @"text", (qid ? qid : @""), @"id", (pd ? pd : @""), @"part", nil];
 }
 
 - (void)deliverGroupPlain:(NSData *)pt node:(NSDictionary *)node group:(NSString *)gid sender:(NSString *)addr mine:(BOOL)mine {
@@ -2237,7 +2238,7 @@ static NSData *Inflate(NSData *in) {
           [polld setObject:pv forKey:@"pvotes"];
         } }
       [msgs addObject:[NSDictionary dictionaryWithObjectsAndKeys:(hmed ? hmed : [NSDictionary dictionary]), @"media", (polld ? polld : [NSDictionary dictionary]), @"poll", text, @"text", [NSNumber numberWithBool:fm != 0], @"mine", [NSNumber numberWithUnsignedLongLong:ts], @"ts", [NSNumber numberWithInt:mt], @"tag",
-        (key ? (Str(PBGetBytes(key, 3)) ? Str(PBGetBytes(key, 3)) : @"") : @""), @"id", (part ? part : @""), @"part", reacts, @"reacts", [NSNumber numberWithUnsignedLongLong:({ uint64_t hs = 0; PBGetUInt(wmi, 4, &hs); hs; })], @"st", nil]];
+        (key ? (Str(PBGetBytes(key, 3)) ? Str(PBGetBytes(key, 3)) : @"") : @""), @"id", (part ? part : @""), @"part", reacts, @"reacts", (ParseQuote(body) ? ParseQuote(body) : [NSDictionary dictionary]), @"quote", [NSNumber numberWithUnsignedLongLong:({ uint64_t hs = 0; PBGetUInt(wmi, 4, &hs); hs; })], @"st", nil]];
     }
     [msgs sortUsingComparator:^NSComparisonResult(id a, id b) { return [[a objectForKey:@"ts"] compare:[b objectForKey:@"ts"]]; }];
     if ([msgs count] > 40) [msgs removeObjectsInRange:NSMakeRange(0, [msgs count] - 40)];
@@ -2290,6 +2291,12 @@ static NSData *Inflate(NSData *in) {
           } }
         if ([xid length]) m.msgId = xid;
         if ([[md objectForKey:@"reacts"] count]) m.reactions = [NSMutableArray arrayWithArray:[md objectForKey:@"reacts"]];
+        { NSDictionary *q = [md objectForKey:@"quote"];                              // replies keep their quote after the history sync too
+          if ([[q objectForKey:@"id"] length] || [[q objectForKey:@"text"] length]) {
+            m.replyName = [q objectForKey:@"name"]; m.replyText = [q objectForKey:@"text"]; m.replyId = [q objectForKey:@"id"];
+            if ([[q objectForKey:@"part"] length]) m.replyParticipant = [q objectForKey:@"part"];
+            if ([[q objectForKey:@"status"] boolValue]) m.replyStatus = YES;
+          } }
         if (mine) m.state = [[md objectForKey:@"st"] intValue] >= 4 ? WAMsgRead : WAMsgDelivered;     // WebMessageInfo.status: 4 read, 5 played
         else if (grp && [[md objectForKey:@"part"] length]) { m.senderPhone = ResolvePhone([md objectForKey:@"part"], nil); m.senderName = PartName([md objectForKey:@"part"], nil); m.showSender = YES; }
         [c.messages addObject:m]; added = YES;

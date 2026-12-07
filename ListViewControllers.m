@@ -60,7 +60,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 - (void)configureWithChat:(WAChat *)ch {
   WAMessage *last = [ch lastMessage];
   _avatar.image = ch.groupPhoto ? WAThumb(ch.groupPhoto, 44) : [WAUI avatarForName:ch.name size:44];
-  _name.text = [[ch.name stringByReplacingOccurrencesOfString:@"\n" withString:@" "] stringByReplacingOccurrencesOfString:@"\r" withString:@" "];
+  _name.text = [WAContacts decorate:[[ch.name stringByReplacingOccurrencesOfString:@"\n" withString:@" "] stringByReplacingOccurrencesOfString:@"\r" withString:@" "]];
   _preview.text = [[[ch preview] stringByReplacingOccurrencesOfString:@"\n" withString:@" "] stringByReplacingOccurrencesOfString:@"\r" withString:@" "];
   _name.numberOfLines = 1; _preview.numberOfLines = 2;
   UIImage *pi = nil;
@@ -608,7 +608,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   NSDictionary *d = [_shown objectAtIndex:ip.row];
   c.selectionStyle = UITableViewCellSelectionStyleBlue;
   c.imageView.image = [WAUI avatarForName:[d objectForKey:@"name"] size:40];
-  c.textLabel.text = [d objectForKey:@"name"];
+  c.textLabel.text = [WAContacts decorate:[d objectForKey:@"name"]];
   c.detailTextLabel.text = [d objectForKey:@"phone"];
   return c;
 }
@@ -959,7 +959,7 @@ static UIImage *AvatarWithBadge(UIImage *av, NSString *emoji) {
   NSString *who = [r objectForKey:@"who"]; BOOL me = [who isEqualToString:WAT(@"You")];
   UIImage *ph = me ? [WASettings profilePhoto] : [WAStore personPhotoForPhone:[r objectForKey:@"phone"]];
   c.imageView.image = AvatarWithBadge(ph ? ph : [WAUI avatarForName:who size:48], [r objectForKey:@"emoji"]);
-  c.textLabel.text = me ? WAT(@"Tu") : who;
+  c.textLabel.text = me ? WAT(@"Tu") : [WAContacts decorate:who];
   c.detailTextLabel.text = me ? WAT(@"Tap or swipe left to remove") : WAT(@"Reazione");
   c.textLabel.textColor = [UIColor whiteColor]; c.detailTextLabel.textColor = WASecondaryText(); c.backgroundColor = [UIColor blackColor];
   c.accessoryView = nil; c.selectionStyle = me ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;

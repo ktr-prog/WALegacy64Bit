@@ -813,7 +813,7 @@ static UIImage *SearchGlyph(void) {
   _backBtn.frame = CGRectMake(12, top + 4, 44, 44);
   _rightGlass.frame = CGRectMake(w - 12 - 44, top + 4, 44, 44);
   _avatarBtn.bounds = CGRectMake(0, 0, 52, 52); _avatarBtn.center = CGPointMake(w / 2, top + 26);    // exactly on the screen's middle line
-  _nameLabel.text = _chat.name;
+  _nameLabel.text = [WAContacts decorate:_chat.name];
   CGFloat nw = MIN(ceilf([_nameLabel.text ? _nameLabel.text : @"" sizeWithFont:_nameLabel.font].width), w - 2 * 112 - 30);
   CGFloat pw = 14 + nw + 4 + 9 + 14;                                                // same padding left and right of name + chevron
   _titleBox.bounds = CGRectMake(0, 0, pw, 28); _titleBox.center = CGPointMake(w / 2, top + 52 - 6 + 14);
@@ -2055,7 +2055,7 @@ static NSArray *Emojis(void) {
   // menu
   NSArray *titles = [self menuTitlesFor:m];
   CGFloat mw = 250, rh = 44, mh = rh * [titles count];
-  UIView *menu = WAGlassView(CGRectMake(0, 0, mw, mh), 14);
+  UIView *menu = WAGlassView(CGRectMake(0, 0, mw, mh), 14); menu.userInteractionEnabled = YES;   // (glass views are passive by default)
   NSUInteger i;
   for (i = 0; i < [titles count]; i++) {
     NSString *t = [titles objectAtIndex:i];
@@ -2076,7 +2076,7 @@ static NSArray *Emojis(void) {
   NSArray *em = Emojis();
   NSString *mineE = nil; for (NSDictionary *r in m.reactions) if ([[r objectForKey:@"who"] isEqualToString:WAT(@"You")]) mineE = [r objectForKey:@"emoji"];
   CGFloat bwid = 7 * 42 + 12, bh = 50;
-  UIView *bar = WAGlassView(CGRectMake(0, 0, bwid, bh), bh / 2);
+  UIView *bar = WAGlassView(CGRectMake(0, 0, bwid, bh), bh / 2); bar.userInteractionEnabled = YES;
   for (i = 0; i < 7; i++) {
     UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
     b.frame = CGRectMake(6 + i * 42, 4, 42, 42); b.tag = (NSInteger)i;

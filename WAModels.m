@@ -844,6 +844,21 @@ static NSMutableDictionary *gWAName;
   [NSObject cancelPreviousPerformRequestsWithTarget:[WAStore shared] selector:@selector(refreshNames) object:nil];
   [[WAStore shared] performSelector:@selector(refreshNames) withObject:nil afterDelay:1.0];
 }
+// A bare number gets the name the person gave themselves on WhatsApp in brackets behind it.
++ (NSString *)decorate:(NSString *)shown {
+  if (![shown isKindOfClass:[NSString class]] || [shown length] < 5 || [shown rangeOfString:@"("].location != NSNotFound) return shown;
+  NSString *t = [shown stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+  unichar c0 = [t characterAtIndex:0];
+  if (c0 != '+' && !(c0 >= '0' && c0 <= '9')) return shown;
+  NSMutableString *d = [NSMutableString string]; NSUInteger i;
+  for (i = 0; i < [t length]; i++) { unichar c = [t characterAtIndex:i]; if (c >= '0' && c <= '9') [d appendFormat:@"%C", c]; else if (c != '+' && c != ' ' && c != '-' && c != '(' && c != ')' && c != 0xA0) return shown; }
+  if ([d length] < 6) return shown;
+  NSString *p = [self pushNameForPhone:d];
+  if (![p length]) { NSString *ph = [[WASignal shared] userForLid:d]; if ([ph length]) p = [self pushNameForPhone:ph]; }
+  if (![p length]) return shown;
+  if ([p hasPrefix:@"~"]) p = [[p substringFromIndex:1] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+  return [p length] ? [NSString stringWithFormat:@"%@ (%@)", shown, p] : shown;
+}
 + (NSString *)nameForPhone:(NSString *)digits {
   NSString *want = DigitsTail(digits);
   NSString *ab = [want length] >= 7 ? [TailIndex() objectForKey:want] : nil;

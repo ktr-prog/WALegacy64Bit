@@ -691,7 +691,7 @@ static BOOL WAJumbo(WAMessage *m) {
   NSNumber *hit = [hc objectForKey:key]; if (hit) return (CGFloat)[hit floatValue];
   CGSize c = [self contentSize:m width:w];
   BOOL voice = (m.kind == WAKindAudio && ![m.audioTitle length] && ![m.audioArtist length]);
-  CGFloat hh = c.height + [self quoteHeight:m] + 16 + (voice ? 0 : 14) + 8 + ([m.reactions count] ? 18 : 0);
+  CGFloat hh = c.height + [self quoteHeight:m] + 16 + (voice ? 0 : 14) + 8 + ([m.reactions count] ? (m.outgoing ? 26 : 18) : 0);
   [hc setObject:[NSNumber numberWithFloat:(float)hh] forKey:key];
   return hh;
 }
@@ -851,7 +851,7 @@ static BOOL WAJumbo(WAMessage *m) {
   if (sh > 0) {
     NSUInteger hh = 0, i; for (i = 0; i < [m.senderName length]; i++) hh = hh * 31 + [m.senderName characterAtIndex:i];
     NSArray *pal = [NSArray arrayWithObjects:WA_RGB(196, 62, 54), WA_RGB(44, 120, 168), WA_RGB(52, 140, 70), WA_RGB(160, 90, 170), WA_RGB(200, 120, 30), WA_RGB(30, 130, 130), nil];
-    _who.textColor = WASecondaryText(); (void)pal; _who.font = [UIFont systemFontOfSize:12]; _who.text = m.senderName;
+    _who.textColor = WASecondaryText(); (void)pal; _who.font = [UIFont systemFontOfSize:12]; _who.text = [WAContacts decorate:m.senderName];
     // Messages: the name in small grey above the bubble, the bubble below it, the picture beside its bottom
     _who.frame = CGRectMake(bx + tw + 12, 3, MAX(60, w - bx - tw - 24), 15);
     _bubble.frame = CGRectMake(bx, 4 + sh, bw, bh - sh);
@@ -860,7 +860,7 @@ static BOOL WAJumbo(WAMessage *m) {
   if ([m.replyText length]) {
     _quoteBar.hidden = _quoteName.hidden = _quoteText.hidden = NO;
     _quoteBar.frame = CGRectMake(cx - 4, 10 + sh, c.width + 8, 36);
-    _quoteName.text = m.replyName; _quoteText.text = m.replyText;
+    _quoteName.text = [WAContacts decorate:m.replyName]; _quoteText.text = m.replyText;
     _quoteName.frame = CGRectMake(cx + 4, 12 + sh, c.width - 8, 15);
     _quoteText.frame = CGRectMake(cx + 4, 27 + sh, c.width - 8, 15);
     if (m.replyStatus && !m.outgoing && [m.replyId length]) {            // status mention: small picture of the status on the card
@@ -1045,7 +1045,7 @@ static BOOL WAJumbo(WAMessage *m) {
       [e drawAtPoint:CGPointMake(x + (D - es.width) / 2, 2 + (D - es.height) / 2) withAttributes:at];
     }
     UIImage *tap = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
-    CGFloat dy = 16;
+    CGFloat dy = m.outgoing ? 24 : 16;                                             // mine: the bubble a bit lower, so the tapback sits as high on it as on the others' messages
     for (UIView *v in self.contentView.subviews) if (v != _react && v.tag != 4242) { CGRect f = v.frame; f.origin.y += dy; v.frame = f; }
     _react.hidden = NO; _react.text = nil; _react.backgroundColor = [UIColor clearColor];   // invisible: only marks where a tap shows who reacted
     _react.layer.borderWidth = 0; _react.layer.shouldRasterize = NO;
