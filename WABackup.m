@@ -19,7 +19,7 @@ static __weak UIViewController *sHost;
 // Everything in Documents (media included: a full backup) except the emoji pictures, the logs and temporary files.
 + (NSArray *)collectFiles {
   NSString *docs = [self docs];
-  NSArray *skipDirs = [NSArray arrayWithObjects:@"Emoji", @"Inbox", @"tmp", nil];
+  NSArray *skipDirs = [NSArray arrayWithObjects:@"Emoji", @"Inbox", @"tmp", @"Link Previews", nil];
   NSMutableArray *out = [NSMutableArray array];
   NSDirectoryEnumerator *en = [[NSFileManager defaultManager] enumeratorAtPath:docs];
   NSString *rel;

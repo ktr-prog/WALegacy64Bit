@@ -6,6 +6,7 @@
 #import <CoreMedia/CoreMedia.h>
 #import <QuartzCore/QuartzCore.h>
 #import <MapKit/MapKit.h>
+#import <CommonCrypto/CommonDigest.h>
 #import <MediaPlayer/MediaPlayer.h>
 #import <AVKit/AVKit.h>
 
@@ -408,7 +409,37 @@ static BOOL LPMayHaveLink(NSString *t) {          // cheap prefilter: the data d
   }
   return nil;
 }
+// Previews are kept on disk (Documents/Link Previews): title, text and picture are fetched once per link, not on every start.
+static NSString *LPPath(NSString *key) {
+  unsigned char dg[CC_SHA1_DIGEST_LENGTH]; NSData *kd = [key dataUsingEncoding:NSUTF8StringEncoding];
+  CC_SHA1([kd bytes], (CC_LONG)[kd length], dg);
+  NSMutableString *h = [NSMutableString string]; int i; for (i = 0; i < 10; i++) [h appendFormat:@"%02x", dg[i]];
+  NSString *dir = [[WASettings documentsPath] stringByAppendingPathComponent:@"Link Previews"];
+  [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:NULL];
+  return [dir stringByAppendingPathComponent:[h stringByAppendingString:@".plist"]];
+}
+static void LPDiskLoad(NSString *key) {
+  if (!sLPInfo) { sLPInfo = [NSMutableDictionary dictionary]; sLPBusy = [NSMutableSet set]; }
+  if ([sLPInfo objectForKey:key]) return;
+  NSDictionary *d = [NSDictionary dictionaryWithContentsOfFile:LPPath(key)];
+  if (!d) return;
+  NSDate *when = [d objectForKey:@"date"];
+  BOOL empty = ![[d objectForKey:@"title"] length] && ![d objectForKey:@"png"];
+  if (empty && (!when || [[NSDate date] timeIntervalSinceDate:when] > 7 * 86400)) return;     // nothing found last time: try again after a week
+  NSMutableDictionary *m = [NSMutableDictionary dictionaryWithDictionary:d];
+  NSData *png = [d objectForKey:@"png"]; [m removeObjectForKey:@"png"];
+  UIImage *im = [png length] ? [UIImage imageWithData:png scale:[UIScreen mainScreen].scale] : nil; if (im) [m setObject:im forKey:@"image"];
+  [sLPInfo setObject:m forKey:key];
+}
+static void LPDiskSave(NSString *key, NSDictionary *out) {
+  NSMutableDictionary *d = [NSMutableDictionary dictionary];
+  for (NSString *k in [NSArray arrayWithObjects:@"title", @"desc", @"host", nil]) if ([out objectForKey:k]) [d setObject:[out objectForKey:k] forKey:k];
+  UIImage *im = [out objectForKey:@"image"]; NSData *png = im ? UIImageJPEGRepresentation(im, 0.85f) : nil; if (png) [d setObject:png forKey:@"png"];
+  [d setObject:[NSDate date] forKey:@"date"];
+  [d writeToFile:LPPath(key) atomically:YES];
+}
 + (NSDictionary *)cachedFor:(NSURL *)u {
+  if (u) LPDiskLoad([u absoluteString]);
   NSDictionary *d = u ? [sLPInfo objectForKey:[u absoluteString]] : nil;
   return [[d objectForKey:@"title"] length] || [d objectForKey:@"image"] ? d : nil;
 }
@@ -477,6 +508,7 @@ static NSString *LPDecode(NSString *s) {
     }
     dispatch_async(dispatch_get_main_queue(), ^{
       sLPActive--; [sLPBusy removeObject:key]; [sLPInfo setObject:out forKey:key];
+      LPDiskSave(key, out);
       if ([self cachedFor:u]) [[NSNotificationCenter defaultCenter] postNotificationName:@"WALinkPreviewReady" object:nil];
     });
   });
