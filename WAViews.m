@@ -22,13 +22,13 @@ static WAAudioView *gCurrentAudio = nil;
 
 + (CGFloat)heightForMessage:(WAMessage *)m {
   BOOL meta = [m.audioTitle length] || [m.audioArtist length] || [m.audioAlbum length];
-  return 36 + (meta ? 48 : 0);
+  return 32 + (meta ? 48 : 0);
 }
 // Messages-style voice note: longer notes get a wider bubble.
 + (CGFloat)widthForMessage:(WAMessage *)m {
   BOOL meta = [m.audioTitle length] || [m.audioArtist length] || [m.audioAlbum length];
   if (meta) return 230;
-  return floorf(150 + MIN(80.0, MAX(0.0, m.duration) * 2.5));
+  return floorf(168 + MIN(40.0, MAX(0.0, m.duration) * 1.5)) + (m.outgoing ? 22 : 0);    // room for the ticks on my own notes
 }
 + (void)extractMetadata:(NSURL *)url intoMessage:(WAMessage *)m {
   AVURLAsset *a = [AVURLAsset URLAssetWithURL:url options:nil];
@@ -80,9 +80,10 @@ static WAAudioView *gCurrentAudio = nil;
 - (void)tapped:(UITapGestureRecognizer *)g {
   CGPoint p = [g locationInView:self];
   CGFloat w = self.bounds.size.width;
-  if (p.y < 40 && p.x > w - 34 - 40 && p.x < w - 34 + 4 && (_player || _m.audioSpeed > 1.1f)) { [self cycleSpeed]; return; }   // the speed pill
-  CGFloat x0 = 34, x1 = w - 40 - ((_player || _m.audioSpeed > 1.1f) ? 36 : 0);
-  if (p.x >= x0 && p.x <= x1 && p.y < 40 && _player) {                   // tap on the waveform: jump there
+  if (_m.outgoing) w -= 22;
+  if (p.y < 34 && p.x > w - 60 && _player) { [self cycleSpeed]; return; }            // tap on the time: 1x / 1.5x / 2x
+  CGFloat x0 = 38, x1 = w - 62;
+  if (p.x >= x0 && p.x <= x1 && p.y < 34 && _player) {                   // tap on the waveform: jump there
     CGFloat f = MAX(0, MIN(1, (p.x - x0) / MAX(1, x1 - x0)));
     _player.currentTime = f * _player.duration;
     [self setNeedsDisplay];
@@ -163,65 +164,62 @@ static WAAudioView *gCurrentAudio = nil;
   }
 }
 
-// Messages look: a white play glyph, a waveform that fills in white as it plays, the time on the right. No frames, no knobs.
+// Messages look: a round play button, the waveform, the time (00:02). Compact, one line.
 - (void)drawRect:(CGRect)rect {
   CGContextRef c = UIGraphicsGetCurrentContext();
-  CGFloat w = self.bounds.size.width, mid = 18;
+  CGFloat w = self.bounds.size.width - (_m.outgoing ? 22 : 0), mid = 16;
   NSTimeInterval dur = _player ? _player.duration : _m.duration;
   NSTimeInterval cur = _player ? _player.currentTime : 0;
   CGFloat prog = dur > 0 ? MIN(1.0, cur / dur) : 0;
   BOOL playing = _player && _player.playing;
   BOOL downloaded = [_m.audioPath length] > 0;
-  UIColor *on = [UIColor whiteColor], *off = [UIColor colorWithWhite:1 alpha:0.38f];
+  UIColor *disc = _m.outgoing ? [UIColor whiteColor] : WAGreen(), *glyph = _m.outgoing ? WAGreen() : [UIColor whiteColor];
+  UIColor *on = [UIColor whiteColor], *off = [UIColor colorWithWhite:1 alpha:0.45f];
 
-  // play / pause / download glyph
-  [on setFill]; [on setStroke];
+  CGRect pc = CGRectMake(0, mid - 14, 28, 28);
+  [disc setFill]; CGContextFillEllipseInRect(c, pc);
+  [glyph setFill]; [glyph setStroke];
   if (!downloaded) {
-    UIBezierPath *ar = [UIBezierPath bezierPath]; ar.lineWidth = 2.2f; ar.lineCapStyle = kCGLineCapRound; ar.lineJoinStyle = kCGLineJoinRound;
-    [ar moveToPoint:CGPointMake(13, mid - 8)]; [ar addLineToPoint:CGPointMake(13, mid + 7)];
-    [ar moveToPoint:CGPointMake(7.5, mid + 2)]; [ar addLineToPoint:CGPointMake(13, mid + 7.5)]; [ar addLineToPoint:CGPointMake(18.5, mid + 2)]; [ar stroke];
+    UIBezierPath *ar = [UIBezierPath bezierPath]; ar.lineWidth = 2; ar.lineCapStyle = kCGLineCapRound; ar.lineJoinStyle = kCGLineJoinRound;
+    [ar moveToPoint:CGPointMake(14, mid - 6)]; [ar addLineToPoint:CGPointMake(14, mid + 5)];
+    [ar moveToPoint:CGPointMake(10, mid + 1.5f)]; [ar addLineToPoint:CGPointMake(14, mid + 5.5f)]; [ar addLineToPoint:CGPointMake(18, mid + 1.5f)]; [ar stroke];
   } else if (playing) {
-    [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(7, mid - 8, 4.5, 16) cornerRadius:1.5] fill];
-    [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(15, mid - 8, 4.5, 16) cornerRadius:1.5] fill];
+    [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(9.5f, mid - 6, 3.2f, 12) cornerRadius:1] fill];
+    [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(15.3f, mid - 6, 3.2f, 12) cornerRadius:1] fill];
   } else {
-    UIBezierPath *t = [UIBezierPath bezierPath]; t.lineJoinStyle = kCGLineJoinRound; t.lineWidth = 2;
-    [t moveToPoint:CGPointMake(8, mid - 8)]; [t addLineToPoint:CGPointMake(8, mid + 8)]; [t addLineToPoint:CGPointMake(21, mid)]; [t closePath];
-    [t fill]; [t stroke];
+    UIBezierPath *t = [UIBezierPath bezierPath]; t.lineJoinStyle = kCGLineJoinRound; t.lineWidth = 1.5f;
+    [t moveToPoint:CGPointMake(11, mid - 6.5f)]; [t addLineToPoint:CGPointMake(11, mid + 6.5f)]; [t addLineToPoint:CGPointMake(20.5f, mid)]; [t closePath]; [t fill]; [t stroke];
   }
 
-  // time on the right, speed pill before it while playing or when not 1x
   int shown = (int)ceil(playing || cur > 0 ? MAX(0, dur - cur) : dur);
-  NSString *ts = [NSString stringWithFormat:@"%d:%02d", shown / 60, shown % 60];
-  UIFont *tf = [UIFont monospacedDigitSystemFontOfSize:13 weight:UIFontWeightMedium];
+  NSString *ts = [NSString stringWithFormat:@"%02d:%02d", shown / 60, shown % 60];
+  UIFont *tf = [UIFont monospacedDigitSystemFontOfSize:15 weight:UIFontWeightRegular];
   CGSize tsz = [ts sizeWithAttributes:[NSDictionary dictionaryWithObject:tf forKey:NSFontAttributeName]];
-  [ts drawAtPoint:CGPointMake(w - 4 - tsz.width, mid - tsz.height / 2) withAttributes:[NSDictionary dictionaryWithObjectsAndKeys:tf, NSFontAttributeName, on, NSForegroundColorAttributeName, nil]];
-  CGFloat x1 = w - 4 - 36 - 6;
-  if (_player || _m.audioSpeed > 1.1f) {
-    CGRect sp = CGRectMake(x1 - 32, mid - 9, 32, 18);
+  [ts drawAtPoint:CGPointMake(w - 2 - tsz.width, mid - tsz.height / 2) withAttributes:[NSDictionary dictionaryWithObjectsAndKeys:tf, NSFontAttributeName, on, NSForegroundColorAttributeName, nil]];
+  CGFloat x1 = w - 2 - tsz.width - 10;
+  if (_player && _m.audioSpeed > 1.1f) {                                              // 1.5x / 2x shown only when on
+    UIFont *sf = [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold]; NSString *st = [self speedText];
+    CGSize ss = [st sizeWithAttributes:[NSDictionary dictionaryWithObject:sf forKey:NSFontAttributeName]];
+    CGRect sp = CGRectMake(x1 - ss.width - 10, mid - 9, ss.width + 10, 18);
     [[UIColor colorWithWhite:1 alpha:0.22f] setFill]; [[UIBezierPath bezierPathWithRoundedRect:sp cornerRadius:9] fill];
-    UIFont *sf = [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold];
-    NSString *st = [self speedText]; CGSize ss = [st sizeWithAttributes:[NSDictionary dictionaryWithObject:sf forKey:NSFontAttributeName]];
-    [st drawAtPoint:CGPointMake(CGRectGetMidX(sp) - ss.width / 2, CGRectGetMidY(sp) - ss.height / 2) withAttributes:[NSDictionary dictionaryWithObjectsAndKeys:sf, NSFontAttributeName, on, NSForegroundColorAttributeName, nil]];
-    x1 -= 38;
+    [st drawAtPoint:CGPointMake(sp.origin.x + 5, CGRectGetMidY(sp) - ss.height / 2) withAttributes:[NSDictionary dictionaryWithObjectsAndKeys:sf, NSFontAttributeName, on, NSForegroundColorAttributeName, nil]];
+    x1 = sp.origin.x - 6;
   }
-
-  // waveform: steady bars from the message id, so a note always looks the same
-  CGFloat x0 = 30, ww = MAX(20, x1 - x0);
-  int n = (int)(ww / 4.5f), i;
+  CGFloat x0 = 38, ww = MAX(20, x1 - x0);
+  int n = (int)(ww / 3.5f), i;
   uint32_t seed = (uint32_t)[(_m.msgId ? _m.msgId : @"wa") hash] | 1;
   for (i = 0; i < n; i++) {
     seed = seed * 1103515245u + 12345u;
     CGFloat r = ((seed >> 16) & 0x7fff) / 32767.0f;
-    CGFloat env = 0.45f + 0.55f * sinf((float)M_PI * (i + 0.5f) / n);          // a little fuller in the middle
-    CGFloat h = MAX(3, floorf((4 + 18 * r) * env));
-    CGFloat x = x0 + i * 4.5f;
+    CGFloat env = 0.35f + 0.65f * sinf((float)M_PI * (i + 0.5f) / n);
+    CGFloat h = MAX(2, floorf((3 + 17 * r * r) * env));
+    CGFloat x = x0 + i * 3.5f;
     [((x - x0) / ww <= prog && prog > 0 ? on : off) setFill];
-    [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(x, mid - h / 2, 2.5f, h) cornerRadius:1.25f] fill];
+    [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(x, mid - h / 2, 2, h) cornerRadius:1] fill];
   }
-  (void)c;
 
   // ID3 metadata (shared music files)
-  CGFloat y = 40;
+  CGFloat y = 36;
   if ([_m.audioTitle length]) { [_m.audioTitle drawInRect:CGRectMake(2, y, w - 4, 16) withAttributes:[NSDictionary dictionaryWithObjectsAndKeys:[UIFont boldSystemFontOfSize:13], NSFontAttributeName, on, NSForegroundColorAttributeName, nil]]; y += 16; }
   NSDictionary *sub = [NSDictionary dictionaryWithObjectsAndKeys:[UIFont systemFontOfSize:12], NSFontAttributeName, [UIColor colorWithWhite:1 alpha:0.7f], NSForegroundColorAttributeName, nil];
   if ([_m.audioArtist length]) { [_m.audioArtist drawInRect:CGRectMake(2, y, w - 4, 15) withAttributes:sub]; y += 15; }
@@ -506,6 +504,7 @@ NSString *WAClipText(WAMessage *m, NSString *t) {
   NSMutableArray *_tiles; UILabel *_more;
   UILabel *_text, *_time, *_react, *_sys, *_quoteName, *_quoteText, *_action, *_who; UIImageView *_avatar;
   UIImageView *_play;
+  AVPlayerLayer *_inlineLayer; UIButton *_inlineBtn;      // a video that keeps playing in its bubble
   UIView *_audioHolder, *_quoteBar; UIImageView *_quoteThumb;
   WAMessage *_msg;
   CGFloat _cfgW;
@@ -658,11 +657,24 @@ static BOOL WAJumbo(WAMessage *m) {
   if (m.expanded) key = [key stringByAppendingString:@"|x"];
   NSNumber *hit = [hc objectForKey:key]; if (hit) return (CGFloat)[hit floatValue];
   CGSize c = [self contentSize:m width:w];
-  CGFloat hh = c.height + [self quoteHeight:m] + 16 + 14 + 8 + ([m.reactions count] ? 18 : 0);
+  BOOL voice = (m.kind == WAKindAudio && ![m.audioTitle length] && ![m.audioArtist length]);
+  CGFloat hh = c.height + [self quoteHeight:m] + 16 + (voice ? 0 : 14) + 8 + ([m.reactions count] ? 18 : 0);
   [hc setObject:[NSNumber numberWithFloat:(float)hh] forKey:key];
   return hh;
 }
 
+- (void)inlineGlyph {
+  UIGraphicsBeginImageContextWithOptions(CGSizeMake(16, 16), NO, 0); [[UIColor whiteColor] setFill];
+  if (gInlinePlayer.rate > 0) { [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(3, 2, 3.6f, 12) cornerRadius:1] fill]; [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(9.4f, 2, 3.6f, 12) cornerRadius:1] fill]; }
+  else { UIBezierPath *b = [UIBezierPath bezierPath]; [b moveToPoint:CGPointMake(4, 2)]; [b addLineToPoint:CGPointMake(4, 14)]; [b addLineToPoint:CGPointMake(14, 8)]; [b closePath]; [b fill]; }
+  UIImage *i = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
+  [_inlineBtn setImage:i forState:UIControlStateNormal];
+}
+- (void)inlineToggle {                                                            // the small button: pause / go on, the rest of the video opens it big again
+  if (!gInlinePlayer) return;
+  if (gInlinePlayer.rate > 0) [gInlinePlayer pause]; else [gInlinePlayer play];
+  [self inlineGlyph];
+}
 - (void)layoutSubviews {
   [super layoutSubviews];
   CGFloat w = self.contentView.bounds.size.width;
@@ -780,7 +792,8 @@ static BOOL WAJumbo(WAMessage *m) {
   BOOL isText = (m.kind == WAKindText || m.kind == WAKindUnsupported || m.kind == WAKindContact || m.kind == WAKindPoll || m.kind == WAKindDocument);
   _action.hidden = YES; _play.hidden = YES;
   CGFloat tw = [WAUI tailWidth];
-  CGFloat bw = c.width + (isText ? 28 : 16) + tw, bh = c.height + qh + 16 + 14;
+  BOOL voice = (m.kind == WAKindAudio && ![m.audioTitle length] && ![m.audioArtist length]);
+  CGFloat bw = c.width + (isText ? 28 : 16) + tw, bh = c.height + qh + 16 + (voice ? 0 : 14);    // voice notes: one compact line, no time row
   BOOL hasAv = (m.showSender && !m.outgoing);
   CGFloat bx = m.outgoing ? w - bw - 10 : (hasAv ? 44 : 10);
   if (!_avatar) { _avatar = [[UIImageView alloc] init]; _avatar.layer.cornerRadius = 15; _avatar.layer.masksToBounds = YES; _avatar.layer.shouldRasterize = YES; _avatar.layer.rasterizationScale = [UIScreen mainScreen].scale; _avatar.contentMode = UIViewContentModeScaleAspectFill; [self.contentView addSubview:_avatar]; }
@@ -827,6 +840,21 @@ static BOOL WAJumbo(WAMessage *m) {
     _pic.hidden = NO; _pic.image = [self displayImageFor:m size:c into:_pic]; _pic.backgroundColor = m.sticker ? [UIColor clearColor] : WAIncomingGray(); _pic.frame = CGRectMake(cx, cy, c.width, c.height);
     if (m.sticker && [m.mediaFile length]) [self animateSticker:m];
     if ([m.videoPath length]) { _play.hidden = NO; _play.frame = CGRectMake(cx + (c.width - 52) / 2, cy + (c.height - 52) / 2, 52, 52); }
+    if ([m.videoPath length] && m == gInlineMsg && gInlinePlayer) {               // swiped away while playing: it goes on right here
+      if (!_inlineLayer) { _inlineLayer = [AVPlayerLayer playerLayerWithPlayer:nil]; _inlineLayer.videoGravity = AVLayerVideoGravityResizeAspectFill; }
+      _inlineLayer.player = gInlinePlayer;
+      [CATransaction begin]; [CATransaction setDisableActions:YES]; _inlineLayer.frame = _pic.bounds; [CATransaction commit];
+      if (_inlineLayer.superlayer != _pic.layer) [_pic.layer addSublayer:_inlineLayer];
+      _play.hidden = YES;
+      if (!_inlineBtn) {
+        _inlineBtn = WAGlassButton(CGRectMake(0, 0, 36, 36), nil);
+        [_inlineBtn addTarget:self action:@selector(inlineToggle) forControlEvents:UIControlEventTouchUpInside];
+        [self.contentView addSubview:_inlineBtn];
+      }
+      _inlineBtn.hidden = NO; [self.contentView bringSubviewToFront:_inlineBtn];
+      _inlineBtn.frame = CGRectMake(cx + 8, cy + c.height - 8 - 36, 36, 36);
+      [self inlineGlyph];
+    } else { [_inlineLayer removeFromSuperlayer]; _inlineLayer.player = nil; _inlineBtn.hidden = YES; }
   } else if (m.kind == WAKindAlbum) {
     CGFloat ts = 103, gap = 4; NSUInteger total = [m.albumItems count]; int i4;
     for (i4 = 0; i4 < 4 && (NSUInteger)i4 < total; i4++) {
@@ -939,10 +967,12 @@ static BOOL WAJumbo(WAMessage *m) {
   _time.shadowColor = bare ? [UIColor colorWithWhite:0 alpha:0.6f] : nil; _time.shadowOffset = CGSizeMake(0, 1);
   CGFloat right = bx + bw - (m.outgoing ? tw : 0) - 14;
   CGFloat ty = 4 + bh - 18;
+  _time.hidden = voice;
   if (m.outgoing) {
     _check.hidden = NO; _check.image = [WAUI ticksForState:m.state];
     _check.frame = CGRectMake(right - 20, ty, 20, 12);
     _time.frame = CGRectMake(right - 22 - 110, ty, 110, 13);
+    if (voice) _check.frame = CGRectMake(right - 18, cy + (c.height - 12) / 2, 20, 12);   // ticks at the end of the line
   } else {
     _time.frame = CGRectMake(right - 110, ty, 110, 13);
   }
@@ -1029,27 +1059,188 @@ static BOOL WAJumbo(WAMessage *m) {
 @end
 
 
-// Videos in the system player: picture, scrubbing, AirPlay, and the sound keeps going when the app goes to the background.
-@implementation WAVideoPlayer {
-  AVPlayer *_bg;
+// The video player: pinch / double-tap to zoom, scrubber, sound on in the background and on the lock screen.
+// Swiping it away while it plays hands the video to the chat, where it keeps playing inside its bubble.
+AVPlayer *gInlinePlayer = nil;
+__weak WAMessage *gInlineMsg = nil;
+NSString *const WAInlineVideoChanged = @"WAInlineVideoChanged";
+static AVPlayer *gNowVideo = nil; static NSString *gNowVideoTitle = nil;
+
+static void WAPublishVideoNowPlaying(void) {
+  AVPlayer *p = gNowVideo; if (!p) return;
+  NSMutableDictionary *i = [NSMutableDictionary dictionary];
+  [i setObject:(gNowVideoTitle ? gNowVideoTitle : @"Video") forKey:MPMediaItemPropertyTitle];
+  [i setObject:@"WhatsApp" forKey:MPMediaItemPropertyArtist];
+  double d = CMTimeGetSeconds(p.currentItem.duration), t = CMTimeGetSeconds(p.currentTime);
+  if (d > 0) [i setObject:[NSNumber numberWithDouble:d] forKey:MPMediaItemPropertyPlaybackDuration];
+  if (t >= 0) [i setObject:[NSNumber numberWithDouble:t] forKey:MPNowPlayingInfoPropertyElapsedPlaybackTime];
+  [i setObject:[NSNumber numberWithDouble:p.rate] forKey:MPNowPlayingInfoPropertyPlaybackRate];
+  [MPNowPlayingInfoCenter defaultCenter].nowPlayingInfo = i;
 }
-+ (void)play:(NSString *)path from:(UIViewController *)vc {
+static void WAWireRemote(void) {
+  static BOOL wired; if (wired) return; wired = YES;
+  MPRemoteCommandCenter *rc = [MPRemoteCommandCenter sharedCommandCenter];
+  [rc.playCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *e) {
+    if (gNowVideo) { [gNowVideo play]; WAPublishVideoNowPlaying(); [[NSNotificationCenter defaultCenter] postNotificationName:WAInlineVideoChanged object:nil]; return MPRemoteCommandHandlerStatusSuccess; }
+    if (!gCurrentAudio) return MPRemoteCommandHandlerStatusNoActionableNowPlayingItem; [gCurrentAudio resume]; return MPRemoteCommandHandlerStatusSuccess; }];
+  [rc.pauseCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *e) {
+    if (gNowVideo) { [gNowVideo pause]; WAPublishVideoNowPlaying(); [[NSNotificationCenter defaultCenter] postNotificationName:WAInlineVideoChanged object:nil]; return MPRemoteCommandHandlerStatusSuccess; }
+    if (!gCurrentAudio) return MPRemoteCommandHandlerStatusNoActionableNowPlayingItem; [gCurrentAudio pauseOnly]; return MPRemoteCommandHandlerStatusSuccess; }];
+  [rc.togglePlayPauseCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *e) {
+    if (gNowVideo) { if (gNowVideo.rate > 0) [gNowVideo pause]; else [gNowVideo play]; WAPublishVideoNowPlaying(); [[NSNotificationCenter defaultCenter] postNotificationName:WAInlineVideoChanged object:nil]; return MPRemoteCommandHandlerStatusSuccess; }
+    if (!gCurrentAudio) return MPRemoteCommandHandlerStatusNoActionableNowPlayingItem; [gCurrentAudio toggle]; return MPRemoteCommandHandlerStatusSuccess; }];
+  if (@available(iOS 9.1, *)) [rc.changePlaybackPositionCommand addTargetWithHandler:^MPRemoteCommandHandlerStatus(MPRemoteCommandEvent *e) {
+    NSTimeInterval pt = ((MPChangePlaybackPositionCommandEvent *)e).positionTime;
+    if (gNowVideo) { [gNowVideo seekToTime:CMTimeMakeWithSeconds(pt, 600)]; WAPublishVideoNowPlaying(); return MPRemoteCommandHandlerStatusSuccess; }
+    if (!gCurrentAudio) return MPRemoteCommandHandlerStatusNoActionableNowPlayingItem; [gCurrentAudio seekTo:pt]; return MPRemoteCommandHandlerStatusSuccess; }];
+}
+void WAStopInlineVideo(void) {
+  if (gInlinePlayer) { [gInlinePlayer pause]; if (gNowVideo == gInlinePlayer) { gNowVideo = nil; [MPNowPlayingInfoCenter defaultCenter].nowPlayingInfo = nil; } }
+  gInlinePlayer = nil; gInlineMsg = nil;
+  [[NSNotificationCenter defaultCenter] postNotificationName:WAInlineVideoChanged object:nil];
+}
+
+@interface WAPlayerSurface : UIView
+@end
+@implementation WAPlayerSurface
++ (Class)layerClass { return [AVPlayerLayer class]; }
+@end
+
+@interface WAVideoPlayer () <UIScrollViewDelegate>
+@end
+@implementation WAVideoPlayer {
+  AVPlayer *_player; WAMessage *_msg; NSString *_title;
+  UIScrollView *_zoom; WAPlayerSurface *_surface;
+  UIView *_chrome; UIButton *_close, *_playBtn; UISlider *_slider; UILabel *_cur, *_left;
+  id _obs; BOOL _scrubbing; NSTimer *_hide;
+  CGPoint _panStart;
+}
++ (void)play:(NSString *)path from:(UIViewController *)vc { [self play:path message:nil title:nil from:vc]; }
++ (void)play:(NSString *)path message:(WAMessage *)m title:(NSString *)title from:(UIViewController *)vc {
   AVAudioSession *as = [AVAudioSession sharedInstance];
   [as setCategory:AVAudioSessionCategoryPlayback error:NULL]; [as setActive:YES error:NULL];
+  [[UIApplication sharedApplication] beginReceivingRemoteControlEvents];
   [WAAudioView stopCurrent];
   WAVideoPlayer *p = [[WAVideoPlayer alloc] init];
-  p.player = [AVPlayer playerWithURL:[NSURL fileURLWithPath:path]];
-  if (@available(iOS 10.0, *)) p.updatesNowPlayingInfoCenter = YES;
-  [vc presentViewController:p animated:YES completion:^{ [p.player play]; }];
+  if (m && m == gInlineMsg && gInlinePlayer) { p->_player = gInlinePlayer; gInlinePlayer = nil; gInlineMsg = nil; [[NSNotificationCenter defaultCenter] postNotificationName:WAInlineVideoChanged object:nil]; }   // back to full screen, same spot
+  else { WAStopInlineVideo(); p->_player = [AVPlayer playerWithURL:[NSURL fileURLWithPath:path]]; }
+  p->_msg = m; p->_title = title;
+  p.modalPresentationStyle = UIModalPresentationOverFullScreen; p.modalTransitionStyle = UIModalTransitionStyleCrossDissolve;
+  [vc presentViewController:p animated:YES completion:^{ [p->_player play]; [p syncUI]; }];
 }
+- (BOOL)prefersStatusBarHidden { return YES; }
 - (void)viewDidLoad {
   [super viewDidLoad];
+  self.view.backgroundColor = [UIColor blackColor];
+  gNowVideo = _player; gNowVideoTitle = _title; WAWireRemote();
+  _zoom = [[UIScrollView alloc] initWithFrame:self.view.bounds]; _zoom.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+  _zoom.delegate = self; _zoom.minimumZoomScale = 1; _zoom.maximumZoomScale = 5; _zoom.showsVerticalScrollIndicator = _zoom.showsHorizontalScrollIndicator = NO;
+  if (@available(iOS 11.0, *)) _zoom.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+  [self.view addSubview:_zoom];
+  _surface = [[WAPlayerSurface alloc] initWithFrame:_zoom.bounds];
+  ((AVPlayerLayer *)_surface.layer).player = _player; ((AVPlayerLayer *)_surface.layer).videoGravity = AVLayerVideoGravityResizeAspect;
+  [_zoom addSubview:_surface];
+  UITapGestureRecognizer *dt = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(doubleTap:)]; dt.numberOfTapsRequired = 2; [_zoom addGestureRecognizer:dt];
+  UITapGestureRecognizer *st = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(toggleChrome)]; [st requireGestureRecognizerToFail:dt]; [_zoom addGestureRecognizer:st];
+  UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(panned:)]; [self.view addGestureRecognizer:pan];
+  // controls
+  _chrome = [[UIView alloc] initWithFrame:self.view.bounds]; _chrome.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight; _chrome.userInteractionEnabled = YES;
+  _chrome.backgroundColor = [UIColor clearColor];
+  [self.view addSubview:_chrome];
+  _close = WAGlassButton(CGRectMake(16, 16, 40, 40), WAGlyph(@"close", 16, [UIColor whiteColor]));
+  [_close addTarget:self action:@selector(closeTapped) forControlEvents:UIControlEventTouchUpInside]; [_chrome addSubview:_close];
+  _playBtn = WAGlassButton(CGRectMake(0, 0, 64, 64), nil);
+  [_playBtn addTarget:self action:@selector(playTapped) forControlEvents:UIControlEventTouchUpInside]; [_chrome addSubview:_playBtn];
+  UIView *bottom = WAGlassView(CGRectMake(16, 0, 100, 44), 22); bottom.tag = 31; [_chrome addSubview:bottom];
+  _cur = [[UILabel alloc] init]; _left = [[UILabel alloc] init];
+  for (UILabel *l in [NSArray arrayWithObjects:_cur, _left, nil]) { l.font = [UIFont monospacedDigitSystemFontOfSize:12 weight:UIFontWeightMedium]; l.textColor = [UIColor whiteColor]; l.backgroundColor = [UIColor clearColor]; [_chrome addSubview:l]; }
+  _left.textAlignment = NSTextAlignmentRight;
+  _slider = [[UISlider alloc] init]; _slider.minimumTrackTintColor = [UIColor whiteColor]; _slider.maximumTrackTintColor = [UIColor colorWithWhite:1 alpha:0.3f];
+  { UIGraphicsBeginImageContextWithOptions(CGSizeMake(14, 14), NO, 0); [[UIColor whiteColor] setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, 14, 14)] fill];
+    UIImage *th = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext(); [_slider setThumbImage:th forState:UIControlStateNormal]; }
+  [_slider addTarget:self action:@selector(scrubStart) forControlEvents:UIControlEventTouchDown];
+  [_slider addTarget:self action:@selector(scrubbed) forControlEvents:UIControlEventValueChanged];
+  [_slider addTarget:self action:@selector(scrubEnd) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
+  [_chrome addSubview:_slider];
+  __weak WAVideoPlayer *ws = self;
+  _obs = [_player addPeriodicTimeObserverForInterval:CMTimeMake(1, 10) queue:dispatch_get_main_queue() usingBlock:^(CMTime t) { [ws syncUI]; }];
   NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
   [nc addObserver:self selector:@selector(toBackground) name:UIApplicationDidEnterBackgroundNotification object:nil];
   [nc addObserver:self selector:@selector(toForeground) name:UIApplicationWillEnterForegroundNotification object:nil];
+  [nc addObserver:self selector:@selector(ended:) name:AVPlayerItemDidPlayToEndTimeNotification object:_player.currentItem];
+  [self armHide];
 }
-- (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; }
-// iOS pauses a player that still shows its picture: detach it while in the background, attach it again on return
-- (void)toBackground { if (self.player.rate > 0) { _bg = self.player; self.player = nil; [_bg play]; } }
-- (void)toForeground { if (_bg) { self.player = _bg; _bg = nil; } }
+- (void)viewDidLayoutSubviews {
+  [super viewDidLayoutSubviews];
+  CGFloat W = self.view.bounds.size.width, H = self.view.bounds.size.height, st = 0, sb = 0;
+  if (@available(iOS 11.0, *)) { st = self.view.safeAreaInsets.top; sb = self.view.safeAreaInsets.bottom; }
+  if (_zoom.zoomScale <= 1.01f) { _surface.frame = _zoom.bounds; _zoom.contentSize = _zoom.bounds.size; }
+  _close.frame = CGRectMake(16, st + 10, 40, 40);
+  _playBtn.center = CGPointMake(W / 2, H / 2);
+  UIView *bottom = [_chrome viewWithTag:31]; bottom.frame = CGRectMake(16, H - sb - 16 - 44, W - 32, 44);
+  _cur.frame = CGRectMake(30, bottom.frame.origin.y, 44, 44); _left.frame = CGRectMake(W - 30 - 48, bottom.frame.origin.y, 48, 44);
+  _slider.frame = CGRectMake(80, bottom.frame.origin.y + 7, W - 80 - 84, 30);
+}
+- (UIView *)viewForZoomingInScrollView:(UIScrollView *)s { return _surface; }
+- (void)doubleTap:(UITapGestureRecognizer *)g {
+  if (_zoom.zoomScale > 1.01f) [_zoom setZoomScale:1 animated:YES];
+  else { CGPoint p = [g locationInView:_surface]; CGFloat k = 2.5f; [_zoom zoomToRect:CGRectMake(p.x - _zoom.bounds.size.width / k / 2, p.y - _zoom.bounds.size.height / k / 2, _zoom.bounds.size.width / k, _zoom.bounds.size.height / k) animated:YES]; }
+}
+- (NSString *)fmt:(double)t { if (!(t >= 0)) t = 0; int s = (int)t; return [NSString stringWithFormat:@"%d:%02d", s / 60, s % 60]; }
+- (void)syncUI {
+  double d = CMTimeGetSeconds(_player.currentItem.duration), t = CMTimeGetSeconds(_player.currentTime);
+  if (!_scrubbing && d > 0) _slider.value = (float)(t / d);
+  _cur.text = [self fmt:t]; _left.text = d > 0 ? [@"-" stringByAppendingString:[self fmt:d - t]] : @"";
+  UIImage *g;
+  { UIGraphicsBeginImageContextWithOptions(CGSizeMake(24, 24), NO, 0); [[UIColor whiteColor] setFill];
+    if (_player.rate > 0) { [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(5, 3, 5, 18) cornerRadius:1.5] fill]; [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(14, 3, 5, 18) cornerRadius:1.5] fill]; }
+    else { UIBezierPath *b = [UIBezierPath bezierPath]; [b moveToPoint:CGPointMake(7, 3)]; [b addLineToPoint:CGPointMake(7, 21)]; [b addLineToPoint:CGPointMake(21, 12)]; [b closePath]; [b fill]; }
+    g = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext(); }
+  [_playBtn setImage:g forState:UIControlStateNormal];
+  WAPublishVideoNowPlaying();
+}
+- (void)playTapped { if (_player.rate > 0) [_player pause]; else { if (_slider.value >= 0.999f) [_player seekToTime:kCMTimeZero]; [_player play]; } [self syncUI]; [self armHide]; }
+- (void)scrubStart { _scrubbing = YES; [_hide invalidate]; }
+- (void)scrubbed { double d = CMTimeGetSeconds(_player.currentItem.duration); if (d > 0) [_player seekToTime:CMTimeMakeWithSeconds(d * _slider.value, 600) toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero]; }
+- (void)scrubEnd { _scrubbing = NO; [self armHide]; }
+- (void)armHide { [_hide invalidate]; _hide = [NSTimer scheduledTimerWithTimeInterval:3 target:self selector:@selector(autoHide) userInfo:nil repeats:NO]; }
+- (void)autoHide { if (_player.rate > 0 && !_scrubbing) [UIView animateWithDuration:0.25 animations:^{ self->_chrome.alpha = 0; }]; }
+- (void)toggleChrome { [UIView animateWithDuration:0.2 animations:^{ self->_chrome.alpha = self->_chrome.alpha > 0.5f ? 0 : 1; }]; [self armHide]; }
+- (void)ended:(NSNotification *)n { [self syncUI]; [UIView animateWithDuration:0.2 animations:^{ self->_chrome.alpha = 1; }]; }
+// swipe down (not zoomed) to close; while playing, the video goes on in the chat
+- (void)panned:(UIPanGestureRecognizer *)g {
+  if (_zoom.zoomScale > 1.01f) return;
+  CGPoint t = [g translationInView:self.view];
+  if (g.state == UIGestureRecognizerStateChanged) {
+    CGFloat dy = MAX(0, t.y); _zoom.transform = CGAffineTransformMakeTranslation(t.x * 0.3f, dy);
+    self.view.backgroundColor = [UIColor colorWithWhite:0 alpha:MAX(0.2f, 1 - dy / 400)]; _chrome.alpha = 0;
+  } else if (g.state == UIGestureRecognizerStateEnded || g.state == UIGestureRecognizerStateCancelled) {
+    if (t.y > 110 || [g velocityInView:self.view].y > 900) [self closeKeepingPlayback:YES];
+    else [UIView animateWithDuration:0.25 animations:^{ self->_zoom.transform = CGAffineTransformIdentity; self.view.backgroundColor = [UIColor blackColor]; self->_chrome.alpha = 1; }];
+  }
+}
+- (void)closeTapped { [self closeKeepingPlayback:YES]; }
+- (void)closeKeepingPlayback:(BOOL)keep {
+  [_hide invalidate];
+  if (_obs) { [_player removeTimeObserver:_obs]; _obs = nil; }
+  [[NSNotificationCenter defaultCenter] removeObserver:self];
+  ((AVPlayerLayer *)_surface.layer).player = nil;
+  if (keep && _msg && _player.rate > 0) {                                            // keeps playing in its bubble, until it ends
+    gInlinePlayer = _player; gInlineMsg = _msg;
+    AVPlayerItem *it = _player.currentItem;
+    [[NSNotificationCenter defaultCenter] addObserverForName:AVPlayerItemDidPlayToEndTimeNotification object:it queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *n) {
+      if (gInlinePlayer && gInlinePlayer.currentItem == it) WAStopInlineVideo(); }];
+  }
+  else { [_player pause]; if (gNowVideo == _player) { gNowVideo = nil; [MPNowPlayingInfoCenter defaultCenter].nowPlayingInfo = nil; } }
+  [[NSNotificationCenter defaultCenter] postNotificationName:WAInlineVideoChanged object:nil];
+  [self dismissViewControllerAnimated:YES completion:nil];
+}
+- (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; if (_obs) [_player removeTimeObserver:_obs]; }
+// iOS pauses a player whose picture is on screen when the app leaves: unhook the picture, keep the sound
+- (void)toBackground { if (_player.rate > 0) { ((AVPlayerLayer *)_surface.layer).player = nil; [_player play]; } }
+- (void)toForeground {
+  BOOL was = _player.rate > 0;
+  ((AVPlayerLayer *)_surface.layer).player = _player;
+  if (was) dispatch_async(dispatch_get_main_queue(), ^{ [self->_player play]; [self syncUI]; });       // and it goes on when you come back
+}
 @end

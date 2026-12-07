@@ -892,17 +892,18 @@ static UIImage *AvatarWithBadge(UIImage *av, NSString *emoji) {
   UIGraphicsBeginImageContextWithOptions(CGSizeMake(S, S), NO, 0);
   CGContextRef c = UIGraphicsGetCurrentContext();
   CGContextSaveGState(c);
-  [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, 48, 48) cornerRadius:6] addClip];
+  [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, 48, 48)] addClip];
   [av drawInRect:CGRectMake(0, 0, 48, 48)];
   CGContextRestoreGState(c);
-  if ([emoji length]) {
+  if ([emoji length]) {                                                           // the reaction on a dark round badge; emoji iOS 12 lacks come as pictures
     CGRect bd = CGRectMake(S - 26, S - 26, 26, 26);
-    CGContextSaveGState(c);
-    CGContextSetShadowWithColor(c, CGSizeMake(0, 1), 2, [[UIColor colorWithWhite:0 alpha:0.5] CGColor]);
-    [[UIColor whiteColor] setFill]; CGContextFillEllipseInRect(c, bd);
-    CGContextRestoreGState(c);
-    [[UIColor blackColor] set];
-    [emoji drawInRect:CGRectMake(bd.origin.x + 2, bd.origin.y + 3, 24, 22) withFont:[UIFont systemFontOfSize:17] lineBreakMode:NSLineBreakByClipping alignment:NSTextAlignmentCenter];
+    [WA_RGB(44, 44, 46) setFill]; CGContextFillEllipseInRect(c, bd);
+    [[UIColor blackColor] setStroke]; CGContextSetLineWidth(c, 2); CGContextStrokeEllipseInRect(c, CGRectInset(bd, -1, -1));
+    UIFont *ef = [UIFont systemFontOfSize:15];
+    NSAttributedString *ea = [WAUI emojiAttributed:emoji font:ef color:[UIColor whiteColor]];
+    if (!ea) ea = [[NSAttributedString alloc] initWithString:emoji attributes:[NSDictionary dictionaryWithObject:ef forKey:NSFontAttributeName]];
+    CGSize es = [ea size];
+    [ea drawAtPoint:CGPointMake(CGRectGetMidX(bd) - es.width / 2, CGRectGetMidY(bd) - es.height / 2)];
   }
   UIImage *r = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext(); return r;
 }
@@ -920,6 +921,18 @@ static UIImage *AvatarWithBadge(UIImage *av, NSString *emoji) {
   self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(done)];
   self.tableView.rowHeight = 66;
   self.tableView.tableHeaderView = BubbleHeader(_m, self.view.bounds.size.width);
+  self.tableView.tableFooterView = [[UIView alloc] init];
+}
+// Your own reaction: swipe left and remove it (sent to the others too)
+- (BOOL)tableView:(UITableView *)t canEditRowAtIndexPath:(NSIndexPath *)ip {
+  return ip.row < (NSInteger)[_m.reactions count] && [[[_m.reactions objectAtIndex:ip.row] objectForKey:@"who"] isEqualToString:WAT(@"You")] && self.removeMine;
+}
+- (NSString *)tableView:(UITableView *)t titleForDeleteConfirmationButtonForRowAtIndexPath:(NSIndexPath *)ip { return WAT(@"Remove"); }
+- (void)tableView:(UITableView *)t commitEditingStyle:(UITableViewCellEditingStyle)st forRowAtIndexPath:(NSIndexPath *)ip {
+  if (st != UITableViewCellEditingStyleDelete || !self.removeMine) return;
+  self.removeMine();
+  [t reloadData];
+  if (![_m.reactions count]) [self done];
 }
 - (void)done { [self dismissViewControllerAnimated:YES completion:nil]; }
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return [_m.reactions count]; }
@@ -931,7 +944,13 @@ static UIImage *AvatarWithBadge(UIImage *av, NSString *emoji) {
   UIImage *ph = me ? [WASettings profilePhoto] : [WAStore personPhotoForPhone:[r objectForKey:@"phone"]];
   c.imageView.image = AvatarWithBadge(ph ? ph : [WAUI avatarForName:who size:48], [r objectForKey:@"emoji"]);
   c.textLabel.text = me ? WAT(@"Tu") : who;
-  c.detailTextLabel.text = me ? WAT(@"Tua reazione") : WAT(@"Reazione");
+  c.detailTextLabel.text = me ? WAT(@"Swipe left to remove") : WAT(@"Reazione");
+  c.textLabel.textColor = [UIColor whiteColor]; c.detailTextLabel.textColor = WASecondaryText(); c.backgroundColor = [UIColor blackColor];
+  { UILabel *big = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, 40, 40)]; big.textAlignment = NSTextAlignmentRight;  // the emoji large on the right
+    UIFont *bf = [UIFont systemFontOfSize:28]; NSString *e = [r objectForKey:@"emoji"] ? [r objectForKey:@"emoji"] : @"";
+    NSAttributedString *ea = [WAUI emojiAttributed:e font:bf color:[UIColor whiteColor]];
+    if (ea) big.attributedText = ea; else { big.text = e; big.font = bf; }
+    c.accessoryView = big; }
   return c;
 }
 @end

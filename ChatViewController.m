@@ -369,7 +369,8 @@ static NSString *DocMimeFor(NSString *name) {
 @end
 
 @implementation ChatViewController {
-  BOOL _shownOnce;                                              // back from a photo / profile: keep the reading position
+  BOOL _shownOnce;
+  UIPanGestureRecognizer *_replyPan;                                              // back from a photo / profile: keep the reading position
   NSUInteger _winLimit, _winLastN; BOOL _winLoading;          // only the newest messages are laid out at first: opening a long chat was slow
   UIImageView *_wpView;
   WAMessage *_editTarget; UIView *_searchBox; UISearchBar *_sbar; NSArray *_hits; NSInteger _hitPos;
@@ -448,6 +449,20 @@ static BOOL SameRun(WAMessage *a, WAMessage *b) {
   _winLastN = n;
   if (n > _winLimit) { msgs = [msgs subarrayWithRange:NSMakeRange(n - _winLimit, _winLimit)]; n = _winLimit; }
   NSMutableSet *used = [NSMutableSet set], *seenIds = [NSMutableSet set];
+  { // a quote that only came with a number (or nothing): name it after the quoted message when that one is here
+    NSMutableDictionary *byId = [NSMutableDictionary dictionary];
+    for (WAMessage *x in _chat.messages) if ([x.msgId length]) [byId setObject:x forKey:x.msgId];
+    for (WAMessage *x in msgs) {
+      if (![x.replyId length] || x.replyStatus) continue;
+      if ([x.replyName length] && ![x.replyName hasPrefix:@"+"] && ![x.replyName hasPrefix:@"~"]) continue;
+      WAMessage *q = [byId objectForKey:x.replyId];
+      NSString *byPart = [x.replyParticipant length] ? [WAContacts nameForPhone:x.replyParticipant] : nil;
+      if (!q) { if ([byPart length]) x.replyName = byPart; continue; }
+      NSString *nm = q.outgoing ? WAT(@"You") : ([q.senderPhone length] && [WAContacts nameForPhone:q.senderPhone] ? [WAContacts nameForPhone:q.senderPhone] : ([byPart length] ? byPart : ([q.senderName length] ? q.senderName : (_chat.isGroup ? nil : _chat.name))));
+      if ([nm length]) x.replyName = nm;
+      if (![x.replyText length] && [q.text length]) x.replyText = q.text;
+    }
+  }
   while (i < n) {
     WAMessage *m = [msgs objectAtIndex:i];
     if ([m.msgId length] && m.kind != WAKindSystem) {                              // the same message twice (history + live): shown once
@@ -518,7 +533,7 @@ static BOOL SameRun(WAMessage *a, WAMessage *b) {
   lp.minimumPressDuration = 0.45;
   [_table addGestureRecognizer:lp];
   UIPanGestureRecognizer *sw = [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(swipeReply:)];
-  sw.delegate = self; [_table addGestureRecognizer:sw];
+  sw.delegate = self; [_table addGestureRecognizer:sw]; _replyPan = sw;
   UITapGestureRecognizer *spy = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tapSpy:)];
   spy.cancelsTouchesInView = NO; [_table addGestureRecognizer:spy];
 
@@ -590,7 +605,7 @@ static BOOL SameRun(WAMessage *a, WAMessage *b) {
   _barBlur = [[UIView alloc] init];                                             // the bubbles fade into black behind the input row (like the header)
   _barBlur.userInteractionEnabled = NO; _barBlur.backgroundColor = [UIColor clearColor];
   _barFade = [CAGradientLayer layer];
-  _barFade.colors = [NSArray arrayWithObjects:(id)[[UIColor colorWithWhite:0 alpha:0] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.75f] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.96f] CGColor], nil];
+  _barFade.colors = [NSArray arrayWithObjects:(id)[[UIColor colorWithWhite:0 alpha:0] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.35f] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.85f] CGColor], nil];
   _barFade.locations = [NSArray arrayWithObjects:[NSNumber numberWithFloat:0], [NSNumber numberWithFloat:0.5f], [NSNumber numberWithFloat:1], nil];
   [_barBlur.layer addSublayer:_barFade];
   [self.view addSubview:_barBlur];
@@ -679,24 +694,24 @@ static UIImage *SearchGlyph(void) {
   _head.autoresizingMask = UIViewAutoresizingFlexibleWidth;
   _head.backgroundColor = [UIColor clearColor];
   _headFade = [CAGradientLayer layer];
-  _headFade.colors = [NSArray arrayWithObjects:(id)[[UIColor colorWithWhite:0 alpha:0.96f] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.75f] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0] CGColor], nil];
-  _headFade.locations = [NSArray arrayWithObjects:[NSNumber numberWithFloat:0], [NSNumber numberWithFloat:0.6f], [NSNumber numberWithFloat:1], nil];
+  _headFade.colors = [NSArray arrayWithObjects:(id)[[UIColor colorWithWhite:0 alpha:0.85f] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.35f] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0] CGColor], nil];   // light: the glass buttons show the chat through them
+  _headFade.locations = [NSArray arrayWithObjects:[NSNumber numberWithFloat:0], [NSNumber numberWithFloat:0.45f], [NSNumber numberWithFloat:1], nil];
   [_head.layer addSublayer:_headFade];
 
   _backBtn = WAGlassButton(CGRectMake(12, 0, 44, 44), WAGlyph(@"back", 22, [UIColor whiteColor]));
   [_backBtn addTarget:self action:@selector(goBack) forControlEvents:UIControlEventTouchUpInside];
   [_head addSubview:_backBtn];
 
-  _rightGlass = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 88, 44)];
+  _rightGlass = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 44, 44)];          // just search (no video call button)
   _rightGlass.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
   UIView *rg = WAGlassView(_rightGlass.bounds, 22); [_rightGlass addSubview:rg];
-  UIButton *srch = [UIButton buttonWithType:UIButtonTypeCustom]; srch.frame = CGRectMake(2, 0, 42, 44);
+  UIButton *srch = [UIButton buttonWithType:UIButtonTypeCustom]; srch.frame = CGRectMake(0, 0, 44, 44);
   [srch setImage:WAGlyph(@"search", 21, [UIColor whiteColor]) forState:UIControlStateNormal];
   [srch addTarget:self action:@selector(toggleSearch) forControlEvents:UIControlEventTouchUpInside];
   UIButton *video = [UIButton buttonWithType:UIButtonTypeCustom]; video.frame = CGRectMake(44, 0, 42, 44);
   [video setImage:WAGlyph(@"video", 24, [UIColor whiteColor]) forState:UIControlStateNormal];
   [video addTarget:self action:@selector(videoCall) forControlEvents:UIControlEventTouchUpInside];
-  [_rightGlass addSubview:srch]; [_rightGlass addSubview:video];
+  [_rightGlass addSubview:srch]; (void)video;
   [_head addSubview:_rightGlass];
 
   _avatarBtn = [UIButton buttonWithType:UIButtonTypeCustom];
@@ -765,9 +780,8 @@ static UIImage *SearchGlyph(void) {
     WAMessage *m = [_chat.messages objectAtIndex:i];
     if (!m.outgoing && m.kind != WAKindSystem && m.kind != WAKindDate) { lastIn = m; break; }
   }
-  if (!lastIn) return WAT(@"tap here for contact info");
-  if ([[NSDate date] timeIntervalSinceDate:lastIn.date] < 120) return @"online";
-  return [WAUI lastSeen:lastIn.date];
+  (void)lastIn;
+  return WAT(@"tap here for contact info");                                      // only WhatsApp's real presence says "online" (no guessing from the last message)
 }
 
 // Places the header for the current width and safe area, and fills in name, status and picture.
@@ -776,12 +790,12 @@ static UIImage *SearchGlyph(void) {
   CGFloat w = self.view.bounds.size.width, top = [self safeTop] + 4;
   _backBtn.hidden = [self.navigationController.viewControllers count] <= 1 && UI_USER_INTERFACE_IDIOM() != UIUserInterfaceIdiomPad;
   _backBtn.frame = CGRectMake(12, top + 4, 44, 44);
-  _rightGlass.frame = CGRectMake(w - 12 - 88, top + 4, 88, 44);
+  _rightGlass.frame = CGRectMake(w - 12 - 44, top + 4, 44, 44);
   _avatarBtn.frame = CGRectMake(floorf((w - 52) / 2), top, 52, 52);
   _nameLabel.text = _chat.name;
   CGFloat nw = MIN(ceilf([_nameLabel.text ? _nameLabel.text : @"" sizeWithFont:_nameLabel.font].width), w - 2 * 112 - 30);
   CGFloat pw = nw + 14 + 14 + 10;
-  _titleBox.frame = CGRectMake(floorf((w - pw) / 2), top + 52 - 6, pw, 28);
+  _titleBox.frame = CGRectMake(roundf(w / 2 - nw / 2 - 14), top + 52 - 6, pw, 28);   // the name itself sits on the centre line (under the clock); the chevron hangs off to the right
   _nameLabel.frame = CGRectMake(14, 0, nw, 28);
   [_titleBox viewWithTag:72].frame = CGRectMake(14 + nw + 3, 8.5f, 11, 11);
   _statusLabel.text = [self statusLine];
@@ -806,8 +820,15 @@ static UIImage *SearchGlyph(void) {
   [UIView transitionWithView:_table duration:0.2 options:UIViewAnimationOptionTransitionCrossDissolve | UIViewAnimationOptionAllowUserInteraction animations:^{ [_table reloadData]; } completion:nil];
 }
 
+- (void)inlineVideoChanged {
+  NSArray *vis = [_table indexPathsForVisibleRows];
+  if ([vis count]) { CGPoint o = _table.contentOffset; [_table reloadRowsAtIndexPaths:vis withRowAnimation:UITableViewRowAnimationNone]; _table.contentOffset = o; }
+}
 - (void)viewWillAppear:(BOOL)animated {
   [WAUI setCurrentChat:_chat.chatId];
+  static NSString *const kObs = @"inl"; (void)kObs;
+  [[NSNotificationCenter defaultCenter] removeObserver:self name:WAInlineVideoChanged object:nil];
+  [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(inlineVideoChanged) name:WAInlineVideoChanged object:nil];
   [super viewWillAppear:animated];
   [self.navigationController setNavigationBarHidden:YES animated:animated];     // the chat draws its own glass header
   [WAStore shared].openChatId = _chat.chatId;
@@ -823,6 +844,7 @@ static UIImage *SearchGlyph(void) {
     if (!_shownOnce) [self scrollBottom:NO];                                      // only when the chat opens, not when coming back to it
     else { [_table layoutIfNeeded]; CGFloat maxY = MAX(-_table.contentInset.top, _table.contentSize.height + _table.contentInset.bottom - _table.bounds.size.height); keep.y = MIN(keep.y, maxY); _table.contentOffset = keep; }
     _shownOnce = YES; }
+  if (self.navigationController.interactivePopGestureRecognizer && _replyPan) [_replyPan requireGestureRecognizerToFail:self.navigationController.interactivePopGestureRecognizer];   // the edge swipe always means back
   [self checkUnknownContact];
   [self updateBlockedBar];
   [[NSNotificationCenter defaultCenter] removeObserver:self name:WAPresenceChanged object:nil];
@@ -839,6 +861,10 @@ static UIImage *SearchGlyph(void) {
 - (void)refreshStatus { _statusLabel.text = [self statusLine]; }
 - (UIStatusBarStyle)preferredStatusBarStyle { return UIStatusBarStyleLightContent; }
 
+- (void)viewDidDisappear:(BOOL)animated {
+  [super viewDidDisappear:animated];
+  if (self.isMovingFromParentViewController && gInlineMsg && [_chat.messages containsObject:gInlineMsg]) WAStopInlineVideo();   // left the chat: its little video stops
+}
 - (void)viewWillDisappear:(BOOL)animated {
   [self.view endEditing:YES];                                                  // the keyboard leaves with the chat (no keyboard sliding over the list)
   [_field resignFirstResponder];
@@ -1288,7 +1314,7 @@ static BOOL Owned(WAChat *c, WAMessage *m) { return m.kind == WAKindAlbum ? ([m.
     if (url && ![[UIApplication sharedApplication] openURL:url]) [WAUI alert:WAT(@"Could not open Maps.")];
   } else if (m.kind == WAKindImage && [m.videoPath length]) {
     if (![[NSFileManager defaultManager] fileExistsAtPath:m.videoPath]) { [WAUI alert:WAT(@"Video non disponibile.")]; return; }
-    [WAVideoPlayer play:m.videoPath from:self];
+    [WAVideoPlayer play:m.videoPath message:m title:_chat.name from:self];
   } else if (m.kind == WAKindDocument) {
     NSString *fp = [m docFullPath];
     if (!fp) { [[WAPairing live] downloadDocument:m chat:_chat]; return; }
@@ -1312,6 +1338,10 @@ static BOOL Owned(WAChat *c, WAMessage *m) { return m.kind == WAKindAlbum ? ([m.
     [self presentViewController:[[UINavigationController alloc] initWithRootViewController:v] animated:YES completion:nil];
   } else if ([m.reactions count]) {
     ReactionsViewController *r = [[ReactionsViewController alloc] initWithMessage:m];
+  __weak ChatViewController *ws = self;
+  r.removeMine = ^{                                                                  // setting the same emoji again takes it back
+    for (NSDictionary *x in [m.reactions copy]) if ([[x objectForKey:@"who"] isEqualToString:WAT(@"You")]) { [ws setReaction:[x objectForKey:@"emoji"] onMessage:m]; break; }
+  };
     [self presentViewController:[[UINavigationController alloc] initWithRootViewController:r] animated:YES completion:nil];
   }
 }
@@ -1436,7 +1466,8 @@ static NSString *Snippet(WAMessage *m) {
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)g {
   if (![g isKindOfClass:[UIPanGestureRecognizer class]]) return YES;
   CGPoint v = [(UIPanGestureRecognizer *)g velocityInView:_table];
-  if (v.x > 0 && [g locationInView:self.view].x < 44) return NO;               // from the left edge: that is "back", not "reply"
+  CGFloat startX = [g locationInView:self.view].x - [(UIPanGestureRecognizer *)g translationInView:self.view].x;   // where the finger came down
+  if (v.x > 0 && startX < 70) return NO;                                       // from the left edge: that is "back", not "reply"
   if (!(fabsf((float)v.x) > fabsf((float)v.y) * 1.6f)) return NO;
   NSIndexPath *ip = [_table indexPathForRowAtPoint:[g locationInView:_table]];
   WAMessage *m = ip ? [self itemAtRow:ip.row] : nil;
@@ -1808,7 +1839,7 @@ static NSMutableArray *sLevels;
   [sLevels addObject:[NSNumber numberWithFloat:lvl]];
   NSUInteger n = (NSUInteger)(lv.bounds.size.width / 4.5f);
   while ([sLevels count] > n) [sLevels removeObjectAtIndex:0];
-  while ([lv.subviews count] < n) { UIView *b = [[UIView alloc] init]; b.backgroundColor = [UIColor colorWithWhite:1 alpha:0.85f]; b.layer.cornerRadius = 1.25f; [lv addSubview:b]; }
+  while ([lv.subviews count] < n) { UIView *b = [[UIView alloc] init]; b.backgroundColor = [UIColor whiteColor]; b.layer.cornerRadius = 1.25f; [lv addSubview:b]; }
   CGFloat H = lv.bounds.size.height; NSUInteger i, off = n - [sLevels count];             // newest on the right, scrolling left like Messages
   for (i = 0; i < [lv.subviews count]; i++) {
     UIView *b = [lv.subviews objectAtIndex:i];
@@ -1899,7 +1930,7 @@ static CGFloat sRecX = 0; static BOOL sRecCancel = NO; static UILabel *sRecHint 
   r.meteringEnabled = YES;                                                          // the live level in the recording panel
   if (!r || ![r record]) { gWARecording = NO; [WAUI alert:WAT(@"Impossibile registrare (microfono non disponibile?).")]; return; }
   _rec = r; _recStart = [NSDate date];
-  [_micBtn setImage:[WAUI micImageActive:YES] forState:UIControlStateNormal];
+  [_micBtn setImage:WAGlyph(@"mic", 22, WA_RGB(255, 69, 58)) forState:UIControlStateNormal];   // the same modern mic, red while recording
   CABasicAnimation *pulse = [CABasicAnimation animationWithKeyPath:@"opacity"];   // gentle pulse while recording
   pulse.fromValue = [NSNumber numberWithFloat:1.0]; pulse.toValue = [NSNumber numberWithFloat:0.35];
   pulse.duration = 0.6; pulse.autoreverses = YES; pulse.repeatCount = HUGE_VALF;
@@ -1919,7 +1950,7 @@ static CGFloat sRecX = 0; static BOOL sRecCancel = NO; static UILabel *sRecHint 
   _rec = nil;
   [_micBtn.layer removeAnimationForKey:@"rec"];
   [[AVAudioSession sharedInstance] setCategory:AVAudioSessionCategoryPlayback error:nil];
-  [_micBtn setImage:[WAUI micImageActive:NO] forState:UIControlStateNormal];
+  [_micBtn setImage:WAGlyph(@"mic", 22, [UIColor colorWithWhite:1 alpha:0.55f]) forState:UIControlStateNormal];
   _field.placeholder = WAT(@"WhatsApp");
   if (send && d >= 0.7) {
     WAMessage *m = [[WAMessage alloc] init];
@@ -1932,6 +1963,25 @@ static CGFloat sRecX = 0; static BOOL sRecCancel = NO; static UILabel *sRecHint 
 
 #pragma mark - message menu: Reply / Forward / Delete (long press)
 
+static UIImage *WAPixel(UIColor *c) { UIGraphicsBeginImageContextWithOptions(CGSizeMake(1, 1), NO, 0); [c setFill]; UIRectFill(CGRectMake(0, 0, 1, 1)); UIImage *i = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext(); return i; }
+
+// A text field that opens straight on the emoji keyboard; the first emoji typed is handed back.
+@interface WAEmojiField : UITextField <UITextFieldDelegate>
+@property (copy, nonatomic) void (^picked)(NSString *e);
+@end
+@implementation WAEmojiField
+- (id)initWithFrame:(CGRect)f { self = [super initWithFrame:f]; if (self) { self.delegate = self; } return self; }
+- (UITextInputMode *)textInputMode {
+  for (UITextInputMode *im in [UITextInputMode activeInputModes]) if ([im.primaryLanguage isEqualToString:@"emoji"]) return im;
+  return [super textInputMode];
+}
+- (BOOL)textField:(UITextField *)tf shouldChangeCharactersInRange:(NSRange)r replacementString:(NSString *)s {
+  if ([s length] && self.picked) { NSRange g = [s rangeOfComposedCharacterSequenceAtIndex:0]; void (^p)(NSString *) = self.picked; self.picked = nil; p([s substringWithRange:g]); }
+  return NO;
+}
+- (void)textFieldDidEndEditing:(UITextField *)tf { self.picked = nil; [self removeFromSuperview]; }
+@end
+
 static NSArray *Emojis(void) {
   return [NSArray arrayWithObjects:@"\U0001F44D", @"❤️", @"\U0001F602", @"\U0001F632", @"\U0001F622", @"\U0001F64F", nil];
 }
@@ -1941,26 +1991,137 @@ static NSArray *Emojis(void) {
   NSIndexPath *ip = [_table indexPathForRowAtPoint:[g locationInView:_table]];
   WAMessage *m = ip ? [self itemAtRow:ip.row] : nil;
   if (!m || m.kind == WAKindSystem || m.kind == WAKindDate) return;
+  [self showContextMenuFor:m row:ip.row];
+}
+
+// The menu entries for a message (titles double as the action keys of messageMenuChose:)
+- (NSArray *)menuTitlesFor:(WAMessage *)m {
+  NSMutableArray *t = [NSMutableArray array];
+  if (m.kind != WAKindUnsupported && m.kind != WAKindAlbum) {
+    [t addObject:WAT(@"Reply")];
+    if (m.kind == WAKindText) [t addObject:WAT(@"Copy")];
+    [t addObject:WAT(@"Forward")];
+    if (m.kind == WAKindImage && !m.sticker && ([m.videoPath length] || m.image)) [t addObject:WAT(@"Salva nella galleria")];
+    [t addObject:m.starred ? WAT(@"Togli stella") : WAT(@"Stella")];
+    if (m.kind == WAKindText && m.outgoing && [m.msgId length] && m.date && [[NSDate date] timeIntervalSinceDate:m.date] < 900 && [WAPairing live]) [t addObject:WAT(@"Modifica")];
+    if ([LinksIn(m.text) count]) [t addObject:WAT(@"Apri link")];
+    if ([m.reactions count]) [t addObject:WAT(@"Reazioni")];
+    if (_chat.isGroup && m.outgoing) [t addObject:WAT(@"Info")];
+  }
+  [t addObject:WAT(@"Elimina")];
+  return t;
+}
+
+// Messages look: the chat blurs, the message lifts out, the tapback bar sits above it and the menu below.
+- (void)showContextMenuFor:(WAMessage *)m row:(NSInteger)row {
   [_field resignFirstResponder];
   [self hidePopup];
   _target = m;
-  UIActionSheet *s = [[UIActionSheet alloc] initWithTitle:nil delegate:self cancelButtonTitle:nil destructiveButtonTitle:WAT(@"Elimina") otherButtonTitles:nil];
-  if (m.kind != WAKindUnsupported && m.kind != WAKindAlbum) {
-    [s addButtonWithTitle:WAT(@"Reply")];
-    [s addButtonWithTitle:WAT(@"Forward")];
-    if (m.kind == WAKindText) [s addButtonWithTitle:WAT(@"Copy")];
-    if (m.kind == WAKindImage && !m.sticker && ([m.videoPath length] || m.image)) [s addButtonWithTitle:WAT(@"Salva nella galleria")];
-    [s addButtonWithTitle:WAT(@"React...")];
-    [s addButtonWithTitle:m.starred ? WAT(@"Togli stella") : WAT(@"Stella")];
-    if (m.kind == WAKindText && m.outgoing && [m.msgId length] && m.date && [[NSDate date] timeIntervalSinceDate:m.date] < 900 && [WAPairing live]) [s addButtonWithTitle:WAT(@"Modifica")];
-    if ([LinksIn(m.text) count]) [s addButtonWithTitle:WAT(@"Apri link")];
-    if (_chat.isGroup && m.outgoing) [s addButtonWithTitle:WAT(@"Info")];
+  UITableViewCell *cell = [_table cellForRowAtIndexPath:[NSIndexPath indexPathForRow:row inSection:0]];
+  CGRect cr = [self.view convertRect:[_table rectForRowAtIndexPath:[NSIndexPath indexPathForRow:row inSection:0]] fromView:_table];
+  CGFloat W = self.view.bounds.size.width, H = self.view.bounds.size.height, st = 20, sbm = 0;
+  if (@available(iOS 11.0, *)) { st = self.view.safeAreaInsets.top; sbm = self.view.safeAreaInsets.bottom; }
+
+  _overlay = [[UIControl alloc] initWithFrame:self.view.bounds];
+  _overlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+  [_overlay addTarget:self action:@selector(hidePopup) forControlEvents:UIControlEventTouchUpInside];
+  UIVisualEffectView *dim = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
+  dim.frame = _overlay.bounds; dim.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight; dim.userInteractionEnabled = NO;
+  [_overlay addSubview:dim];
+  [self.view addSubview:_overlay];
+
+  UIView *snap = cell ? [cell snapshotViewAfterScreenUpdates:NO] : nil;
+  // menu
+  NSArray *titles = [self menuTitlesFor:m];
+  CGFloat mw = 250, rh = 44, mh = rh * [titles count];
+  UIView *menu = WAGlassView(CGRectMake(0, 0, mw, mh), 14);
+  NSUInteger i;
+  for (i = 0; i < [titles count]; i++) {
+    NSString *t = [titles objectAtIndex:i];
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
+    b.frame = CGRectMake(0, i * rh, mw, rh);
+    b.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft; b.contentEdgeInsets = UIEdgeInsetsMake(0, 16, 0, 16);
+    b.titleLabel.font = [UIFont systemFontOfSize:17];
+    [b setTitle:t forState:UIControlStateNormal];
+    BOOL red = [t isEqualToString:WAT(@"Elimina")];
+    [b setTitleColor:red ? WA_RGB(255, 69, 58) : [UIColor whiteColor] forState:UIControlStateNormal];
+    [b setBackgroundImage:WAPixel([UIColor colorWithWhite:1 alpha:0.12f]) forState:UIControlStateHighlighted];
+    [b addTarget:self action:@selector(menuPicked:) forControlEvents:UIControlEventTouchUpInside];
+    if ([b respondsToSelector:@selector(contentView)]) {}
+    [((UIVisualEffectView *)menu).contentView addSubview:b];
+    if (i) { UIView *sep = [[UIView alloc] initWithFrame:CGRectMake(0, i * rh, mw, 0.5f)]; sep.backgroundColor = [UIColor colorWithWhite:1 alpha:0.15f]; [((UIVisualEffectView *)menu).contentView addSubview:sep]; }
   }
-  s.cancelButtonIndex = [s addButtonWithTitle:WAT(@"Cancel")];
-  s.tag = kSheetMessage;
-  s.actionSheetStyle = UIActionSheetStyleBlackTranslucent;
-  if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad) [s showFromRect:[_table rectForRowAtIndexPath:ip] inView:_table animated:YES];
-  else [s showInView:self.view];
+  // tapback bar: six quick ones and + for every emoji
+  NSArray *em = Emojis();
+  NSString *mineE = nil; for (NSDictionary *r in m.reactions) if ([[r objectForKey:@"who"] isEqualToString:WAT(@"You")]) mineE = [r objectForKey:@"emoji"];
+  CGFloat bwid = 7 * 42 + 12, bh = 50;
+  UIView *bar = WAGlassView(CGRectMake(0, 0, bwid, bh), bh / 2);
+  for (i = 0; i < 7; i++) {
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
+    b.frame = CGRectMake(6 + i * 42, 4, 42, 42); b.tag = (NSInteger)i;
+    if (i < 6) {
+      NSString *e = [em objectAtIndex:i];
+      b.titleLabel.font = [UIFont systemFontOfSize:27]; [b setTitle:e forState:UIControlStateNormal];
+      if ([mineE isEqualToString:e]) { b.backgroundColor = WAGreen(); b.layer.cornerRadius = 21; }
+      [b addTarget:self action:@selector(react:) forControlEvents:UIControlEventTouchUpInside];
+    } else {
+      [b setImage:WAGlyph(@"plus", 20, [UIColor colorWithWhite:1 alpha:0.8f]) forState:UIControlStateNormal];
+      b.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12f]; b.layer.cornerRadius = 21;
+      [b addTarget:self action:@selector(reactAny) forControlEvents:UIControlEventTouchUpInside];
+    }
+    [((UIVisualEffectView *)bar).contentView addSubview:b];
+  }
+  // places: bar above the message, menu below; everything moves up if the menu would leave the screen
+  CGFloat top = st + 8, bottom = H - sbm - 8;
+  CGFloat sy = cr.origin.y, sh = cr.size.height;
+  if (sh > bottom - top - bh - mh - 16) sh = MAX(60, bottom - top - bh - mh - 16);       // very tall message: shown cut
+  if (sy < top + bh + 8) sy = top + bh + 8;
+  if (sy + sh + 8 + mh > bottom) sy = bottom - mh - 8 - sh;
+  CGFloat bubbleSide = m.outgoing ? W - 12 : 12;
+  UIView *snapHolder = [[UIView alloc] initWithFrame:CGRectMake(0, sy, W, sh)]; snapHolder.clipsToBounds = YES; snapHolder.userInteractionEnabled = NO;
+  if (snap) { snap.frame = CGRectMake(0, 0, W, cr.size.height); [snapHolder addSubview:snap]; }
+  [_overlay addSubview:snapHolder];
+  bar.frame = CGRectMake(m.outgoing ? bubbleSide - bwid : bubbleSide, sy - bh - 6, bwid, bh);
+  if (bar.frame.origin.x < 8) { CGRect f = bar.frame; f.origin.x = 8; bar.frame = f; }
+  if (CGRectGetMaxX(bar.frame) > W - 8) { CGRect f = bar.frame; f.origin.x = W - 8 - bwid; bar.frame = f; }
+  menu.frame = CGRectMake(m.outgoing ? bubbleSide - mw : bubbleSide, sy + sh + 8, mw, mh);
+  [_overlay addSubview:bar]; [_overlay addSubview:menu];
+  _popup = bar;
+  // in: the message slides from its place, bar and menu grow out of it
+  CGFloat dy = cr.origin.y - sy;
+  snapHolder.transform = CGAffineTransformMakeTranslation(0, dy);
+  dim.alpha = 0; bar.alpha = 0; menu.alpha = 0;
+  bar.transform = CGAffineTransformMakeScale(0.6f, 0.6f); menu.transform = CGAffineTransformMakeScale(0.6f, 0.6f);
+  [UIView animateWithDuration:0.32 delay:0 usingSpringWithDamping:0.82f initialSpringVelocity:0.4f options:0 animations:^{
+    dim.alpha = 1; snapHolder.transform = CGAffineTransformIdentity;
+    bar.alpha = 1; bar.transform = CGAffineTransformIdentity; menu.alpha = 1; menu.transform = CGAffineTransformIdentity;
+  } completion:nil];
+  if (@available(iOS 10.0, *)) { UIImpactFeedbackGenerator *fb = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium]; [fb impactOccurred]; }
+}
+
+- (void)menuPicked:(UIButton *)b {
+  NSString *t = [b titleForState:UIControlStateNormal];
+  [self hidePopup];
+  [self messageMenuChose:t];
+}
+
+// "+": any emoji from the emoji keyboard becomes the reaction
+- (void)reactAny {
+  WAMessage *m = _target;
+  [self hidePopup];
+  if (!m) return;
+  _target = m;
+  WAEmojiField *f = [[WAEmojiField alloc] initWithFrame:CGRectMake(-200, -200, 10, 10)];
+  f.keyboardAppearance = UIKeyboardAppearanceDark;
+  __weak ChatViewController *ws = self; __weak WAEmojiField *wf = f;
+  f.picked = ^(NSString *e) {
+    ChatViewController *ss = ws; if (!ss) return;
+    WAMessage *t = ss->_target; ss->_target = nil;
+    [wf resignFirstResponder]; [wf removeFromSuperview];
+    if (t && [e length]) { BOOL added = [ss setReaction:e onMessage:t]; if (added) [ss floatEmoji:e from:CGPointMake(ss.view.bounds.size.width / 2, ss.view.bounds.size.height / 2)]; }
+  };
+  [self.view addSubview:f];
+  [f becomeFirstResponder];
 }
 
 // Saves a received/sent video or photo into the iPhone's Camera Roll.
@@ -2032,7 +2193,7 @@ static NSArray *Emojis(void) {
     });
   } else if ([title isEqualToString:WAT(@"React...")]) {
     NSInteger idx = [_items indexOfObject:m];
-    if (idx != NSNotFound) [self showReactionPopupForRow:idx];
+    if (idx != NSNotFound) [self showContextMenuFor:m row:idx];
   }
 }
 
@@ -2211,8 +2372,10 @@ static NSArray *Emojis(void) {
 }
 
 - (void)hidePopup {
-  [_popup removeFromSuperview]; _popup = nil;
-  [_overlay removeFromSuperview]; _overlay = nil;
+  UIView *o = _overlay; _popup = nil; _overlay = nil;
+  if (!o) return;
+  o.userInteractionEnabled = NO;
+  [UIView animateWithDuration:0.18 animations:^{ o.alpha = 0; } completion:^(BOOL f) { [o removeFromSuperview]; }];
 }
 
 - (void)react:(UIButton *)b {

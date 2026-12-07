@@ -355,7 +355,11 @@ static NSString *sCurIid;     // id of the stanza being processed (stamped on th
 }
 - (void)subscribePresenceOf:(NSString *)d {
   if (![d length]) return;
-  [self onConn:^{ [self sendNode:[WABinary node:@"presence" attrs:[NSDictionary dictionaryWithObjectsAndKeys:@"subscribe", @"type", [d stringByAppendingString:@"@s.whatsapp.net"], @"to", nil] content:nil]]; }];
+  [self onConn:^{
+    [self sendNode:[WABinary node:@"presence" attrs:[NSDictionary dictionaryWithObjectsAndKeys:@"subscribe", @"type", [d stringByAppendingString:@"@s.whatsapp.net"], @"to", nil] content:nil]];
+    NSString *lid = [[WASignal shared] lidAliasForUser:d];                     // contacts on the new addresses answer only there
+    if ([lid length]) [self sendNode:[WABinary node:@"presence" attrs:[NSDictionary dictionaryWithObjectsAndKeys:@"subscribe", @"type", [lid stringByAppendingString:@"@lid"], @"to", nil] content:nil]];
+  }];
 }
 - (void)fetchAboutOf:(NSString *)d {
   if (![d length]) return;
@@ -1524,7 +1528,11 @@ static NSDictionary *ParseQuote(NSData *pt) {
       LiveLog([NSString stringWithFormat:@"mention in a status: id %@, fields %@", sid ? sid : @"?", TopFields(sm)]);
       return [NSDictionary dictionaryWithObjectsAndKeys:@"", @"name", WAT(@"@ Hai ricevuto una menzione."), @"text", (sid ? sid : @""), @"id", [NSNumber numberWithBool:YES], @"status", nil];
     } }
-  NSData *ext = PBGetBytes(pt, 6); NSData *ctx = ext ? PBGetBytes(ext, 17) : nil;
+  // the reply context sits in whatever kind of message replies: text, photo, video, voice, document, sticker...
+  NSData *ctx = nil; NSData *body = UnwrapMsg(pt); if (!body) body = pt;
+  { static const int kinds[] = {6, 3, 9, 8, 7, 26, 5, 4, 49, 60, 64};
+    int k; for (k = 0; k < (int)(sizeof(kinds) / sizeof(kinds[0])) && !ctx; k++) { NSData *x = PBGetBytes(body, kinds[k]); if (x) ctx = PBGetBytes(x, 17); }
+    if (!ctx && body != pt) { NSData *x = PBGetBytes(pt, 6); if (x) ctx = PBGetBytes(x, 17); } }
   if (!ctx) return nil;
   NSString *qid = Str(PBGetBytes(ctx, 1)), *part = Str(PBGetBytes(ctx, 2)), *remote = Str(PBGetBytes(ctx, 4));
   NSData *qm = PBGetBytes(ctx, 3); if (!qm) return nil;

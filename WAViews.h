@@ -28,6 +28,11 @@ NSString *WAClipText(WAMessage *m, NSString *t);
 - (id)initWithWidth:(CGFloat)w outgoing:(BOOL)out;
 @end
 
-@interface WAVideoPlayer : AVPlayerViewController
+@interface WAVideoPlayer : UIViewController
 + (void)play:(NSString *)path from:(UIViewController *)vc;
++ (void)play:(NSString *)path message:(WAMessage *)m title:(NSString *)title from:(UIViewController *)vc;
 @end
+extern AVPlayer *gInlinePlayer;            // a video swiped away while playing goes on inside its bubble
+extern __weak WAMessage *gInlineMsg;
+extern NSString *const WAInlineVideoChanged;
+void WAStopInlineVideo(void);

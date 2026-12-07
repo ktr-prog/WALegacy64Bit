@@ -1,4 +1,5 @@
 #import <MediaPlayer/MediaPlayer.h>
+#import <AVFoundation/AVFoundation.h>
 #import "ExtraViewControllers.h"
 #import "WAIcons.h"
 #import <QuartzCore/QuartzCore.h>
@@ -968,6 +969,8 @@ static const NSTimeInterval kStoryDuration = 5.0;
   NSTimeInterval _elapsed;
   BOOL _paused, _animating, _closing, _isVideo;
   UIButton *_playBtn;
+  AVPlayer *_vplayer; AVPlayerLayer *_vlayer; id _vobs;      // video statuses play right away, like the photos
+  UIView *_rglass; UIButton *_rsend;
 }
 
 - (id)initWithStatuses:(NSArray *)statuses startIndex:(NSUInteger)start {
@@ -994,7 +997,7 @@ static const NSTimeInterval kStoryDuration = 5.0;
   [self.view addSubview:_name];
   _caption = [[UILabel alloc] initWithFrame:CGRectZero]; _caption.numberOfLines = 0;
   _caption.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleTopMargin;
-  _caption.backgroundColor = [UIColor colorWithWhite:0 alpha:0.55]; _caption.textColor = [UIColor whiteColor];
+  _caption.backgroundColor = [UIColor colorWithWhite:0 alpha:0.45]; _caption.textColor = [UIColor whiteColor];
   _caption.textAlignment = NSTextAlignmentCenter; _caption.font = [UIFont systemFontOfSize:16];
   [self.view addSubview:_caption];
   _close = [UIButton buttonWithType:UIButtonTypeCustom];
@@ -1013,15 +1016,23 @@ static const NSTimeInterval kStoryDuration = 5.0;
   UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(held:)];
   lp.minimumPressDuration = 0.25; [_stage addGestureRecognizer:lp];
   [_stage addGestureRecognizer:[[UIPinchGestureRecognizer alloc] initWithTarget:self action:@selector(pinched:)]];     // pinch: zoom into the picture
-  _rbar = [[UIView alloc] initWithFrame:CGRectMake(0, self.view.bounds.size.height - 48, self.view.bounds.size.width, 48)];
-  _rbar.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleTopMargin; _rbar.backgroundColor = [UIColor colorWithWhite:0 alpha:0.6];
-  _rfield = [[UITextField alloc] initWithFrame:CGRectMake(10, 8, self.view.bounds.size.width - 90, 32)];
-  _rfield.autoresizingMask = UIViewAutoresizingFlexibleWidth; _rfield.borderStyle = UITextBorderStyleRoundedRect; _rfield.placeholder = WAT(@"Rispondi allo stato\u2026");
-  _rfield.font = [UIFont systemFontOfSize:15]; _rfield.returnKeyType = UIReturnKeySend; _rfield.delegate = self;
+  // reply: a translucent capsule like the chat's input, the green send button appears once there is text
+  _rbar = [[UIView alloc] initWithFrame:CGRectMake(0, self.view.bounds.size.height - 52, self.view.bounds.size.width, 52)];
+  _rbar.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleTopMargin; _rbar.backgroundColor = [UIColor clearColor];
+  _rglass = WAGlassView(CGRectMake(12, 8, self.view.bounds.size.width - 24, 36), 18); _rglass.autoresizingMask = UIViewAutoresizingFlexibleWidth; [_rbar addSubview:_rglass];
+  _rfield = [[UITextField alloc] initWithFrame:CGRectMake(28, 8, self.view.bounds.size.width - 56 - 34, 36)];
+  _rfield.autoresizingMask = UIViewAutoresizingFlexibleWidth; _rfield.borderStyle = UITextBorderStyleNone; _rfield.textColor = [UIColor whiteColor];
+  _rfield.keyboardAppearance = UIKeyboardAppearanceDark; _rfield.tintColor = WAGreen();
+  _rfield.attributedPlaceholder = [[NSAttributedString alloc] initWithString:WAT(@"Rispondi allo stato\u2026") attributes:[NSDictionary dictionaryWithObject:[UIColor colorWithWhite:1 alpha:0.6f] forKey:NSForegroundColorAttributeName]];
+  _rfield.font = [UIFont systemFontOfSize:16]; _rfield.returnKeyType = UIReturnKeySend; _rfield.delegate = self;
+  [_rfield addTarget:self action:@selector(replyEdited) forControlEvents:UIControlEventEditingChanged];
   [_rbar addSubview:_rfield];
-  UIButton *sb = [UIButton buttonWithType:UIButtonTypeRoundedRect]; sb.frame = CGRectMake(self.view.bounds.size.width - 74, 8, 66, 32); sb.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
-  [sb setTitle:WAT(@"Invia") forState:UIControlStateNormal]; [sb addTarget:self action:@selector(sendReply) forControlEvents:UIControlEventTouchUpInside];
-  [_rbar addSubview:sb]; _rbar.hidden = YES;
+  _rsend = [UIButton buttonWithType:UIButtonTypeCustom]; _rsend.frame = CGRectMake(self.view.bounds.size.width - 12 - 32 - 2, 10, 32, 32); _rsend.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+  { UIGraphicsBeginImageContextWithOptions(CGSizeMake(32, 32), NO, 0); [WAGreen() setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, 32, 32)] fill];
+    UIImage *disc = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext(); [_rsend setBackgroundImage:disc forState:UIControlStateNormal]; }
+  [_rsend setImage:WASendGlyph(16) forState:UIControlStateNormal]; _rsend.hidden = YES;
+  [_rsend addTarget:self action:@selector(sendReply) forControlEvents:UIControlEventTouchUpInside];
+  [_rbar addSubview:_rsend]; _rbar.hidden = YES;
   [self.view addSubview:_rbar];
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(kbChanged:) name:UIKeyboardWillChangeFrameNotification object:nil];
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(kbChanged:) name:UIKeyboardWillHideNotification object:nil];
@@ -1049,12 +1060,14 @@ static const NSTimeInterval kStoryDuration = 5.0;
   [UIView animateWithDuration:0.25 animations:^{ [self layoutReply]; }];
 }
 - (void)layoutReply {
-  CGFloat W = self.view.bounds.size.width, H = self.view.bounds.size.height;
-  _rbar.frame = CGRectMake(0, H - 48 - _kb, W, 48);
+  CGFloat W = self.view.bounds.size.width, H = self.view.bounds.size.height, sb = 0;
+  if (@available(iOS 11.0, *)) sb = _kb > 0 ? 0 : self.view.safeAreaInsets.bottom;
+  _rbar.frame = CGRectMake(0, H - 52 - _kb - sb, W, 52);
   [self layoutCaption];
 }
-- (void)pauseTimer { if (!_paused) { _elapsed += [[NSDate date] timeIntervalSinceDate:_started ? _started : [NSDate date]]; _paused = YES; } }
-- (void)resumeTimer { if (_paused) { _paused = NO; _started = [NSDate date]; } }
+- (void)replyEdited { _rsend.hidden = ![[_rfield.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]] length]; }
+- (void)pauseTimer { [_vplayer pause]; if (!_paused) { _elapsed += [[NSDate date] timeIntervalSinceDate:_started ? _started : [NSDate date]]; _paused = YES; } }
+- (void)resumeTimer { [_vplayer play]; if (_paused) { _paused = NO; _started = [NSDate date]; } }
 - (void)textFieldDidBeginEditing:(UITextField *)f { [self pauseTimer]; }
 - (void)textFieldDidEndEditing:(UITextField *)f { if (![_rfield.text length]) [self resumeTimer]; }
 - (BOOL)textFieldShouldReturn:(UITextField *)f { [self sendReply]; return NO; }
@@ -1067,7 +1080,7 @@ static const NSTimeInterval kStoryDuration = 5.0;
   WAMessage *m = [WAMessage text:t outgoing:YES];
   m.replyName = WAT(@"Stato"); m.replyText = [s.caption length] ? s.caption : WAT(@"Foto"); m.replyId = s.sid; m.replyParticipant = s.phone; m.replyStatus = YES; m.replyFromMe = NO;
   [[WAConnection shared] sendMessage:m inChat:c];
-  _rfield.text = @""; [_rfield resignFirstResponder]; [self resumeTimer];
+  _rfield.text = @""; _rsend.hidden = YES; [_rfield resignFirstResponder]; [self resumeTimer];
   _rfield.placeholder = WAT(@"Risposta inviata \u2713");
 }
 
@@ -1104,7 +1117,8 @@ static const NSTimeInterval kStoryDuration = 5.0;
   CGFloat W = self.view.bounds.size.width, H = self.view.bounds.size.height;
   if (![_caption.text length]) { _caption.frame = CGRectMake(0, H, W, 0); return; }
   CGSize sz = [_caption.text sizeWithFont:_caption.font constrainedToSize:CGSizeMake(W - 32, 200)];
-  CGFloat h = sz.height + 24, rb = _rbar.hidden ? 0 : 48 + _kb; _caption.frame = CGRectMake(0, H - h - rb, W, h);
+  CGFloat sbi = 0; if (@available(iOS 11.0, *)) sbi = _kb > 0 ? 0 : self.view.safeAreaInsets.bottom;
+  CGFloat h = sz.height + 24, rb = _rbar.hidden ? sbi : 52 + _kb + sbi; _caption.frame = CGRectMake(0, H - h - rb, W, h);
 }
 
 - (CGFloat)progress {
@@ -1130,7 +1144,18 @@ static const NSTimeInterval kStoryDuration = 5.0;
   _idx = i;
   WAStatus *s = [_items objectAtIndex:i]; s.viewed = YES;
   _name.text = [NSString stringWithFormat:@"%@  \u2022  %@", s.mine ? WAT(@"Il tuo status") : s.name, [self ago:s.date]];
-  _caption.text = s.caption; [self layoutCaption];
+  _caption.text = s.caption;
+  if ([s.caption length]) {                                                         // links underlined, as in the chat
+    NSMutableAttributedString *ca = [[NSMutableAttributedString alloc] initWithString:s.caption attributes:[NSDictionary dictionaryWithObjectsAndKeys:_caption.font, NSFontAttributeName, [UIColor whiteColor], NSForegroundColorAttributeName, nil]];
+    NSMutableParagraphStyle *ps = [[NSMutableParagraphStyle alloc] init]; ps.alignment = NSTextAlignmentCenter; [ca addAttribute:NSParagraphStyleAttributeName value:ps range:NSMakeRange(0, [ca length])];
+    NSDataDetector *dd = [NSDataDetector dataDetectorWithTypes:NSTextCheckingTypeLink error:NULL];
+    for (NSTextCheckingResult *r in [dd matchesInString:s.caption options:0 range:NSMakeRange(0, [s.caption length])]) {
+      [ca addAttribute:NSUnderlineStyleAttributeName value:[NSNumber numberWithInt:NSUnderlineStyleSingle] range:r.range];
+      [ca addAttribute:NSFontAttributeName value:[UIFont systemFontOfSize:16 weight:UIFontWeightSemibold] range:r.range];
+    }
+    _caption.attributedText = ca;
+  }
+  [self layoutCaption];
   _trash.hidden = !s.mine; _rbar.hidden = s.mine; _rfield.placeholder = WAT(@"Rispondi allo stato\u2026"); [self layoutCaption];
   _elapsed = 0; _started = nil; [_timer invalidate]; _timer = nil;
   _isVideo = [s.videoPath length] > 0;
@@ -1144,11 +1169,13 @@ static const NSTimeInterval kStoryDuration = 5.0;
     [_playBtn addTarget:self action:@selector(playVideo) forControlEvents:UIControlEventTouchUpInside];
     [self.view addSubview:_playBtn];
   }
-  _playBtn.center = CGPointMake(self.view.bounds.size.width / 2, self.view.bounds.size.height / 2); _playBtn.hidden = !_isVideo; [self.view bringSubviewToFront:_playBtn];
+  _playBtn.center = CGPointMake(self.view.bounds.size.width / 2, self.view.bounds.size.height / 2); _playBtn.hidden = YES;   // videos start by themselves
+  [self stopVideo];
   NSUInteger k;
   for (k = 0; k < [_fills count]; k++) { UIView *f = [_fills objectAtIndex:k]; CGRect fr = f.frame; fr.size.width = (NSInteger)k < i ? [f superview].bounds.size.width : 0; f.frame = fr; }
   UIImageView *next = [self imageViewFor:s]; UIImageView *old = _cur; CGFloat W = _stage.bounds.size.width;
   [_stage insertSubview:next atIndex:0]; _cur = next;
+  if (_isVideo) [self startVideo:s inView:next];
   if (dir == 0 || !old) { [self startTimer]; return; }
   _animating = YES;
   CGRect nf = next.frame; nf.origin.x = dir * W; next.frame = nf;
@@ -1169,6 +1196,31 @@ static const NSTimeInterval kStoryDuration = 5.0;
   _timer = [NSTimer scheduledTimerWithTimeInterval:1.0 / 30 target:self selector:@selector(tick) userInfo:nil repeats:YES];
 }
 
+// Plays the video status inside the viewer (no separate player); the bar on top follows the video, the end goes on to the next status.
+- (void)startVideo:(WAStatus *)s inView:(UIView *)v {
+  AVAudioSession *as = [AVAudioSession sharedInstance]; [as setCategory:AVAudioSessionCategoryPlayback error:NULL]; [as setActive:YES error:NULL];
+  _vplayer = [AVPlayer playerWithURL:[NSURL fileURLWithPath:s.videoPath]];
+  _vlayer = [AVPlayerLayer playerLayerWithPlayer:_vplayer]; _vlayer.frame = v.bounds; _vlayer.videoGravity = AVLayerVideoGravityResizeAspect;
+  [v.layer addSublayer:_vlayer];
+  __weak StatusPlayerViewController *ws = self;
+  _vobs = [_vplayer addPeriodicTimeObserverForInterval:CMTimeMake(1, 30) queue:dispatch_get_main_queue() usingBlock:^(CMTime t) { [ws videoTick]; }];
+  [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(videoEnded:) name:AVPlayerItemDidPlayToEndTimeNotification object:_vplayer.currentItem];
+  [_vplayer play];
+}
+- (void)videoTick {
+  if (!_vplayer || _idx >= (NSInteger)[_fills count]) return;
+  _vlayer.frame = _cur.bounds;
+  double d = CMTimeGetSeconds(_vplayer.currentItem.duration), t = CMTimeGetSeconds(_vplayer.currentTime);
+  if (!(d > 0)) return;
+  UIView *f = [_fills objectAtIndex:_idx]; CGRect fr = f.frame; fr.size.width = [f superview].bounds.size.width * MIN(1, t / d); f.frame = fr;
+}
+- (void)videoEnded:(NSNotification *)n { if (n.object == _vplayer.currentItem && !_closing) [self showIndex:_idx + 1 direction:1]; }
+- (void)stopVideo {
+  if (!_vplayer) return;
+  [[NSNotificationCenter defaultCenter] removeObserver:self name:AVPlayerItemDidPlayToEndTimeNotification object:_vplayer.currentItem];
+  if (_vobs) [_vplayer removeTimeObserver:_vobs]; _vobs = nil;
+  [_vplayer pause]; [_vlayer removeFromSuperlayer]; _vlayer = nil; _vplayer = nil;
+}
 - (void)playVideo {
   WAStatus *s = (_idx >= 0 && _idx < (NSInteger)[_items count]) ? [_items objectAtIndex:_idx] : nil;
   if (![s.videoPath length]) return;
@@ -1203,8 +1255,8 @@ static const NSTimeInterval kStoryDuration = 5.0;
 }
 
 - (void)held:(UILongPressGestureRecognizer *)g {
-  if (g.state == UIGestureRecognizerStateBegan) { _elapsed += [[NSDate date] timeIntervalSinceDate:_started ? _started : [NSDate date]]; _paused = YES; }
-  else if (g.state == UIGestureRecognizerStateEnded || g.state == UIGestureRecognizerStateCancelled) { _paused = NO; _started = [NSDate date]; }
+  if (g.state == UIGestureRecognizerStateBegan) [self pauseTimer];
+  else if (g.state == UIGestureRecognizerStateEnded || g.state == UIGestureRecognizerStateCancelled) [self resumeTimer];
 }
 
 - (void)askDelete {
@@ -1221,7 +1273,7 @@ static const NSTimeInterval kStoryDuration = 5.0;
 
 - (void)finish {
   if (_closing) return; _closing = YES;
-  [_timer invalidate]; _timer = nil;
+  [_timer invalidate]; _timer = nil; [self stopVideo];
   [[WAStatusStore shared] persist];
   [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:nil];     // the list greys the rings of what was seen
   [self dismissViewControllerAnimated:YES completion:nil];

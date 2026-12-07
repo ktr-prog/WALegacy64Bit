@@ -16,6 +16,7 @@
 
 @interface ReactionsViewController : UITableViewController
 - (id)initWithMessage:(WAMessage *)m;
+@property (copy, nonatomic) void (^removeMine)(void);      // swipe on your own row: takes your reaction back
 @end
 
 @interface MessageInfoViewController : UITableViewController

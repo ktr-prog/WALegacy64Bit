@@ -882,6 +882,7 @@ static void WAFetchTwemoji(NSString *cluster) {
     });
   });
 }
+static NSDictionary *WAEmojiNames(void);
 + (NSAttributedString *)emojiAttributed:(NSString *)text font:(UIFont *)font color:(UIColor *)color {
   if (!text || [[[UIDevice currentDevice] systemVersion] floatValue] < 10.0f) return nil;
   BOOL any = NO; NSUInteger i, n = [text length];
@@ -904,10 +905,57 @@ static void WAFetchTwemoji(NSString *cluster) {
         ta.bounds = CGRectMake(0, roundf((font.ascender + font.descender - h) / 2), h, h);
         [out appendAttributedString:[NSAttributedString attributedStringWithAttachment:ta]];
       } else { WAFetchTwemoji(cl); [out appendAttributedString:[[NSAttributedString alloc] initWithString:@"\u25CC" attributes:at]]; }
-      replaced = YES;
+      replaced = YES; (void)WAEmojiNames();                                    // have the names ready for notifications
     } else [out appendAttributedString:[[NSAttributedString alloc] initWithString:cl attributes:at]];
   }];
   return replaced ? out : nil;
+}
+// Names of the emoji (from emoji-datasource's emoji.json, fetched once and kept as a small table).
+static NSDictionary *WAEmojiNames(void) {
+  static NSDictionary *names; static BOOL busy;
+  if (names) return names;
+  NSString *p = [[[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) objectAtIndex:0] stringByAppendingPathComponent:@"Emoji"] stringByAppendingPathComponent:@"names.plist"];
+  names = [NSDictionary dictionaryWithContentsOfFile:p];
+  if (names || busy) return names;
+  busy = YES;
+  dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_LOW, 0), ^{
+    NSData *d = [NSData dataWithContentsOfURL:[NSURL URLWithString:@"https://cdn.jsdelivr.net/npm/emoji-datasource@15.1.2/emoji.json"]];
+    NSArray *all = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:NULL] : nil;
+    NSMutableDictionary *m = [NSMutableDictionary dictionary];
+    if ([all isKindOfClass:[NSArray class]]) for (NSDictionary *e in all) {
+      if (![e isKindOfClass:[NSDictionary class]]) continue;
+      NSString *nm = [[e objectForKey:@"name"] isKindOfClass:[NSString class]] ? [[e objectForKey:@"name"] lowercaseString] : nil;
+      if (![nm length]) nm = [[e objectForKey:@"short_name"] isKindOfClass:[NSString class]] ? [[e objectForKey:@"short_name"] stringByReplacingOccurrencesOfString:@"_" withString:@" "] : nil;
+      NSString *u = [[e objectForKey:@"unified"] isKindOfClass:[NSString class]] ? [[e objectForKey:@"unified"] lowercaseString] : nil;
+      if (![u length] || ![nm length]) continue;
+      [m setObject:nm forKey:u]; [m setObject:nm forKey:[u stringByReplacingOccurrencesOfString:@"-fe0f" withString:@""]];
+      NSDictionary *sv = [e objectForKey:@"skin_variations"];
+      if ([sv isKindOfClass:[NSDictionary class]]) for (NSDictionary *v in [sv allValues]) {
+        NSString *vu = [[v objectForKey:@"unified"] isKindOfClass:[NSString class]] ? [[v objectForKey:@"unified"] lowercaseString] : nil;
+        if ([vu length]) { [m setObject:nm forKey:vu]; [m setObject:nm forKey:[vu stringByReplacingOccurrencesOfString:@"-fe0f" withString:@""]]; }
+      }
+    }
+    if ([m count]) { [[NSFileManager defaultManager] createDirectoryAtPath:[p stringByDeletingLastPathComponent] withIntermediateDirectories:YES attributes:nil error:NULL]; [m writeToFile:p atomically:YES]; }
+    dispatch_async(dispatch_get_main_queue(), ^{ if ([m count]) names = m; busy = NO; });
+  });
+  return nil;
+}
++ (NSString *)emojiNamed:(NSString *)text {
+  if (![text length] || [[[UIDevice currentDevice] systemVersion] floatValue] < 10.0f) return text;
+  BOOL any = NO; NSUInteger i, n = [text length];
+  for (i = 0; i < n; i++) { unichar ch = [text characterAtIndex:i]; if (ch >= 0xD83C && ch <= 0xD83E) { any = YES; break; } }
+  if (!any) return text;
+  NSDictionary *names = WAEmojiNames();
+  NSMutableString *out = [NSMutableString string];
+  [text enumerateSubstringsInRange:NSMakeRange(0, n) options:NSStringEnumerationByComposedCharacterSequences usingBlock:^(NSString *cl, NSRange r, NSRange er, BOOL *stop) {
+    if ([cl length] >= 2 && WAClusterMissing(cl)) {
+      NSString *k = WATwemojiName(cl, YES), *nm = [names objectForKey:k];
+      if (!nm) nm = [names objectForKey:WATwemojiName(cl, NO)];
+      if (!nm) nm = [names objectForKey:[WATwemojiName(cl, YES) stringByReplacingOccurrencesOfString:@"-fe0f" withString:@""]];
+      [out appendFormat:@"(%@)", nm ? nm : @"emoji"];
+    } else [out appendString:cl];
+  }];
+  return out;
 }
 + (NSString *)emojiFix:(NSString *)s {
   NSUInteger n = [s length]; if (n < 2) return s;
@@ -1034,6 +1082,7 @@ UIImage *WAGlyph(NSString *name, CGFloat size, UIColor *color) {
   UIBezierPath *p = [UIBezierPath bezierPath];
   p.lineWidth = 2.2f; p.lineCapStyle = kCGLineCapRound; p.lineJoinStyle = kCGLineJoinRound;
   if ([name isEqualToString:@"back"]) { [p moveToPoint:CGPointMake(15, 4)]; [p addLineToPoint:CGPointMake(7, 12)]; [p addLineToPoint:CGPointMake(15, 20)]; p.lineWidth = 2.6f; [p stroke]; }
+  else if ([name isEqualToString:@"close"]) { [p moveToPoint:CGPointMake(6, 6)]; [p addLineToPoint:CGPointMake(18, 18)]; [p moveToPoint:CGPointMake(18, 6)]; [p addLineToPoint:CGPointMake(6, 18)]; [p stroke]; }
   else if ([name isEqualToString:@"plus"]) { [p moveToPoint:CGPointMake(12, 4)]; [p addLineToPoint:CGPointMake(12, 20)]; [p moveToPoint:CGPointMake(4, 12)]; [p addLineToPoint:CGPointMake(20, 12)]; [p stroke]; }
   else if ([name isEqualToString:@"video"]) {
     UIBezierPath *body = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(2, 6.5, 13.5, 11) cornerRadius:2.8f]; body.lineWidth = 1.9f; [body stroke];
@@ -1266,7 +1315,7 @@ void WALayoutTabCapsule(UITabBar *tb) {
     if (![tb viewWithTag:7301]) {
       UIView *fade = [[UIView alloc] initWithFrame:tb.bounds]; fade.tag = 7302; fade.userInteractionEnabled = NO;   // the same black fade as behind the chat input
       CAGradientLayer *g = [CAGradientLayer layer];
-      g.colors = [NSArray arrayWithObjects:(id)[[UIColor colorWithWhite:0 alpha:0] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.75f] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.96f] CGColor], nil];
+      g.colors = [NSArray arrayWithObjects:(id)[[UIColor colorWithWhite:0 alpha:0] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.35f] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.85f] CGColor], nil];
       g.locations = [NSArray arrayWithObjects:[NSNumber numberWithFloat:0], [NSNumber numberWithFloat:0.45f], [NSNumber numberWithFloat:1], nil];
       [fade.layer addSublayer:g];
       [tb insertSubview:fade atIndex:0];
