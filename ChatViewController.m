@@ -812,15 +812,15 @@ static UIImage *SearchGlyph(void) {
   _backBtn.hidden = [self.navigationController.viewControllers count] <= 1 && UI_USER_INTERFACE_IDIOM() != UIUserInterfaceIdiomPad;
   _backBtn.frame = CGRectMake(12, top + 4, 44, 44);
   _rightGlass.frame = CGRectMake(w - 12 - 44, top + 4, 44, 44);
-  _avatarBtn.frame = CGRectMake(floorf((w - 52) / 2), top, 52, 52);
+  _avatarBtn.bounds = CGRectMake(0, 0, 52, 52); _avatarBtn.center = CGPointMake(w / 2, top + 26);    // exactly on the screen's middle line
   _nameLabel.text = _chat.name;
   CGFloat nw = MIN(ceilf([_nameLabel.text ? _nameLabel.text : @"" sizeWithFont:_nameLabel.font].width), w - 2 * 112 - 30);
-  CGFloat pw = nw + 14 + 14 + 10;
-  _titleBox.frame = CGRectMake(roundf((w - pw) / 2), top + 52 - 6, pw, 28);
+  CGFloat pw = 14 + nw + 4 + 9 + 14;                                                // same padding left and right of name + chevron
+  _titleBox.bounds = CGRectMake(0, 0, pw, 28); _titleBox.center = CGPointMake(w / 2, top + 52 - 6 + 14);
   _nameLabel.frame = CGRectMake(14, 0, nw, 28);
-  [_titleBox viewWithTag:72].frame = CGRectMake(14 + nw + 3, 8.5f, 11, 11);
+  [_titleBox viewWithTag:72].frame = CGRectMake(14 + nw + 4, 9.5f, 9, 9);
   _statusLabel.text = [self statusLine];
-  _statusLabel.frame = CGRectMake(60, top + 52 + 24, w - 120, 14);
+  _statusLabel.bounds = CGRectMake(0, 0, w - 120, 14); _statusLabel.center = CGPointMake(w / 2, top + 52 + 24 + 7);
   _headH = top + 52 + 24 + 16;
   _head.frame = CGRectMake(0, 0, w, _headH);
   [CATransaction begin]; [CATransaction setDisableActions:YES];
