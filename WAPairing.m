@@ -509,7 +509,7 @@ static PBW *UserAgent(void) {
   [h uint:1 value:365]; [h uint:2 value:10240]; [h uint:3 value:10240]; [h bool:4 value:YES]; [h bool:6 value:NO]; [h bool:7 value:YES]; [h bool:8 value:YES];
   [h bool:9 value:YES]; [h bool:10 value:YES]; [h bool:11 value:YES]; [h bool:12 value:YES]; [h bool:14 value:YES]; [h bool:15 value:NO];
   PBW *p = [PBW new];
-  [p string:1 value:@"WALegacy iOS 6"]; [p message:2 msg:ver]; [p uint:3 value:7 /* DESKTOP: phone sends the full history */]; [p bool:4 value:YES /* requireFullSync */]; [p message:5 msg:h];
+  [p string:1 value:@"Mac OS"]; /* shows up in Linked devices like an ordinary desktop browser */ [p message:2 msg:ver]; [p uint:3 value:7 /* DESKTOP: phone sends the full history */]; [p bool:4 value:YES /* requireFullSync */]; [p message:5 msg:h];
   return p->d;
 }
 static NSData *BE(uint32_t v, int n) { uint8_t b[4]; int i; for (i = 0; i < n; i++) b[i] = (uint8_t)(v >> (8 * (n - 1 - i))); return [NSData dataWithBytes:b length:n]; }
