@@ -161,7 +161,7 @@ static NSString *ChatsPath(void) { return [[WASettings documentsPath] stringByAp
     if (![d isKindOfClass:[NSDictionary class]]) continue;
     WAChat *c = [[WAChat alloc] init];
     c.chatId = [d objectForKey:@"id"]; c.name = [d objectForKey:@"name"]; if ([[d objectForKey:@"phone"] length]) c.phone = [d objectForKey:@"phone"];
-    c.isGroup = [[d objectForKey:@"group"] boolValue]; if ([[d objectForKey:@"gjid"] length]) c.groupJid = [d objectForKey:@"gjid"]; if ([[d objectForKey:@"members"] count]) c.members = [NSMutableArray arrayWithArray:[d objectForKey:@"members"]]; if ([[d objectForKey:@"mphones"] count]) c.memberPhones = [NSMutableArray arrayWithArray:[d objectForKey:@"mphones"]]; c.archived = [[d objectForKey:@"arch"] boolValue];
+    c.isGroup = [[d objectForKey:@"group"] boolValue]; if ([[d objectForKey:@"gjid"] length]) c.groupJid = [d objectForKey:@"gjid"]; if ([[d objectForKey:@"members"] count]) c.members = [NSMutableArray arrayWithArray:[d objectForKey:@"members"]]; if ([[d objectForKey:@"mphones"] count]) c.memberPhones = [NSMutableArray arrayWithArray:[d objectForKey:@"mphones"]]; c.archived = [[d objectForKey:@"arch"] boolValue]; c.pinned = [[d objectForKey:@"pin"] doubleValue];
     c.muted = [[d objectForKey:@"muted"] boolValue]; c.unread = [[d objectForKey:@"unread"] integerValue];
     c.messages = [NSMutableArray array];
     for (NSDictionary *md in [d objectForKey:@"msgs"]) {
@@ -170,6 +170,10 @@ static NSString *ChatsPath(void) { return [[WASettings documentsPath] stringByAp
       if ([[md objectForKey:@"mid"] length]) m.msgId = [md objectForKey:@"mid"];
       if ([[md objectForKey:@"from"] length]) m.senderName = [md objectForKey:@"from"]; m.showSender = [[md objectForKey:@"ss"] boolValue]; m.senderPhone = [md objectForKey:@"sp"]; m.viewOnce = [[md objectForKey:@"vo"] boolValue]; m.sticker = [[md objectForKey:@"stk"] boolValue]; m.edited = [[md objectForKey:@"ed"] boolValue]; m.starred = [[md objectForKey:@"st"] boolValue]; m.replyName = [md objectForKey:@"rn"]; m.replyText = [md objectForKey:@"rq"]; m.replyId = [md objectForKey:@"ri"]; m.replyParticipant = [md objectForKey:@"rp"]; m.replyStatus = [[md objectForKey:@"rs"] boolValue]; m.replyFromMe = [[md objectForKey:@"rf"] boolValue]; { NSArray *rx = [md objectForKey:@"rx"]; if ([rx count]) m.reactions = [rx mutableCopy]; NSArray *rb = [md objectForKey:@"rb"]; if ([rb count]) m.readBy = [rb mutableCopy]; NSArray *db = [md objectForKey:@"db"]; if ([db count]) m.deliveredTo = [db mutableCopy]; }
       int mk = [[md objectForKey:@"kind"] intValue];
+      if (mk == WAKindAudio && [md objectForKey:@"dl"] && ![[md objectForKey:@"file"] length]) {    // voice note not downloaded yet
+        m.kind = WAKindAudio; m.text = nil; m.pendingDl = [md objectForKey:@"dl"]; m.duration = [[md objectForKey:@"dur"] doubleValue];
+        [c.messages addObject:m]; continue;
+      }
       if (mk == WAKindImage && [md objectForKey:@"dl"] && ![[md objectForKey:@"file"] length]) {
         NSDictionary *dl = [md objectForKey:@"dl"]; m.kind = WAKindImage; m.text = nil; m.pendingDl = dl; m.sticker = [[md objectForKey:@"stk"] boolValue];
         UIImage *th = [[dl objectForKey:@"thumb"] length] ? [UIImage imageWithData:[dl objectForKey:@"thumb"]] : nil;
@@ -197,6 +201,13 @@ static NSString *ChatsPath(void) { return [[WASettings documentsPath] stringByAp
       if ((mk == WAKindImage || mk == WAKindAudio) && [[md objectForKey:@"file"] length]) {
         m.kind = (WAKind)mk; m.mediaFile = [md objectForKey:@"file"]; m.text = nil; m.duration = [[md objectForKey:@"dur"] doubleValue]; m.senderName = [md objectForKey:@"from"];
         NSString *fp = [[WASettings documentsPath] stringByAppendingPathComponent:m.mediaFile];
+        NSDictionary *dlk = [md objectForKey:@"dlk"]; if ([dlk isKindOfClass:[NSDictionary class]]) m.dlKeep = dlk;
+        if (![[NSFileManager defaultManager] fileExistsAtPath:fp] && m.dlKeep) {           // the file is gone: back to "to download", it is fetched again on sight
+          m.mediaFile = nil; m.pendingDl = m.dlKeep; m.kind = (WAKind)mk;
+          UIImage *th = [[dlk objectForKey:@"thumb"] length] ? [UIImage imageWithData:[dlk objectForKey:@"thumb"]] : nil;
+          if (mk == WAKindImage) m.image = th ? th : [WAUI mediaPlaceholderSize:CGSizeMake(200, 150)];
+          [c.messages addObject:m]; continue;
+        }
         if (mk == WAKindImage) {
           NSString *ext = [[m.mediaFile pathExtension] lowercaseString];
           if ([ext isEqualToString:@"mp4"] || [ext isEqualToString:@"mov"]) { m.videoPath = fp; m.image = [UIImage imageWithContentsOfFile:[fp stringByAppendingString:@".jpg"]]; if (!m.image) m.image = [WAUI mediaPlaceholderSize:CGSizeMake(200, 150)]; }
@@ -232,6 +243,7 @@ static NSString *ChatsPath(void) { return [[WASettings documentsPath] stringByAp
   }
 }
 // Low memory / app goes to the background: photos of chats that are not open go back to their tiny placeholder (reloaded on demand).
++ (UIImage *)loadPhotoFile:(NSString *)path { return LoadPhotoFile(path); }
 - (void)trimMemory {
   NSString *open = self.openChatId;
   for (WAChat *c in self.chats) {
@@ -258,21 +270,22 @@ static NSString *ChatsPath(void) { return [[WASettings documentsPath] stringByAp
       WAMessage *m = [c.messages objectAtIndex:i];
       BOOL isMedia = (m.kind == WAKindImage || m.kind == WAKindAudio) && [m.mediaFile length];
       BOOL isCard = (m.kind == WAKindLocation || m.kind == WAKindContact || m.kind == WAKindPoll || m.kind == WAKindDocument);
-      BOOL isPending = (m.kind == WAKindImage && m.pendingDl && ![m.mediaFile length]);
+      BOOL isPending = ((m.kind == WAKindImage || m.kind == WAKindAudio) && m.pendingDl && ![m.mediaFile length]);
       if (!isMedia && !isCard && !isPending && (!m.text || (m.kind != WAKindText && m.kind != WAKindSystem))) continue;
       NSMutableDictionary *md = [NSMutableDictionary dictionaryWithObjectsAndKeys:(m.text ? m.text : @""), @"text", [NSNumber numberWithBool:m.outgoing], @"out", [NSNumber numberWithInt:(int)m.state], @"state", [NSNumber numberWithInt:m.mediaTag], @"tag", nil];
       if (m.date) [md setObject:m.date forKey:@"date"];
       if ([m.msgId length]) [md setObject:m.msgId forKey:@"mid"];
       if (m.senderName) [md setObject:m.senderName forKey:@"from"]; if (m.showSender) [md setObject:[NSNumber numberWithBool:YES] forKey:@"ss"]; if (m.senderPhone) [md setObject:m.senderPhone forKey:@"sp"]; if (m.viewOnce) [md setObject:[NSNumber numberWithBool:YES] forKey:@"vo"]; if (m.sticker) [md setObject:[NSNumber numberWithBool:YES] forKey:@"stk"]; if (m.edited) [md setObject:[NSNumber numberWithBool:YES] forKey:@"ed"]; if (m.starred) [md setObject:[NSNumber numberWithBool:YES] forKey:@"st"]; if ([m.replyText length]) { [md setObject:m.replyText forKey:@"rq"]; if (m.replyName) [md setObject:m.replyName forKey:@"rn"]; if (m.replyId) [md setObject:m.replyId forKey:@"ri"]; if (m.replyParticipant) [md setObject:m.replyParticipant forKey:@"rp"]; if (m.replyStatus) [md setObject:[NSNumber numberWithBool:YES] forKey:@"rs"]; if (m.replyFromMe) [md setObject:[NSNumber numberWithBool:YES] forKey:@"rf"]; } if ([m.reactions count]) [md setObject:m.reactions forKey:@"rx"]; if ([m.readBy count]) [md setObject:m.readBy forKey:@"rb"]; if ([m.deliveredTo count]) [md setObject:m.deliveredTo forKey:@"db"];
       if (m.kind == WAKindSystem) [md setObject:[NSNumber numberWithBool:YES] forKey:@"sys"];
-      if (isPending) { [md setObject:[NSNumber numberWithInt:(int)WAKindImage] forKey:@"kind"]; [md setObject:m.pendingDl forKey:@"dl"]; if (m.sticker) [md setObject:[NSNumber numberWithBool:YES] forKey:@"stk"]; }
+      if (isPending) { [md setObject:[NSNumber numberWithInt:(int)m.kind] forKey:@"kind"]; [md setObject:[NSNumber numberWithDouble:m.duration] forKey:@"dur"]; [md setObject:m.pendingDl forKey:@"dl"]; if (m.sticker) [md setObject:[NSNumber numberWithBool:YES] forKey:@"stk"]; }
       if (m.kind == WAKindPoll) { [md setObject:(m.pollQuestion ? m.pollQuestion : @"") forKey:@"pq"]; [md setObject:(m.pollOptions ? m.pollOptions : [NSArray array]) forKey:@"po"]; if (m.pollSecret) [md setObject:m.pollSecret forKey:@"ps"]; if (m.pollCreator) [md setObject:m.pollCreator forKey:@"pc"]; [md setObject:(m.pollVotes ? m.pollVotes : [NSDictionary dictionary]) forKey:@"pv"]; }
       if (isCard) { [md setObject:[NSNumber numberWithInt:(int)m.kind] forKey:@"kind"]; [md setObject:[NSNumber numberWithDouble:m.latitude] forKey:@"lat"]; [md setObject:[NSNumber numberWithDouble:m.longitude] forKey:@"lon"]; [md setObject:(m.contactName ? m.contactName : @"") forKey:@"cname"]; [md setObject:(m.contactPhone ? m.contactPhone : @"") forKey:@"cphone"]; }
       if (m.kind == WAKindDocument) { [md setObject:(m.docName ? m.docName : @"file") forKey:@"dn"]; if (m.docMime) [md setObject:m.docMime forKey:@"dm"]; [md setObject:[NSNumber numberWithDouble:m.docSize] forKey:@"ds"]; if (m.docFile) [md setObject:m.docFile forKey:@"df"]; if (m.pendingDl && !m.docFile) [md setObject:m.pendingDl forKey:@"dl"]; }
+      if (isMedia && m.dlKeep) [md setObject:m.dlKeep forKey:@"dlk"];
       if (isMedia) { [md setObject:[NSNumber numberWithInt:(int)m.kind] forKey:@"kind"]; [md setObject:m.mediaFile forKey:@"file"]; [md setObject:[NSNumber numberWithDouble:m.duration] forKey:@"dur"]; if (m.senderName) [md setObject:m.senderName forKey:@"from"]; }
       [ms addObject:md];
     }
-    return [NSDictionary dictionaryWithObjectsAndKeys:(c.phone ? c.phone : @""), @"phone", (c.chatId ? c.chatId : @""), @"id", (c.name ? c.name : @""), @"name", [NSNumber numberWithBool:c.isGroup], @"group", (c.groupJid ? c.groupJid : @""), @"gjid", (c.members ? [NSArray arrayWithArray:c.members] : [NSArray array]), @"members", (c.memberPhones ? [NSArray arrayWithArray:c.memberPhones] : [NSArray array]), @"mphones", [NSNumber numberWithBool:c.archived], @"arch", [NSNumber numberWithBool:c.muted], @"muted", [NSNumber numberWithInteger:c.unread], @"unread", ms, @"msgs", nil];
+    return [NSDictionary dictionaryWithObjectsAndKeys:(c.phone ? c.phone : @""), @"phone", (c.chatId ? c.chatId : @""), @"id", (c.name ? c.name : @""), @"name", [NSNumber numberWithBool:c.isGroup], @"group", (c.groupJid ? c.groupJid : @""), @"gjid", (c.members ? [NSArray arrayWithArray:c.members] : [NSArray array]), @"members", (c.memberPhones ? [NSArray arrayWithArray:c.memberPhones] : [NSArray array]), @"mphones", [NSNumber numberWithBool:c.archived], @"arch", [NSNumber numberWithDouble:c.pinned], @"pin", [NSNumber numberWithBool:c.muted], @"muted", [NSNumber numberWithInteger:c.unread], @"unread", ms, @"msgs", nil];
 }
 - (void)finishSave:(NSMutableArray *)out {
   NSString *path = ChatsPath();
@@ -570,6 +583,23 @@ static NSString *PersonPath(NSString *d) { return [WAPicDir() stringByAppendingP
     for (NSDictionary *r in m.reactions) if (![[r objectForKey:@"who"] isEqualToString:who]) [keep addObject:r];
     if ([emoji length]) [keep addObject:[NSDictionary dictionaryWithObjectsAndKeys:who, @"who", emoji, @"emoji", ([phone length] ? phone : @""), @"phone", nil]];
     m.reactions = keep;
+    // someone reacted to one of my messages: tell me, like WhatsApp ("Max reacted 😂 to: …")
+    if ([emoji length] && m.outgoing && ![who isEqualToString:WAT(@"You")] && !c.muted) {
+      NSString *what = [m.text length] ? m.text : (m.kind == WAKindImage ? ([m.videoPath length] ? WAT(@"Video") : WAT(@"Foto")) : (m.kind == WAKindAudio ? WAT(@"Messaggio vocale") : WAT(@"Messaggio")));
+      if ([what length] > 60) what = [[what substringToIndex:60] stringByAppendingString:@"\u2026"];
+      NSString *nm = [WAContacts decorate:who];
+      NSString *body = [NSString stringWithFormat:WAT(@"%@ reacted %@ to: \u201C%@\u201D"), nm, emoji, what];
+      if (c.isGroup) body = [NSString stringWithFormat:@"%@: %@", c.name, body];
+      UIApplication *app = [UIApplication sharedApplication];
+      if (app.applicationState != UIApplicationStateActive) {
+        UILocalNotification *n = [[UILocalNotification alloc] init];
+        n.alertBody = [WAUI emojiNamed:body]; n.soundName = UILocalNotificationDefaultSoundName;
+        n.userInfo = [NSDictionary dictionaryWithObject:c.chatId forKey:@"chatId"];
+        [app presentLocalNotificationNow:n];
+      } else if (![[WAStore shared].openChatId isEqualToString:c.chatId]) {
+        [WABanner showForChat:c message:nil text:body];
+      }
+    }
     [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:c];
     [self scheduleSave];
     return;
@@ -1282,7 +1312,8 @@ static UIWindow *sBannerWin;
 + (void)dismissNow { sBannerGen++; [sBanner removeFromSuperview]; sBanner = nil; sBannerWin.hidden = YES; sBannerWin = nil; }
 // iOS-style banner card: translucent, round picture, name, time, two lines of preview.
 // Tap opens the chat, swipe up hides it, pull it down to answer right away.
-+ (void)showForChat:(WAChat *)c message:(WAMessage *)m {
++ (void)showForChat:(WAChat *)c message:(WAMessage *)m { [self showForChat:c message:m text:nil]; }
++ (void)showForChat:(WAChat *)c message:(WAMessage *)m text:(NSString *)custom {
   if (!c) return;
   CGFloat W = [UIScreen mainScreen].bounds.size.width, st = 20;
   if (@available(iOS 11.0, *)) st = MAX(20, [UIApplication sharedApplication].keyWindow.safeAreaInsets.top);
@@ -1307,7 +1338,7 @@ static UIWindow *sBannerWin;
   t.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold]; t.textColor = [UIColor whiteColor]; t.text = c.name; [b addSubview:t];
   UILabel *p = [[UILabel alloc] initWithFrame:CGRectMake(66, 33, cardW - 66 - 14, 36)]; p.numberOfLines = 2;
   p.font = [UIFont systemFontOfSize:14]; p.textColor = [UIColor colorWithWhite:1 alpha:0.85f];
-  NSString *pv = [WASettings flag:@"showPreview" def:YES] ? [c preview] : WAT(@"Nuovo messaggio");
+  NSString *pv = [custom length] ? custom : ([WASettings flag:@"showPreview" def:YES] ? [c preview] : WAT(@"Nuovo messaggio"));
   NSAttributedString *pa = [WAUI emojiAttributed:pv font:p.font color:p.textColor];
   if (pa) p.attributedText = pa; else p.text = pv;
   [p sizeToFit]; CGRect pf = p.frame; pf.size.width = cardW - 66 - 14; pf.size.height = MIN(36, pf.size.height); p.frame = pf;

@@ -38,6 +38,7 @@
 + (BOOL)notifyOnlineForPhone:(NSString *)digits;
 + (void)setNotifyOnline:(BOOL)on forPhone:(NSString *)digits;
 - (void)subscribePresenceOf:(NSString *)digits;
+- (void)sendReadFor:(WAChat *)c messages:(NSArray *)msgs;   // blue ticks for the sender (and "read" on the phone / WhatsApp Web)
 - (void)fetchAboutOf:(NSString *)digits;
 + (void)appendLog:(NSString *)s;
 + (NSString *)resolveMentions:(NSString *)text;   // "@4917..." / "@<lid>" -> "@Name" when the person is known

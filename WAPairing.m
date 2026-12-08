@@ -398,6 +398,33 @@ static NSString *sCurIid;     // id of the stanza being processed (stamped on th
   return [[a subarrayWithRange:NSMakeRange(from, [a count] - from)] componentsJoinedByString:@"\n"];
 }
 - (BOOL)isConnected { return _loggedIn; }
+// Read receipts: one <receipt type="read"> per sender (groups: per participant), the first id on the node, the rest in a list.
+- (void)sendReadFor:(WAChat *)c messages:(NSArray *)msgs {
+  if (!c || ![msgs count] || ![WASettings flag:@"sendReadReceipts" def:YES]) return;
+  NSString *to = nil;
+  if (c.isGroup) { to = c.groupJid; if ([to length] && [to rangeOfString:@"@"].location == NSNotFound) to = [to stringByAppendingString:@"@g.us"]; }
+  else if ([c.phone length]) to = [UserOf(c.phone) stringByAppendingString:@"@s.whatsapp.net"];
+  if (![to length]) return;
+  NSMutableDictionary *bySender = [NSMutableDictionary dictionary];
+  for (WAMessage *m in msgs) {
+    if (m.outgoing || ![m.msgId length]) continue;
+    NSString *k = c.isGroup ? ([m.senderPhone length] ? [UserOf(m.senderPhone) stringByAppendingString:@"@s.whatsapp.net"] : nil) : @"";
+    if (!k) continue;
+    NSMutableArray *a = [bySender objectForKey:k]; if (!a) { a = [NSMutableArray array]; [bySender setObject:a forKey:k]; }
+    [a addObject:m.msgId];
+  }
+  NSString *t = [NSString stringWithFormat:@"%.0f", [[NSDate date] timeIntervalSince1970]];
+  for (NSString *k in bySender) {
+    NSArray *ids = [bySender objectForKey:k];
+    NSMutableDictionary *ra = [NSMutableDictionary dictionaryWithObjectsAndKeys:[ids objectAtIndex:0], @"id", to, @"to", @"read", @"type", t, @"t", nil];
+    if ([k length]) [ra setObject:k forKey:@"participant"];
+    NSMutableArray *items = [NSMutableArray array]; NSUInteger i;
+    for (i = 1; i < [ids count]; i++) [items addObject:[WABinary node:@"item" attrs:[NSDictionary dictionaryWithObject:[ids objectAtIndex:i] forKey:@"id"] content:nil]];
+    NSDictionary *n = [WABinary node:@"receipt" attrs:ra content:[items count] ? [NSArray arrayWithObject:[WABinary node:@"list" attrs:nil content:items]] : nil];
+    [self onConn:^{ [self sendNode:n]; }];
+  }
+  LiveLog([NSString stringWithFormat:@"read receipts sent: %lu messages in %@", (unsigned long)[msgs count], c.isGroup ? @"a group" : @"a chat"]);
+}
 - (void)resyncNow {                                           // sync button: reconnect now; the server then delivers everything we missed
   _offlineDone = NO; _loginAt = nil;
   LiveLog(@"manual sync requested");
@@ -1450,6 +1477,7 @@ static void DlPump(void) {
       UIImage *dim = nil; if (isImg) dim = isStk ? [UIImage imageWithData:plain] : [WAMedia scaledImageWithData:plain maxSide:1024];
       NSUInteger plen = [plain length];
       dispatch_async(dispatch_get_main_queue(), ^{
+      if (m.pendingDl) { NSMutableDictionary *k = [NSMutableDictionary dictionaryWithDictionary:m.pendingDl]; [k removeObjectForKey:@"lazy"]; m.dlKeep = k; }
       m.mediaFile = fn; m.pendingDl = nil; relSlot();
       if (isImg) { if (dim) m.image = dim; }
       else if (isVid) { m.videoPath = fp; if (m.image) [UIImageJPEGRepresentation(m.image, 0.7) writeToFile:[fp stringByAppendingString:@".jpg"] atomically:YES]; }
@@ -2243,7 +2271,9 @@ static NSData *Inflate(NSData *in) {
     [msgs sortUsingComparator:^NSComparisonResult(id a, id b) { return [[a objectForKey:@"ts"] compare:[b objectForKey:@"ts"]]; }];
     if ([msgs count] > 40) [msgs removeObjectsInRange:NSMakeRange(0, [msgs count] - 40)];
     total += (int)[msgs count];
-    [convs addObject:[NSDictionary dictionaryWithObjectsAndKeys:jid, @"jid", (name ? name : @""), @"name", msgs, @"msgs", loose, @"loose", nil]];
+    uint64_t pinTs = 0, arch = 0, muteEnd = 0; PBGetUInt(cv, 24, &pinTs); PBGetUInt(cv, 16, &arch); PBGetUInt(cv, 25, &muteEnd);   // Conversation.pinned / archived / muteEndTime
+    [convs addObject:[NSDictionary dictionaryWithObjectsAndKeys:jid, @"jid", (name ? name : @""), @"name", msgs, @"msgs", loose, @"loose",
+      [NSNumber numberWithUnsignedLongLong:pinTs], @"pin", [NSNumber numberWithBool:arch != 0], @"arch", [NSNumber numberWithUnsignedLongLong:muteEnd], @"mute", nil]];
   } return YES; });
   LiveLog([NSString stringWithFormat:@"history: %lu chats, %d messages to import (%d without a number)", (unsigned long)[convs count], total, skipped]);
   dispatch_async(dispatch_get_main_queue(), ^{ [self applyHistConvs:convs from:0 total:total]; });
@@ -2255,6 +2285,9 @@ static NSData *Inflate(NSData *in) {
       NSString *jid = [cv objectForKey:@"jid"]; BOOL grp = [jid rangeOfString:@"@g.us"].location != NSNotFound;
       WAChat *c = grp ? [[WAStore shared] chatForGroupJid:jid create:YES] : [[WAStore shared] chatForPhone:UserOf(jid) create:YES];
       if (grp && [[cv objectForKey:@"name"] length]) c.name = [cv objectForKey:@"name"];
+      { double pin = [[cv objectForKey:@"pin"] doubleValue]; if (pin > 0) c.pinned = pin > 1e11 ? pin / 1000.0 : pin;   // pinned on the phone: pinned here
+        if ([[cv objectForKey:@"arch"] boolValue]) c.archived = YES;
+        double me = [[cv objectForKey:@"mute"] doubleValue]; if (me > 0) { double s = me > 1e11 ? me / 1000.0 : me; if (s > [[NSDate date] timeIntervalSince1970] || me == (double)UINT64_MAX || s < 0) c.muted = YES; } }
       NSMutableSet *have = [NSMutableSet set];                      // merge: several chunks (recent + full) carry the same chat
       for (WAMessage *x in c.messages) { if ([x.msgId length]) [have addObject:x.msgId]; if (x.text) [have addObject:[NSString stringWithFormat:@"%d|%@", (int)(uint32_t)[x.date timeIntervalSince1970], x.text]]; }
       BOOL added = NO;

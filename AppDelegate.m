@@ -86,7 +86,8 @@ void WACheckForUpdate(BOOL force) {
     int b = [[j objectForKey:@"build"] intValue];
     NSString *ver = [[j objectForKey:@"version"] description], *url = [[j objectForKey:@"url"] description];
     if (![url hasPrefix:@"http"]) url = nil;
-    if (b > kWAAppBuild && ([u integerForKey:@"wa_updseen"] != b || force)) {
+    (void)ver; (void)b;
+    if (NO) {                                                                          // no update prompts any more: only the WhatsApp Web revision is taken over
       [u setInteger:b forKey:@"wa_updseen"];
       dispatch_async(dispatch_get_main_queue(), ^{
         sWAUpdateURL = url;
@@ -126,10 +127,8 @@ void WACheckForUpdate(BOOL force) {
     title = WAT(@"Rete cambiata");
     msg = (now == WANetWiFi) ? WAT(@"Ora usi il Wi-Fi.") : WAT(@"Wi-Fi non disponibile: ora usi i dati cellulare.");
   }
-  if (_netAlert) { [_netAlert dismissWithClickedButtonIndex:0 animated:NO]; _netAlert = nil; }
-  if (now != WANetNone) [[WAPairing live] resyncNow];          // network is back (or changed): drop the dead connection and log in again at once, the server then delivers what we missed
-  _netAlert = [[UIAlertView alloc] initWithTitle:title message:msg delegate:nil cancelButtonTitle:@"OK" otherButtonTitles:nil];
-  [_netAlert show];
+  (void)title; (void)msg;
+  if (now != WANetNone) [[WAPairing live] resyncNow];          // network back or changed: reconnect quietly (no pop-up any more), the server then delivers what we missed
 }
 
 - (BOOL)application:(UIApplication *)a didFinishLaunchingWithOptions:(NSDictionary *)o {

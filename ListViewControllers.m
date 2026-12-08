@@ -95,6 +95,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
     _preview.attributedText = pv;
     _tick.hidden = YES; _pvIcon.hidden = YES; }
   _date.text = last ? [WAUI listDate:[ch lastDate]] : @"";
+  if (ch.pinned > 0) _date.text = [@"\U0001F4CC " stringByAppendingString:_date.text];          // pinned
   _date.textColor = WASecondaryText();
   _badge.hidden = (ch.unread <= 0);
   _badge.text = @"";                                                          // unread: a green dot left of the picture, like Messages
@@ -346,7 +347,11 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
     }
     [a addObject:c];
   }
-  _visible = [a sortedArrayUsingComparator:^NSComparisonResult(id x, id y) { return [[y lastDate] compare:[x lastDate]]; }];
+  _visible = [a sortedArrayUsingComparator:^NSComparisonResult(id x, id y) {      // pinned first (most recently pinned on top), then by last message
+    WAChat *cx = x, *cy = y;
+    if ((cx.pinned > 0) != (cy.pinned > 0)) return cx.pinned > 0 ? NSOrderedAscending : NSOrderedDescending;
+    if (cx.pinned > 0 && cy.pinned > 0 && cx.pinned != cy.pinned) return cx.pinned > cy.pinned ? NSOrderedAscending : NSOrderedDescending;
+    return [[cy lastDate] compare:[cx lastDate]]; }];
   [self updateFooter:archivedCount];
   [self.tableView reloadData];
 }
@@ -440,18 +445,32 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   if (g.state != UIGestureRecognizerStateBegan || self.tableView.editing) return;
   NSIndexPath *ip = [self.tableView indexPathForRowAtPoint:[g locationInView:self.tableView]];
   if (!ip || (NSUInteger)ip.row >= [_visible count]) return;
-  _target = [_visible objectAtIndex:ip.row];
-  UIActionSheet *s = [[UIActionSheet alloc] initWithTitle:_target.name delegate:self cancelButtonTitle:WAT(@"Cancel")
-    destructiveButtonTitle:WAT(@"Delete Chat")
-    otherButtonTitles:_target.archived ? WAT(@"Unarchive") : WAT(@"Archive"), _target.muted ? WAT(@"Unmute") : WAT(@"Mute"), nil];
-  s.actionSheetStyle = UIActionSheetStyleBlackTranslucent;
-  if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad) {
-    [s showFromRect:[self.tableView rectForRowAtIndexPath:ip] inView:self.tableView animated:YES];
-  } else if (self.tabBarController.tabBar) {
-    [s showFromTabBar:self.tabBarController.tabBar];
-  } else {
-    [s showInView:self.view.window ? self.view.window : self.view];
-  }
+  WAChat *c = [_visible objectAtIndex:ip.row];
+  // frosted menu next to the chat: pin, mute, archive, mark read, delete
+  UIView *host = self.tabBarController.view ? self.tabBarController.view : self.view;
+  CGRect r = [host convertRect:[self.tableView rectForRowAtIndexPath:ip] fromView:self.tableView];
+  CGRect anchor = CGRectMake(CGRectGetMaxX(r) - 20, CGRectGetMidY(r) - 10, 10, 20);
+  NSMutableArray *t = [NSMutableArray arrayWithObjects:(c.pinned > 0 ? WAT(@"Unpin") : WAT(@"Pin")), (c.muted ? WAT(@"Unmute") : WAT(@"Mute")), (c.archived ? WAT(@"Unarchive") : WAT(@"Archive")), nil];
+  if (c.unread > 0) [t addObject:WAT(@"Mark as read")];
+  [t addObject:WAT(@"Delete Chat")];
+  if (@available(iOS 10.0, *)) { UIImpactFeedbackGenerator *fb = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium]; [fb impactOccurred]; }
+  __weak ChatsViewController *ws = self;
+  WAShowGlassMenu(host, anchor, t, ^(NSInteger i) {
+    NSString *what = [t objectAtIndex:i];
+    if ([what isEqualToString:WAT(@"Pin")]) c.pinned = [[NSDate date] timeIntervalSince1970];
+    else if ([what isEqualToString:WAT(@"Unpin")]) c.pinned = 0;
+    else if ([what isEqualToString:WAT(@"Mute")] || [what isEqualToString:WAT(@"Unmute")]) c.muted = !c.muted;
+    else if ([what isEqualToString:WAT(@"Archive")] || [what isEqualToString:WAT(@"Unarchive")]) c.archived = !c.archived;
+    else if ([what isEqualToString:WAT(@"Mark as read")]) { c.unread = 0; [UIApplication sharedApplication].applicationIconBadgeNumber = [[WAStore shared] totalUnread]; }
+    else if ([what isEqualToString:WAT(@"Delete Chat")]) {
+      UIAlertController *a = [UIAlertController alertControllerWithTitle:c.name message:WAT(@"Delete this chat on this iPhone?") preferredStyle:UIAlertControllerStyleAlert];
+      [a addAction:[UIAlertAction actionWithTitle:WAT(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+      [a addAction:[UIAlertAction actionWithTitle:WAT(@"Delete Chat") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *x) { [[WAStore shared] removeChat:c]; }]];
+      [ws presentViewController:a animated:YES completion:nil]; return;
+    }
+    [[WAStore shared] scheduleSave];
+    [ws reload];
+  });
 }
 
 - (void)actionSheet:(UIActionSheet *)s clickedButtonAtIndex:(NSInteger)i {

@@ -670,6 +670,12 @@ static BOOL WAJumbo(WAMessage *m) {
     CGSize s = CGSizeMake(ceilf(br.size.width) + 1, ceilf(br.size.height) + 2);
     r = CGSizeMake(MAX(s.width + ex, m.edited ? 118 : (m.starred ? 92 : 70)), MAX(s.height, 20));
     CGFloat lph = [WALinkPreview heightForText:t];
+    m.timeInline = NO;
+    if (m.kind == WAKindText && lph <= 0 && !m.edited && s.height < tf.lineHeight * 1.6f + 2) {        // one short line: the time goes beside it, the bubble fits the text
+      NSString *ts = [WAUI clock:m.date]; if (m.starred) ts = [@"\u2605 " stringByAppendingString:ts];
+      CGFloat timeW = ceilf([ts sizeWithAttributes:[NSDictionary dictionaryWithObject:[UIFont systemFontOfSize:[WAUI fs:11]] forKey:NSFontAttributeName]].width) + 10 + (m.outgoing ? 22 : 0);
+      if (s.width + ex + timeW <= maxW - 28) { r.width = s.width + ex + timeW; m.timeInline = YES; }
+    }
     if (lph > 0 && m.kind == WAKindText) { r.width = MAX(r.width, MIN(240, maxW - 28)); r.height += lph; }     // room for the link preview card under the text
   }
   if ([m.replyText length]) r.width = MAX(r.width, MIN(150, MAX(60, maxW - 28)));
@@ -691,7 +697,7 @@ static BOOL WAJumbo(WAMessage *m) {
   NSNumber *hit = [hc objectForKey:key]; if (hit) return (CGFloat)[hit floatValue];
   CGSize c = [self contentSize:m width:w];
   BOOL voice = (m.kind == WAKindAudio && ![m.audioTitle length] && ![m.audioArtist length]);
-  CGFloat hh = c.height + [self quoteHeight:m] + 16 + (voice ? 0 : 14) + 8 + ([m.reactions count] ? (m.outgoing ? 26 : 18) : 0);
+  CGFloat hh = c.height + [self quoteHeight:m] + 16 + (voice || m.timeInline ? 0 : 14) + 8 + ([m.reactions count] ? (m.showSender && !m.outgoing && [m.senderName length] ? 6 : 22) : 0);   // room above the bubble for the tapback (the name row already gives some)
   [hc setObject:[NSNumber numberWithFloat:(float)hh] forKey:key];
   return hh;
 }
@@ -798,6 +804,7 @@ static BOOL WAJumbo(WAMessage *m) {
   for (UIView *v in [_audioHolder subviews]) [v removeFromSuperview];
   _text.hidden = _pic.hidden = _audioHolder.hidden = _react.hidden = YES; _who.hidden = YES; _lpCard.hidden = YES;
   [self.contentView viewWithTag:4242].hidden = YES;
+  _inlineBtn.hidden = YES; [_inlineLayer removeFromSuperlayer]; _inlineLayer.player = nil;   // a reused row must not keep another video's button (the "double pause")
   for (UIView *tv in _tiles) tv.hidden = YES; _more.hidden = YES;
   _text.numberOfLines = 0; _text.lineBreakMode = NSLineBreakByWordWrapping;
   _quoteBar.hidden = _quoteName.hidden = _quoteText.hidden = _check.hidden = _icon.hidden = YES;
@@ -826,7 +833,7 @@ static BOOL WAJumbo(WAMessage *m) {
   _action.hidden = YES; _play.hidden = YES;
   CGFloat tw = [WAUI tailWidth];
   BOOL voice = (m.kind == WAKindAudio && ![m.audioTitle length] && ![m.audioArtist length]);
-  CGFloat bw = c.width + (isText ? 28 : 16) + tw, bh = c.height + qh + 16 + (voice ? 0 : 14);    // voice notes: one compact line, no time row
+  CGFloat bw = c.width + (isText ? 28 : 16) + tw, bh = c.height + qh + 16 + (voice || m.timeInline ? 0 : 14);    // voice notes: one compact line, no time row
   BOOL hasAv = (m.showSender && !m.outgoing);
   CGFloat bx = m.outgoing ? w - bw - 10 : (hasAv ? 44 : 10);
   if (!_avatar) { _avatar = [[UIImageView alloc] init]; _avatar.layer.cornerRadius = 15; _avatar.layer.masksToBounds = YES; _avatar.layer.shouldRasterize = YES; _avatar.layer.rasterizationScale = [UIScreen mainScreen].scale; _avatar.contentMode = UIViewContentModeScaleAspectFill; [self.contentView addSubview:_avatar]; }
@@ -1040,16 +1047,19 @@ static BOOL WAJumbo(WAMessage *m) {
       }
       [[UIColor blackColor] setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(x - 2, -2 + 2, D + 4, D + 4)] fill];   // a black rim separates the bubbles
       [fill setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(x, 2, D, D)] fill];
-      NSDictionary *at = [NSDictionary dictionaryWithObject:[UIFont systemFontOfSize:17] forKey:NSFontAttributeName];
-      CGSize es = [e sizeWithAttributes:at];
-      [e drawAtPoint:CGPointMake(x + (D - es.width) / 2, 2 + (D - es.height) / 2) withAttributes:at];
+      UIFont *ef = [UIFont systemFontOfSize:17];                                     // emoji iOS 12 lacks as pictures, all centred the same way
+      NSAttributedString *ea = [WAUI emojiAttributed:e font:ef color:[UIColor whiteColor]];
+      if (!ea) ea = [[NSAttributedString alloc] initWithString:e attributes:[NSDictionary dictionaryWithObject:ef forKey:NSFontAttributeName]];
+      CGRect eb = [ea boundingRectWithSize:CGSizeMake(100, 100) options:NSStringDrawingUsesLineFragmentOrigin context:nil];
+      [ea drawWithRect:CGRectMake(x + (D - eb.size.width) / 2, 2 + (D - eb.size.height) / 2, eb.size.width, eb.size.height) options:NSStringDrawingUsesLineFragmentOrigin context:nil];
     }
     UIImage *tap = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
-    CGFloat dy = m.outgoing ? 24 : 16;                                             // mine: the bubble a bit lower, so the tapback sits as high on it as on the others' messages
+    CGFloat bubbleTop = _bubble.frame.origin.y, dy = MAX(0, 26 - bubbleTop);      // every tapback overlaps its bubble the same way, name row or not
     for (UIView *v in self.contentView.subviews) if (v != _react && v.tag != 4242) { CGRect f = v.frame; f.origin.y += dy; v.frame = f; }
     _react.hidden = NO; _react.text = nil; _react.backgroundColor = [UIColor clearColor];   // invisible: only marks where a tap shows who reacted
     _react.layer.borderWidth = 0; _react.layer.shouldRasterize = NO;
-    _react.frame = left ? CGRectMake(bx - pad + 2, 0, iw, ih) : CGRectMake(bx + bw - iw + pad - 2, 0, iw, ih);
+    CGFloat ry = MAX(0, _bubble.frame.origin.y - 26);
+    _react.frame = left ? CGRectMake(bx - pad + 2, ry, iw, ih) : CGRectMake(bx + bw - iw + pad - 2, ry, iw, ih);
     UIImageView *tiv = (UIImageView *)[self.contentView viewWithTag:4242];
     if (!tiv) { tiv = [[UIImageView alloc] init]; tiv.tag = 4242; [self.contentView addSubview:tiv]; }
     tiv.hidden = NO; tiv.image = tap; tiv.frame = _react.frame;

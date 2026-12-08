@@ -56,6 +56,8 @@ typedef enum { WAMsgSending = 0, WAMsgSent, WAMsgDelivered, WAMsgRead } WAMsgSta
 @property (nonatomic, copy) NSString *docError;                      // last download error, shown on the bubble
 @property (nonatomic, copy) NSString *contactName;        // WAKindContact
 @property (nonatomic, copy) NSString *contactPhone;
+@property (nonatomic, assign) BOOL timeInline;               // (layout) short text: time and ticks on the same line
+@property (nonatomic, strong) NSDictionary *dlKeep;           // how it was downloaded: kept, so a lost file can be fetched again
 @property (nonatomic, strong) NSDictionary *pendingDl;        // media still to download (kept in the saved chats)
 @property (nonatomic, assign) BOOL dlBusy;
 @property (nonatomic, copy) NSString *pollQuestion;
@@ -83,6 +85,7 @@ typedef enum { WAMsgSending = 0, WAMsgSent, WAMsgDelivered, WAMsgRead } WAMsgSta
 @property (nonatomic, copy) NSString *name;
 @property (nonatomic, assign) BOOL isGroup;
 @property (nonatomic, assign) BOOL archived;
+@property (nonatomic, assign) double pinned;        // when it was pinned (0 = not pinned); pinned chats stay on top
 @property (nonatomic, assign) BOOL muted;
 @property (nonatomic, assign) NSInteger unread;
 @property (nonatomic, strong) NSMutableArray *members;
@@ -105,6 +108,7 @@ extern NSString *const WATypingChanged;   // object: WAChat, userInfo: typing (N
 @property (nonatomic, copy) NSString *syncText;        // what the initial sync is doing right now
 @property (nonatomic, assign) BOOL hideWhileSync;    // first sync on this device: show the list only when complete
 - (void)scheduleSave;
++ (UIImage *)loadPhotoFile:(NSString *)path;
 - (void)noteReceiptFor:(NSString *)mid phone:(NSString *)phone read:(BOOL)read;   // group receipts per participant
 - (void)applyEditToMessageId:(NSString *)mid text:(NSString *)text;
 - (void)applyReaction:(NSString *)emoji toMessageId:(NSString *)mid who:(NSString *)who phone:(NSString *)phone;
@@ -234,5 +238,6 @@ typedef void (^WAContactsBlock)(NSArray *contacts);
 // Pop-up shown on top of the current screen when another chat writes while a conversation is open.
 @interface WABanner : NSObject
 + (void)showForChat:(WAChat *)c message:(WAMessage *)m;
++ (void)showForChat:(WAChat *)c message:(WAMessage *)m text:(NSString *)custom;
 + (void)dismissNow;
 @end

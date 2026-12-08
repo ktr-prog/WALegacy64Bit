@@ -389,6 +389,7 @@ static UIImage *WAPixel(UIColor *c) { UIGraphicsBeginImageContextWithOptions(CGS
 
 @implementation ChatViewController {
   BOOL _shownOnce;
+  NSDate *_openedAt;
   UIPanGestureRecognizer *_replyPan;                                              // back from a photo / profile: keep the reading position
   NSUInteger _winLimit, _winLastN; BOOL _winLoading;          // only the newest messages are laid out at first: opening a long chat was slow
   UIImageView *_wpView;
@@ -849,6 +850,25 @@ static UIImage *SearchGlyph(void) {
   [UIView transitionWithView:_table duration:0.2 options:UIViewAnimationOptionTransitionCrossDissolve | UIViewAnimationOptionAllowUserInteraction animations:^{ [_table reloadData]; } completion:nil];
 }
 
+- (void)decodeLazy:(WAMessage *)pm {
+  static NSMutableSet *busy; static dispatch_queue_t q;
+  if (!busy) { busy = [NSMutableSet set]; q = dispatch_queue_create("walegacy.visiblePhotos", DISPATCH_QUEUE_SERIAL); }
+  NSValue *k = [NSValue valueWithNonretainedObject:pm];
+  if ([busy containsObject:k]) return;
+  [busy addObject:k];
+  NSString *lp = pm.lazyImagePath;
+  __weak ChatViewController *ws = self;
+  dispatch_async(q, ^{
+    UIImage *u = [WAStore loadPhotoFile:lp];
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [busy removeObject:k];
+      if (![pm.lazyImagePath length]) return;
+      pm.lazyImagePath = nil; if (u) pm.image = u;
+      [NSObject cancelPreviousPerformRequestsWithTarget:ws selector:@selector(inlineVideoChanged) object:nil];
+      [ws performSelector:@selector(inlineVideoChanged) withObject:nil afterDelay:0.15];      // refresh the visible bubbles (same size, no jump)
+    });
+  });
+}
 - (void)inlineVideoChanged {
   NSArray *vis = [_table indexPathsForVisibleRows];
   if ([vis count]) { CGPoint o = _table.contentOffset; [_table reloadRowsAtIndexPaths:vis withRowAnimation:UITableViewRowAnimationNone]; _table.contentOffset = o; }
@@ -862,6 +882,7 @@ static UIImage *SearchGlyph(void) {
   [self.navigationController setNavigationBarHidden:YES animated:animated];     // the chat draws its own glass header
   [WAStore shared].openChatId = _chat.chatId;
   { UIImage *wp = [WASettings chatWallpaperForId:_chat.chatId]; _wpView.image = wp; _wpView.hidden = (wp == nil); }
+  [self sendReads:MAX(_chat.unread, 0)];                                          // what was unread is read now: tell the sender
   _chat.unread = 0;
   [self rebuildItems];
   [self updateHeader];
@@ -1152,8 +1173,24 @@ static BOOL sSwipeDeleting;
     NSArray *vis = [_table indexPathsForVisibleRows];
     if ([vis count]) { CGPoint ko = _table.contentOffset; [_table reloadRowsAtIndexPaths:vis withRowAnimation:UITableViewRowAnimationNone]; if (_table.contentOffset.y != ko.y) [_table setContentOffset:ko animated:NO]; }
   }
+  if ([UIApplication sharedApplication].applicationState == UIApplicationStateActive && self.view.window) [self sendReads:0];   // arrived while the chat is open
   _chat.unread = 0;
   [self refreshStatus];
+}
+// Read receipts for the newest incoming messages not reported yet (at most "count" older ones when the chat opens).
+- (void)sendReads:(NSInteger)count {
+  static NSMutableSet *sSent; if (!sSent) sSent = [NSMutableSet set];
+  NSMutableArray *out = [NSMutableArray array]; NSInteger seen = 0;
+  for (WAMessage *m in [_chat.messages reverseObjectEnumerator]) {
+    if (m.outgoing || m.kind == WAKindSystem || m.kind == WAKindDate || ![m.msgId length]) continue;
+    if ([sSent containsObject:m.msgId]) break;
+    BOOL fresh = _openedAt && m.date && [m.date timeIntervalSinceDate:_openedAt] > -2;
+    if (!fresh && seen >= count) break;
+    seen++; [out addObject:m]; [sSent addObject:m.msgId];
+    if ([out count] >= 200) break;
+  }
+  if (!_openedAt) _openedAt = [NSDate date];
+  if ([out count]) [[WAPairing live] sendReadFor:_chat messages:out];
 }
 
 - (void)typingChanged:(NSNotification *)n {
@@ -1246,6 +1283,8 @@ static BOOL sSwipeDeleting;
   // an old photo / video / voice note from the history: fetched now that it is on screen (or read from Documents/Media)
   NSArray *parts = (m.kind == WAKindAlbum) ? m.albumItems : (m ? [NSArray arrayWithObject:m] : nil);
   // also any photo whose earlier download stopped half-way (mine from the phone too): tried again on sight, at most every 30 s
+  // photos sent back to their grey stand-in (memory, or beyond the first ones at start): decoded now, off the main thread
+  for (WAMessage *pm in parts) if ([pm.lazyImagePath length]) [self decodeLazy:pm];
   static NSMutableDictionary *sTried; if (!sTried) sTried = [NSMutableDictionary dictionary];
   for (WAMessage *pm in parts)
     if (pm.pendingDl && !pm.dlBusy && ![pm.mediaFile length] && [WAPairing live]) {
