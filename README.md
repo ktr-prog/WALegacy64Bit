@@ -2,6 +2,9 @@
 
 <img width="180" height="180" alt="Icon-60@3x" src="https://github.com/user-attachments/assets/1bc47b7e-5681-4ea3-936c-4ab2f1b4b805" />
 
+<img width="150" height="266" alt="image" src="https://github.com/user-attachments/assets/a05c2d3e-51c4-4088-9023-c30f4e836fd8" />
+<img width="150" height="266" alt="image" src="https://github.com/user-attachments/assets/492b2057-febd-4f76-b1d3-548fc68099bc" />
+
 
 Not Affiliated With WALegacy.
 
