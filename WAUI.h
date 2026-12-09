@@ -81,3 +81,4 @@ void WASetTabReserve(UITabBar *tb, CGFloat r);   // keep room on the right of th
 - (BOOL)waHidesNavBar;   // view controllers that draw their own title (the nav bar stays hidden)
 @end
 void WAShowGlassMenu(UIView *host, CGRect anchor, NSArray *titles, void (^pick)(NSInteger index));   // frosted pop-up menu next to a button
+BOOL WALowRAM(void);   // 1 GB iPhones (5s, 6): smaller history, smaller pictures in memory

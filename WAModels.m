@@ -13,7 +13,7 @@
 @implementation WAMessage
 @synthesize lazyImagePath;
 static UIImage *LoadPhotoFile(NSString *fp) {
-  return [[[fp pathExtension] lowercaseString] isEqualToString:@"png"] ? [UIImage imageWithContentsOfFile:fp] : [WAMedia scaledImageAtPath:fp maxSide:1024];
+  return [[[fp pathExtension] lowercaseString] isEqualToString:@"png"] ? [UIImage imageWithContentsOfFile:fp] : [WAMedia scaledImageAtPath:fp maxSide:WALowRAM() ? 720 : 1024];
 }
 static UIImage *PhotoPlaceholder(NSString *fp) {          // flat grey image that reports the real size (tiny bitmap + scale), so bubbles lay out correctly before the photo is decoded
   CGImageSourceRef src = CGImageSourceCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:fp], NULL); if (!src) return nil;
@@ -225,7 +225,8 @@ static NSString *ChatsPath(void) { return [[WASettings documentsPath] stringByAp
   if ([lazyList count]) {                                                    // newest photos first, one at a time, low priority
     static dispatch_queue_t lq = NULL; if (!lq) { lq = dispatch_queue_create("walegacy.photos", DISPATCH_QUEUE_SERIAL); dispatch_set_target_queue(lq, dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_LOW, 0)); }
     NSArray *todo = [[lazyList reverseObjectEnumerator] allObjects];
-    if ([todo count] > 24) todo = [todo subarrayWithRange:NSMakeRange(0, 24)];     // only the newest photos are prefetched (decoding all of them used hundreds of MB); the rest load when their chat is opened
+    NSUInteger pre = WALowRAM() ? 8 : 24;
+    if ([todo count] > pre) todo = [todo subarrayWithRange:NSMakeRange(0, pre)];     // only the newest photos are prefetched (decoding all of them used hundreds of MB); the rest load when their chat is opened
     for (WAMessage *lm in todo) {
       NSString *lp = lm.lazyImagePath;
       dispatch_async(lq, ^{
@@ -328,7 +329,7 @@ static int sSaveGen = 0; static BOOL sSaveBusy = NO, sSaveAgain = NO;
   }
   sSaveGen++; sSaveBusy = NO;                                                     // leaving the app: cancel any slow save in progress and do it all now
   NSMutableArray *out = [NSMutableArray array]; NSInteger ci = 0;
-  for (WAChat *c in [self.chats copy]) [out addObject:[self saveDictForChat:c keep:(ci++ < 8) ? 300 : 120]];
+  for (WAChat *c in [self.chats copy]) [out addObject:[self saveDictForChat:c keep:(ci++ < 8) ? (WALowRAM() ? 150 : 300) : (WALowRAM() ? 60 : 120)]];
   [self finishSave:out];
 }
 - (void)updateState:(WAMsgState)st forMsgId:(NSString *)mid {

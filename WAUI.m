@@ -1464,3 +1464,9 @@ void WAShowGlassMenu(UIView *host, CGRect anchor, NSArray *titles, void (^pick)(
   o.alpha = 0; menu.transform = CGAffineTransformMakeScale(0.3f, 0.3f);
   [UIView animateWithDuration:0.35 delay:0 usingSpringWithDamping:0.8f initialSpringVelocity:0.3f options:0 animations:^{ o.alpha = 1; menu.transform = CGAffineTransformIdentity; } completion:nil];
 }
+
+BOOL WALowRAM(void) {
+  static int v = -1;
+  if (v < 0) v = [NSProcessInfo processInfo].physicalMemory < 1500ULL * 1024ULL * 1024ULL ? 1 : 0;
+  return v == 1;
+}

@@ -252,7 +252,11 @@ void WACheckForUpdate(BOOL force) {
   }];
 }
 - (void)applicationWillTerminate:(UIApplication *)app { [[WAStore shared] saveNow]; }
-- (void)applicationDidReceiveMemoryWarning:(UIApplication *)app { [WAPairing appendLog:@"memory warning: saving the chats"]; [[WAStore shared] saveNow]; [[WAStore shared] trimMemory]; }
+- (void)applicationDidReceiveMemoryWarning:(UIApplication *)app {
+  WAStartLog("memory warning");                                                   // in startup.log too: if iOS kills the app for memory, this is the last trace
+  [WAPairing appendLog:@"memory warning: saving the chats"]; [[WAStore shared] saveNow]; [[WAStore shared] trimMemory];
+  [[NSURLCache sharedURLCache] removeAllCachedResponses];
+}
 
 - (void)toggleFullScreenChat {
   if (!self.split) return;
