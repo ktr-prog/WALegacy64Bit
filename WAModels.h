@@ -126,6 +126,7 @@ extern NSString *const WATypingChanged;   // object: WAChat, userInfo: typing (N
 - (WAChat *)chatForGroupJid:(NSString *)jid create:(BOOL)create;      // real group by JID
 - (void)refreshNames;
 + (UIImage *)personPhotoForPhone:(NSString *)digits;
++ (UIImage *)fullPhotoForChat:(WAChat *)c phone:(NSString *)digits;
 + (void)setPersonPhoto:(UIImage *)img forPhone:(NSString *)digits;
 - (void)clearPhotoForPhone:(NSString *)digits;                       // the contact removed / hid the picture, or blocked us
 - (void)clearChat:(WAChat *)c;                                         // delete every message, keep the chat

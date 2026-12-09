@@ -155,7 +155,8 @@ static UIImage *WAStatusThumb(UIImage *im) {
 - (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; }
 
 - (void)photoTapped {
-  UIImage *pic = _chat.groupPhoto;
+  UIImage *pic = [WAStore fullPhotoForChat:_chat phone:[self phoneDigits]];     // full size from the file
+  if (!pic) pic = _chat.groupPhoto;
   if (!pic && [[self phoneDigits] length]) pic = [WAStore personPhotoForPhone:[self phoneDigits]];
   if (!pic) return;                                                             // only a monogram: nothing to enlarge
   [self presentViewController:[[WAFullPhotoViewController alloc] initWithImage:pic] animated:YES completion:nil];

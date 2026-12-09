@@ -13,7 +13,8 @@
 @implementation WAMessage
 @synthesize lazyImagePath;
 static UIImage *LoadPhotoFile(NSString *fp) {
-  return [[[fp pathExtension] lowercaseString] isEqualToString:@"png"] ? [UIImage imageWithContentsOfFile:fp] : [WAMedia scaledImageAtPath:fp maxSide:WALowRAM() ? 720 : 1024];
+  int px = (int)MIN(1024, 260 * [UIScreen mainScreen].scale);               // as big as a bubble shows it (a photo in the chat is at most ~260 pt)
+  return [[[fp pathExtension] lowercaseString] isEqualToString:@"png"] ? [UIImage imageWithContentsOfFile:fp] : [WAMedia scaledImageAtPath:fp maxSide:px];
 }
 static UIImage *PhotoPlaceholder(NSString *fp) {          // flat grey image that reports the real size (tiny bitmap + scale), so bubbles lay out correctly before the photo is decoded
   CGImageSourceRef src = CGImageSourceCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:fp], NULL); if (!src) return nil;
@@ -218,7 +219,7 @@ static NSString *ChatsPath(void) { return [[WASettings documentsPath] stringByAp
       }
       if (m.text) [c.messages addObject:m];
     }
-    { NSString *pp = PicPath(c); if (pp) c.groupPhoto = [UIImage imageWithContentsOfFile:pp]; }
+    { NSString *pp = PicPath(c); if (pp && [[NSFileManager defaultManager] fileExistsAtPath:pp]) c.groupPhoto = [WAMedia scaledImageAtPath:pp maxSide:(int)(112 * [UIScreen mainScreen].scale)]; }
     if ([c.chatId length] && [c.name length]) [self.chats addObject:c];
   }
   [self mergeDuplicateChats];
@@ -329,7 +330,7 @@ static int sSaveGen = 0; static BOOL sSaveBusy = NO, sSaveAgain = NO;
   }
   sSaveGen++; sSaveBusy = NO;                                                     // leaving the app: cancel any slow save in progress and do it all now
   NSMutableArray *out = [NSMutableArray array]; NSInteger ci = 0;
-  for (WAChat *c in [self.chats copy]) [out addObject:[self saveDictForChat:c keep:(ci++ < 8) ? (WALowRAM() ? 150 : 300) : (WALowRAM() ? 60 : 120)]];
+  for (WAChat *c in [self.chats copy]) [out addObject:[self saveDictForChat:c keep:(ci++ < 8) ? 300 : 120]];
   [self finishSave:out];
 }
 - (void)updateState:(WAMsgState)st forMsgId:(NSString *)mid {
@@ -396,7 +397,20 @@ static NSString *WAPicDir(void) {
       if ([f hasPrefix:@"pp_"] && [f hasSuffix:@".jpg"]) [[NSFileManager defaultManager] moveItemAtPath:[[WASettings documentsPath] stringByAppendingPathComponent:f] toPath:[d stringByAppendingPathComponent:f] error:NULL]; }
   return d;
 }
+// Pictures in memory are kept at the largest size they are drawn at (the 112 pt card in the profile = 336 px on 3x).
+// The files keep the full picture; full screen reads the file. Same look, a fraction of the memory.
+static UIImage *WAAvatarMem(UIImage *im) {
+  if (!im) return nil;
+  CGFloat px = 112 * [UIScreen mainScreen].scale, side = MAX(im.size.width * im.scale, im.size.height * im.scale);
+  if (side <= px * 1.05f) return im;
+  UIImage *s = [WAUI scaled:im max:(int)px]; return s ? s : im;
+}
 static NSString *PersonPath(NSString *d) { return [WAPicDir() stringByAppendingPathComponent:[NSString stringWithFormat:@"pp_%@.jpg", d]]; }
++ (UIImage *)fullPhotoForChat:(WAChat *)c phone:(NSString *)digits {       // the full picture, read from its file (full screen view)
+  NSString *p = c ? PicPath(c) : nil; UIImage *im = p ? [UIImage imageWithContentsOfFile:p] : nil;
+  if (!im && [digits length]) im = [UIImage imageWithContentsOfFile:PersonPath(digits)];
+  return im;
+}
 + (UIImage *)personPhotoForPhone:(NSString *)digits {
   if (![digits length]) return nil;
   if (!gPeople) gPeople = [NSMutableDictionary dictionary];
@@ -405,7 +419,7 @@ static NSString *PersonPath(NSString *d) { return [WAPicDir() stringByAppendingP
     static NSMutableSet *miss = nil; if (!miss) miss = [NSMutableSet set];
     NSString *key = [NSString stringWithFormat:@"%@|%d", digits, (int)([[NSDate date] timeIntervalSince1970] / 20)];   // look on disk at most every 20 s for a missing photo (scrolling asked every time)
     if ([miss containsObject:key]) return nil;
-    im = [UIImage imageWithContentsOfFile:PersonPath(digits)];
+    im = [WAMedia scaledImageAtPath:PersonPath(digits) maxSide:(int)(112 * [UIScreen mainScreen].scale)];
     if (im) [gPeople setObject:im forKey:digits]; else { if ([miss count] > 400) [miss removeAllObjects]; [miss addObject:key]; }
   }
   return im;
@@ -414,7 +428,7 @@ static NSString *PersonPath(NSString *d) { return [WAPicDir() stringByAppendingP
   if (!img || ![digits length]) return;
   if (!gPeople) gPeople = [NSMutableDictionary dictionary];
   UIImage *sc = (img.size.width <= 640 && img.size.height <= 640) ? img : [WAUI scaled:img max:640]; if (!sc) sc = img;     // the full picture
-  [gPeople setObject:sc forKey:digits];
+  [gPeople setObject:WAAvatarMem(sc) forKey:digits];
   NSString *pp = PersonPath(digits);
   dispatch_async(WAPhotoIOQueue(), ^{ @autoreleasepool { [UIImageJPEGRepresentation(sc, 0.8) writeToFile:pp atomically:YES]; } });     // encoding + writing on the main thread made the app stutter after a sync
 }
@@ -442,7 +456,7 @@ static NSString *PersonPath(NSString *d) { return [WAPicDir() stringByAppendingP
 - (void)setPhoto:(UIImage *)img forChat:(WAChat *)c {
   if (!img || !c) return;
   UIImage *sc = (img.size.width <= 640 && img.size.height <= 640) ? img : [WAUI scaled:img max:640]; if (!sc) sc = img;
-  c.groupPhoto = sc;
+  c.groupPhoto = WAAvatarMem(sc);
   NSString *p = PicPath(c); if (p) dispatch_async(WAPhotoIOQueue(), ^{ @autoreleasepool { [UIImageJPEGRepresentation(sc, 0.8) writeToFile:p atomically:YES]; } });
   [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:c];
 }

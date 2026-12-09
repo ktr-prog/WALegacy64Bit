@@ -421,6 +421,8 @@ static NSString *LPPath(NSString *key) {
 }
 static void LPDiskLoad(NSString *key) {
   if (!sLPInfo) { sLPInfo = [NSMutableDictionary dictionary]; sLPBusy = [NSMutableSet set]; }
+  static BOOL watching; if (!watching) { watching = YES;                          // memory warning: previews leave memory, they come back from disk
+    [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidReceiveMemoryWarningNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *n) { [sLPInfo removeAllObjects]; }]; }
   if ([sLPInfo objectForKey:key]) return;
   NSDictionary *d = [NSDictionary dictionaryWithContentsOfFile:LPPath(key)];
   if (!d) return;

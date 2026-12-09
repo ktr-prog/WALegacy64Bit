@@ -1,5 +1,6 @@
 #import "ChatViewController.h"
 #import "WAUI.h"
+#import "WAMedia.h"
 #import "WAViews.h"
 #import "AppDelegate.h"
 #import "ListViewControllers.h"
@@ -914,6 +915,7 @@ static UIImage *SearchGlyph(void) {
 - (void)viewDidDisappear:(BOOL)animated {
   [super viewDidDisappear:animated];
   if (self.isMovingFromParentViewController && gInlineMsg && [_chat.messages containsObject:gInlineMsg]) WAStopInlineVideo();   // left the chat: its little video stops
+  if (self.isMovingFromParentViewController && WALowRAM()) dispatch_async(dispatch_get_main_queue(), ^{ [[WAStore shared] trimMemory]; });
 }
 - (void)viewWillDisappear:(BOOL)animated {
   [self hidePopup];
@@ -1407,11 +1409,14 @@ static BOOL Owned(WAChat *c, WAMessage *m) { return m.kind == WAKindAlbum ? ([m.
     // the chat's photos around this one: swipe left / right for the next and the previous
     NSMutableArray *pics = [NSMutableArray array]; for (WAMessage *x in _chat.messages) if (x.kind == WAKindImage && !x.sticker && ![x.videoPath length] && (x.image || [x.mediaFile length])) [pics addObject:x];
     NSUInteger at = [pics indexOfObject:m]; if (at == NSNotFound) { pics = [NSMutableArray arrayWithObject:m]; at = 0; }
-    NSUInteger from = at > 25 ? at - 25 : 0, to = MIN([pics count], at + 26);
+    NSUInteger win = WALowRAM() ? 10 : 25;                                            // 1 GB iPhones: fewer pages held at once
+    NSUInteger from = at > win ? at - win : 0, to = MIN([pics count], at + win + 1);
+    CGSize scr = [UIScreen mainScreen].bounds.size; int scrPx = (int)(MAX(scr.width, scr.height) * [UIScreen mainScreen].scale);   // decoded at screen size, not camera size
     NSMutableArray *imgs = [NSMutableArray array]; NSUInteger start = 0, k;
     for (k = from; k < to; k++) {
       WAMessage *x = [pics objectAtIndex:k]; UIImage *im = nil;
-      if ([x.mediaFile length]) im = [UIImage imageWithContentsOfFile:[[WASettings documentsPath] stringByAppendingPathComponent:x.mediaFile]];
+      if ([x.mediaFile length]) { NSString *fp = [[WASettings documentsPath] stringByAppendingPathComponent:x.mediaFile];
+        im = [[[fp pathExtension] lowercaseString] isEqualToString:@"png"] ? [UIImage imageWithContentsOfFile:fp] : [WAMedia scaledImageAtPath:fp maxSide:scrPx]; }
       if (!im) { [x ensureImage]; im = x.image; }
       if (!im) continue;
       if (k == at) start = [imgs count];

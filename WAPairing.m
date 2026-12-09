@@ -2127,7 +2127,7 @@ static NSData *Inflate(NSData *in) {
       if (!raw) { LiveLog(@"history: decompression failed"); return; }
       { struct mach_task_basic_info ti; mach_msg_type_number_t cnt = MACH_TASK_BASIC_INFO_COUNT;      // memory in the log: 1 GB iPhones get killed by iOS when it runs out
         if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO, (task_info_t)&ti, &cnt) == KERN_SUCCESS)
-          LiveLog([NSString stringWithFormat:@"history: chunk %lu KB, app memory %llu MB%@", (unsigned long)([raw length] / 1024), (unsigned long long)(ti.resident_size / (1024 * 1024)), WALowRAM() ? @" (1 GB device: reduced history)" : @""]); }
+          LiveLog([NSString stringWithFormat:@"history: chunk %lu KB, app memory %llu MB%@", (unsigned long)([raw length] / 1024), (unsigned long long)(ti.resident_size / (1024 * 1024)), WALowRAM() ? @" (1 GB device)" : @""]); }
       if (statusChunk) [self importStatusHistory:raw]; else [self importHistory:raw];
     });
   };
@@ -2197,7 +2197,7 @@ static NSData *Inflate(NSData *in) {
       [[WASignal shared] setLidAlias:UserOf(ld) forUser:UserOf(pn)]; nm++; }
     if (nm) LiveLog([NSString stringWithFormat:@"history: %d phone/LID mappings", nm]); }
   PBEach(raw, 2, ^BOOL(const uint8_t *cq, size_t cl) { @autoreleasepool {
-    if ([convs count] >= (WALowRAM() ? 80u : 150u)) return NO;
+    if ([convs count] >= 150) return NO;
     NSData *cv = PBView(cq, cl);
     NSString *jid = Str(PBGetBytes(cv, 1)), *name = Str(PBGetBytes(cv, 13));
     if (![jid length] || [jid isEqualToString:@"status@broadcast"] || [jid rangeOfString:@"@broadcast"].location != NSNotFound) return YES;
@@ -2224,7 +2224,7 @@ static NSData *Inflate(NSData *in) {
       WAHistRef r; r.p = mq; r.l = ml; r.ts = t0; [refs appendBytes:&r length:sizeof r]; return YES; });
     NSUInteger nrefs = [refs length] / sizeof(WAHistRef), ri;
     qsort([refs mutableBytes], nrefs, sizeof(WAHistRef), WAHistRefCmp);
-    NSUInteger keepN = WALowRAM() ? ([convs count] < 30 ? 50 : 25) : ([convs count] < 40 ? 120 : 70);   // the busiest recent chats keep a longer stretch of history (less on 1 GB iPhones)
+    NSUInteger keepN = [convs count] < 40 ? 120 : 70;   // the busiest recent chats keep a longer stretch of history (less on 1 GB iPhones)
     for (ri = (nrefs > keepN ? nrefs - keepN : 0); ri < nrefs; ri++) {
       WAHistRef *rf = (WAHistRef *)[refs mutableBytes] + ri;
       NSData *hm = PBView(rf->p, rf->l);
