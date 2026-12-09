@@ -61,6 +61,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   WAMessage *last = [ch lastMessage];
   _avatar.image = ch.groupPhoto ? WAThumb(ch.groupPhoto, 44) : [WAUI avatarForName:ch.name size:44];
   _name.text = [WAContacts decorate:[[ch.name stringByReplacingOccurrencesOfString:@"\n" withString:@" "] stringByReplacingOccurrencesOfString:@"\r" withString:@" "]];
+  { NSAttributedString *na = [WAUI emojiAttributed:_name.text font:_name.font color:_name.textColor ? _name.textColor : [UIColor whiteColor]]; if (na) _name.attributedText = na; }   // new emoji in names as pictures
   _preview.text = [[[ch preview] stringByReplacingOccurrencesOfString:@"\n" withString:@" "] stringByReplacingOccurrencesOfString:@"\r" withString:@" "];
   _name.numberOfLines = 1; _preview.numberOfLines = 2;
   UIImage *pi = nil;

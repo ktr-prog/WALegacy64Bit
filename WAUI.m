@@ -1391,8 +1391,9 @@ void WATopShade(UIViewController *vc, BOOL show) {
   UIView *host = vc.navigationController.view;
   if (!host) return;
   UIView *s = [host viewWithTag:7303];
-  CGFloat top = 20;
-  if (@available(iOS 11.0, *)) top = MAX(host.safeAreaInsets.top, 20);
+  CGFloat top = [UIApplication sharedApplication].statusBarHidden ? 0 : 20;       // landscape iPhone: no status bar, no shade over the title
+  if (@available(iOS 11.0, *)) top = [UIApplication sharedApplication].statusBarHidden ? 0 : MAX(host.safeAreaInsets.top, 20);
+  if (top < 1) show = NO;
   if (!s && show) {
     s = [[UIView alloc] init]; s.tag = 7303; s.userInteractionEnabled = NO;
     CAGradientLayer *g = [CAGradientLayer layer];
@@ -1449,7 +1450,8 @@ void WAShowGlassMenu(UIView *host, CGRect anchor, NSArray *titles, void (^pick)(
     b.frame = CGRectMake(0, i * rh, mw, rh);
     b.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft; b.contentEdgeInsets = UIEdgeInsetsMake(0, 18, 0, 18);
     b.titleLabel.font = [UIFont systemFontOfSize:17]; [b setTitle:[titles objectAtIndex:i] forState:UIControlStateNormal];
-    [b setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal]; [b setTitleColor:[UIColor colorWithWhite:1 alpha:0.5f] forState:UIControlStateHighlighted];
+    NSString *tt = [titles objectAtIndex:i]; BOOL red = [tt hasPrefix:WAT(@"Elimina")] || [tt hasPrefix:@"Delete"] || [tt hasPrefix:@"L\u00F6schen"];
+    [b setTitleColor:red ? WA_RGB(255, 69, 58) : [UIColor whiteColor] forState:UIControlStateNormal]; [b setTitleColor:[UIColor colorWithWhite:1 alpha:0.5f] forState:UIControlStateHighlighted];
     [b addTarget:o action:@selector(chose:) forControlEvents:UIControlEventTouchUpInside];
     [((UIVisualEffectView *)menu).contentView addSubview:b];
     if (i) { UIView *sep = [[UIView alloc] initWithFrame:CGRectMake(0, i * rh, mw, 0.5f)]; sep.backgroundColor = [UIColor colorWithWhite:1 alpha:0.15f]; [((UIVisualEffectView *)menu).contentView addSubview:sep]; }
@@ -1465,8 +1467,3 @@ void WAShowGlassMenu(UIView *host, CGRect anchor, NSArray *titles, void (^pick)(
   [UIView animateWithDuration:0.35 delay:0 usingSpringWithDamping:0.8f initialSpringVelocity:0.3f options:0 animations:^{ o.alpha = 1; menu.transform = CGAffineTransformIdentity; } completion:nil];
 }
 
-BOOL WALowRAM(void) {
-  static int v = -1;
-  if (v < 0) v = [NSProcessInfo processInfo].physicalMemory < 1500ULL * 1024ULL * 1024ULL ? 1 : 0;
-  return v == 1;
-}

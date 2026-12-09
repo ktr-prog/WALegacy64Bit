@@ -816,7 +816,8 @@ static UIImage *SearchGlyph(void) {
   _rightGlass.frame = CGRectMake(w - 12 - 44, top + 4, 44, 44);
   _avatarBtn.bounds = CGRectMake(0, 0, 52, 52); _avatarBtn.center = CGPointMake(w / 2, top + 26);    // exactly on the screen's middle line
   _nameLabel.text = [WAContacts decorate:_chat.name];
-  CGFloat nw = MIN(ceilf([_nameLabel.text ? _nameLabel.text : @"" sizeWithFont:_nameLabel.font].width), w - 2 * 112 - 30);
+  { NSAttributedString *na = [WAUI emojiAttributed:_nameLabel.text font:_nameLabel.font color:[UIColor whiteColor]]; if (na) _nameLabel.attributedText = na; }
+  CGFloat nw = MIN(ceilf(_nameLabel.attributedText ? [_nameLabel.attributedText size].width : [_nameLabel.text ? _nameLabel.text : @"" sizeWithFont:_nameLabel.font].width), w - 2 * 112 - 30);
   CGFloat pw = 14 + nw + 4 + 9 + 14;                                                // same padding left and right of name + chevron
   _titleBox.bounds = CGRectMake(0, 0, pw, 28); _titleBox.center = CGPointMake(w / 2, top + 52 - 6 + 14);
   _nameLabel.frame = CGRectMake(14, 0, nw, 28);
@@ -915,7 +916,7 @@ static UIImage *SearchGlyph(void) {
 - (void)viewDidDisappear:(BOOL)animated {
   [super viewDidDisappear:animated];
   if (self.isMovingFromParentViewController && gInlineMsg && [_chat.messages containsObject:gInlineMsg]) WAStopInlineVideo();   // left the chat: its little video stops
-  if (self.isMovingFromParentViewController && WALowRAM()) dispatch_async(dispatch_get_main_queue(), ^{ [[WAStore shared] trimMemory]; });
+  if (self.isMovingFromParentViewController) dispatch_async(dispatch_get_main_queue(), ^{ [[WAStore shared] trimMemory]; });
 }
 - (void)viewWillDisappear:(BOOL)animated {
   [self hidePopup];
@@ -1409,7 +1410,7 @@ static BOOL Owned(WAChat *c, WAMessage *m) { return m.kind == WAKindAlbum ? ([m.
     // the chat's photos around this one: swipe left / right for the next and the previous
     NSMutableArray *pics = [NSMutableArray array]; for (WAMessage *x in _chat.messages) if (x.kind == WAKindImage && !x.sticker && ![x.videoPath length] && (x.image || [x.mediaFile length])) [pics addObject:x];
     NSUInteger at = [pics indexOfObject:m]; if (at == NSNotFound) { pics = [NSMutableArray arrayWithObject:m]; at = 0; }
-    NSUInteger win = WALowRAM() ? 10 : 25;                                            // 1 GB iPhones: fewer pages held at once
+    NSUInteger win = 10;                                                              // 10 photos either side, decoded at screen size: cheap on every iPhone
     NSUInteger from = at > win ? at - win : 0, to = MIN([pics count], at + win + 1);
     CGSize scr = [UIScreen mainScreen].bounds.size; int scrPx = (int)(MAX(scr.width, scr.height) * [UIScreen mainScreen].scale);   // decoded at screen size, not camera size
     NSMutableArray *imgs = [NSMutableArray array]; NSUInteger start = 0, k;
@@ -1530,6 +1531,7 @@ static NSString *Snippet(WAMessage *m) {
   if (![t length]) return;
   _field.text = @"";
   [self fieldChanged];
+  if (_editTarget) { [self finishEdit:t]; return; }                               // the field was editing a sent message
   [self deliver:[WAMessage text:t outgoing:YES]];
 }
 - (void)textViewDidChange:(UITextView *)tv { if (tv == _field) [self fieldChanged]; }
@@ -1598,20 +1600,51 @@ static NSString *Snippet(WAMessage *m) {
 
 - (void)cancelReply {
   _replyTo = nil;
+  if (_editTarget) { _editTarget = nil; _field.text = @""; [self fieldChanged]; }   // stop editing: the field empties again
   _replyBar.hidden = YES;
   [self layoutChat];
+}
+// Editing happens in the input row, like WhatsApp: the bar above says what is being edited, send saves the change.
+- (void)startEdit:(WAMessage *)m {
+  if (!self.view.window) return;
+  _replyTo = nil; _editTarget = m;
+  _replyName.text = WAT(@"Edit message");
+  _replyText.text = Snippet(m);
+  _replyBar.hidden = NO;
+  _field.text = m.text; [self fieldChanged];
+  [self layoutChat];
+  [_field becomeFirstResponder];
+}
+- (void)finishEdit:(NSString *)t {
+  WAMessage *m = _editTarget; _editTarget = nil;
+  _replyBar.hidden = YES; [self layoutChat];
+  if (!m || !Owned(_chat, m) || ![t length] || [t isEqualToString:m.text]) return;
+  NSString *gj = (_chat.isGroup && [_chat.groupJid length]) ? _chat.groupJid : nil;
+  NSString *user = gj ? nil : ([_chat.phone length] ? _chat.phone : [WAPairing recipientUserForChatName:_chat.name]);
+  if (![[WAPairing live] editMessageId:m.msgId text:t toUser:user group:gj]) { [WAUI alert:WAT(@"Non connesso: modifica non inviata.")]; return; }
+  m.text = t; m.edited = YES;
+  [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:_chat];
 }
 
 #pragma mark - attachments
 
 - (void)attach {
   [_field resignFirstResponder];
-  UIActionSheet *s = [[UIActionSheet alloc] initWithTitle:nil delegate:self cancelButtonTitle:WAT(@"Annulla") destructiveButtonTitle:nil
-    otherButtonTitles:WAT(@"Acquisisci foto o video"), WAT(@"Foto o video"), WAT(@"Audio"), WAT(@"Posizione"), WAT(@"Contatto"), WAT(@"Sondaggio"), WAT(@"Documento"), nil];
-  s.tag = kSheetAttach;
-  s.actionSheetStyle = UIActionSheetStyleBlackTranslucent;
-  if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad) [s showFromRect:_attachBtn.frame inView:_bar animated:YES];
-  else [s showInView:self.view];
+  NSArray *t = [NSArray arrayWithObjects:WAT(@"Acquisisci foto o video"), WAT(@"Foto o video"), WAT(@"Audio"), WAT(@"Posizione"), WAT(@"Contatto"), WAT(@"Sondaggio"), WAT(@"Documento"), nil];
+  UIView *host = self.navigationController.view ? self.navigationController.view : self.view;
+  CGRect a = [host convertRect:_attachBtn.frame fromView:_attachBtn.superview];
+  a = CGRectMake(a.origin.x, a.origin.y, 250, a.size.height);                         // the menu opens above the + button, flush left
+  __weak ChatViewController *ws = self;
+  WAShowGlassMenu(host, a, t, ^(NSInteger idx) {
+    ChatViewController *ss = ws; if (!ss) return;
+    if (idx == 0) [ss pick:UIImagePickerControllerSourceTypeCamera];
+    else if (idx == 1) [ss pickMulti];
+    else if (idx == 2) [ss pickAudio];
+    else if (idx == 3) [ss sendLocation];
+    else if (idx == 4) [ss sendContact];
+    else if (idx == 5) [ss newPoll];
+    else if (idx == 6) [ss pickDocument];
+  });
 }
 
 - (void)actionSheet:(UIActionSheet *)s clickedButtonAtIndex:(NSInteger)i {
@@ -2255,11 +2288,8 @@ static NSArray *Emojis(void) {
     [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:_chat];
     [self showToast:m.starred ? WAT(@"\u2605 Messaggio con stella") : WAT(@"Stella tolta")];
   } else if ([title isEqualToString:WAT(@"Modifica")]) {
-    _target = nil; _editTarget = m;
-    dispatch_async(dispatch_get_main_queue(), ^{
-      UIAlertView *a = [[UIAlertView alloc] initWithTitle:WAT(@"Modifica messaggio") message:nil delegate:self cancelButtonTitle:WAT(@"Annulla") otherButtonTitles:WAT(@"Salva"), nil];
-      a.alertViewStyle = UIAlertViewStylePlainTextInput; a.tag = 7701; [a textFieldAtIndex:0].text = m.text; [a show];
-    });
+    _target = nil;
+    [self startEdit:m];
   } else if ([title isEqualToString:WAT(@"React...")]) {
     NSInteger idx = [_items indexOfObject:m];
     if (idx != NSNotFound) [self showContextMenuFor:m row:idx];
@@ -2283,14 +2313,11 @@ static NSArray *Emojis(void) {
 - (void)askDeleteScope:(WAMessage *)m {
   if (!Owned(_chat, m)) { _target = nil; return; }
   _target = m;
-  UIActionSheet *d = [[UIActionSheet alloc] initWithTitle:WAT(@"Eliminare il messaggio?") delegate:self cancelButtonTitle:nil destructiveButtonTitle:nil otherButtonTitles:nil];
-  [d addButtonWithTitle:WAT(@"Elimina per me")];
-  if (m.outgoing) [d addButtonWithTitle:WAT(@"Elimina per tutti")];
-  d.cancelButtonIndex = [d addButtonWithTitle:WAT(@"Annulla")];
-  d.tag = kSheetDelete;
-  d.actionSheetStyle = UIActionSheetStyleBlackTranslucent;
-  if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad) [d showFromRect:_bar.frame inView:self.view animated:YES];
-  else [d showInView:self.view];
+  NSArray *t = m.outgoing ? [NSArray arrayWithObjects:WAT(@"Elimina per tutti"), WAT(@"Elimina per me"), nil] : [NSArray arrayWithObject:WAT(@"Elimina per me")];
+  UIView *host = self.navigationController.view ? self.navigationController.view : self.view;
+  CGRect a = [host convertRect:_bar.frame fromView:self.view]; a = CGRectMake(CGRectGetMaxX(a) - 60, a.origin.y, 50, 10);
+  __weak ChatViewController *ws = self;
+  WAShowGlassMenu(host, a, t, ^(NSInteger i) { [ws deleteChose:[t objectAtIndex:i]]; });
 }
 
 - (void)deleteChose:(NSString *)title {

@@ -11,6 +11,7 @@
 #import <mach/mach.h>
 #import "WAUI.h"
 #import "WAModels.h"
+#import "WAViews.h"
 #import <Security/Security.h>
 #import <Security/SecureTransport.h>
 #import <CommonCrypto/CommonDigest.h>
@@ -854,6 +855,16 @@ static NSString *UserOf(NSString *jid) {
   return u;
 }
 static NSString *Str(NSData *d) { return d ? [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] : nil; }
+// The sender's phone already made the link preview (title, text, small picture): take it, no need to fetch the page.
+static void SeedPreview(NSData *pt) {
+  NSData *body = UnwrapMsg(pt); if (!body) body = pt;
+  NSData *ext = PBGetBytes(body, 6); if (!ext) return;
+  NSString *url = Str(PBGetBytes(ext, 2)); if (![url length]) url = Str(PBGetBytes(ext, 4));
+  NSString *title = Str(PBGetBytes(ext, 6)), *desc = Str(PBGetBytes(ext, 5)); NSData *th = PBGetBytes(ext, 16);
+  if (![url length] || (![title length] && ![th length])) return;
+  NSString *t = title, *d = desc, *u = url; NSData *j = th;
+  dispatch_async(dispatch_get_main_queue(), ^{ WASeedLinkPreview(u, t, d, j); });
+}
 
 - (NSString *)newId { return [NSString stringWithFormat:@"%x-%u", _bootTag & 0xffff, ++_iqCounter]; }
 
@@ -1219,7 +1230,7 @@ static NSString *ErrHint(NSString *e) {
     if ([self handleProtocolMessage:pt node:node]) { got++; _statOK++; continue; }
     if (isStatus) { [self deliverStatusPlain:pt node:node sender:addr]; got++; _statOK++; continue; }
     if (isGroup) { [self deliverGroupPlain:pt node:node group:from sender:addr mine:mine]; got++; _statOK++; continue; }
-    NSString *dest = nil; int mtag = 0; NSString *text = MsgText(pt, &dest, &mtag, 0);
+    NSString *dest = nil; int mtag = 0; NSString *text = MsgText(pt, &dest, &mtag, 0); SeedPreview(pt);
     got++; _statOK++;
     LiveLog([NSString stringWithFormat:@"OK %@ from %@ (%lu bytes) — total ok %d / errors %d", type, fromUser, (unsigned long)[pt length], _statOK, _statFail]);
     BOOL unsup = NO;
@@ -1599,7 +1610,7 @@ static NSDictionary *ParseQuote(NSData *pt) {
 }
 
 - (void)deliverGroupPlain:(NSData *)pt node:(NSDictionary *)node group:(NSString *)gid sender:(NSString *)addr mine:(BOOL)mine {
-  NSString *dest = nil; int mtag = 0; NSString *text = MsgText(pt, &dest, &mtag, 0);
+  NSString *dest = nil; int mtag = 0; NSString *text = MsgText(pt, &dest, &mtag, 0); SeedPreview(pt);
   if (![_groupParts objectForKey:gid] && ![_groupAsked containsObject:gid]) [self fetchGroupInfo:gid for:nil];
   BOOL unsup = NO;
   if (!text) {
@@ -2127,7 +2138,7 @@ static NSData *Inflate(NSData *in) {
       if (!raw) { LiveLog(@"history: decompression failed"); return; }
       { struct mach_task_basic_info ti; mach_msg_type_number_t cnt = MACH_TASK_BASIC_INFO_COUNT;      // memory in the log: 1 GB iPhones get killed by iOS when it runs out
         if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO, (task_info_t)&ti, &cnt) == KERN_SUCCESS)
-          LiveLog([NSString stringWithFormat:@"history: chunk %lu KB, app memory %llu MB%@", (unsigned long)([raw length] / 1024), (unsigned long long)(ti.resident_size / (1024 * 1024)), WALowRAM() ? @" (1 GB device)" : @""]); }
+          LiveLog([NSString stringWithFormat:@"history: chunk %lu KB, app memory %llu MB%@", (unsigned long)([raw length] / 1024), (unsigned long long)(ti.resident_size / (1024 * 1024)), @""]); }
       if (statusChunk) [self importStatusHistory:raw]; else [self importHistory:raw];
     });
   };
@@ -2231,7 +2242,7 @@ static NSData *Inflate(NSData *in) {
       NSData *wmi = PBGetBytes(hm, 1); if (!wmi) continue;
       NSData *key = PBGetBytes(wmi, 1), *body = PBGetBytes(wmi, 2); if (!body) continue;
       uint64_t fm = 0, ts = 0; if (key) PBGetUInt(key, 2, &fm); PBGetUInt(wmi, 3, &ts);
-      int mt = 0; NSString *dest = nil; NSString *text = MsgText(body, &dest, &mt, 0);
+      int mt = 0; NSString *dest = nil; NSString *text = MsgText(body, &dest, &mt, 0); SeedPreview(body);
       if (![text length]) {                                                  // a reaction kept as its own history entry
         NSData *rm = PBGetBytes(UnwrapMsg(body), 46), *rk = rm ? PBGetBytes(rm, 1) : nil;
         NSString *rid = rk ? Str(PBGetBytes(rk, 3)) : nil, *re = rm ? Str(PBGetBytes(rm, 2)) : nil;

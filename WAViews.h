@@ -38,3 +38,5 @@ extern NSString *const WAInlineVideoChanged;
 void WAStopInlineVideo(void);
 void WAStartInlineVideo(WAMessage *m, NSString *path, NSString *title);   // first tap on a video: it plays inside its bubble
 void WASetVideoWanted(BOOL on);
+
+void WASeedLinkPreview(NSString *url, NSString *title, NSString *desc, NSData *jpeg);   // the preview the sender's phone already made

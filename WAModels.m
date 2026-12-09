@@ -103,6 +103,7 @@ static UIImage *PhotoPlaceholder(NSString *fp) {          // flat grey image tha
 - (NSDate *)lastDate { WAMessage *m = [self lastMessage]; return m ? m.date : [NSDate distantPast]; }
 - (NSString *)preview {
   WAMessage *m = [self lastMessage];
+  if ([self.reactPreview length] && self.reactDate && (!m || !m.date || [self.reactDate compare:m.date] == NSOrderedDescending)) return self.reactPreview;   // a reaction came after the last message
   if (!m) return @"";
   switch (m.kind) {
     case WAKindImage: return m.videoPath ? WAT(@"Video") : (m.sticker ? WAT(@"Sticker") : WAT(@"Foto"));
@@ -115,6 +116,11 @@ static UIImage *PhotoPlaceholder(NSString *fp) {          // flat grey image tha
     default: {
       NSString *t = m.text; if (!t) return @"";
       if ([t length] > 160) { NSRange r = [t rangeOfComposedCharacterSequencesForRange:NSMakeRange(0, 160)]; t = [t substringToIndex:NSMaxRange(r)]; }     // the list shows one line: never process a huge message for it
+      // every kind of line break and run of spaces becomes one space, nothing in front: the preview always starts on the first line
+      NSArray *parts = [t componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+      NSMutableArray *keep = [NSMutableArray array]; for (NSString *p in parts) if ([p length]) [keep addObject:p];
+      t = [keep componentsJoinedByString:@" "];
+      t = [t stringByReplacingOccurrencesOfString:@"\u2028" withString:@" "]; t = [t stringByReplacingOccurrencesOfString:@"\u2029" withString:@" "];
       return [WAUI emojiFix:t];
     }
   }
@@ -163,6 +169,7 @@ static NSString *ChatsPath(void) { return [[WASettings documentsPath] stringByAp
     WAChat *c = [[WAChat alloc] init];
     c.chatId = [d objectForKey:@"id"]; c.name = [d objectForKey:@"name"]; if ([[d objectForKey:@"phone"] length]) c.phone = [d objectForKey:@"phone"];
     c.isGroup = [[d objectForKey:@"group"] boolValue]; if ([[d objectForKey:@"gjid"] length]) c.groupJid = [d objectForKey:@"gjid"]; if ([[d objectForKey:@"members"] count]) c.members = [NSMutableArray arrayWithArray:[d objectForKey:@"members"]]; if ([[d objectForKey:@"mphones"] count]) c.memberPhones = [NSMutableArray arrayWithArray:[d objectForKey:@"mphones"]]; c.archived = [[d objectForKey:@"arch"] boolValue]; c.pinned = [[d objectForKey:@"pin"] doubleValue];
+    c.reactPreview = [d objectForKey:@"rxp"]; { NSNumber *rd = [d objectForKey:@"rxd"]; if (rd) c.reactDate = [NSDate dateWithTimeIntervalSince1970:[rd doubleValue]]; }
     c.muted = [[d objectForKey:@"muted"] boolValue]; c.unread = [[d objectForKey:@"unread"] integerValue];
     c.messages = [NSMutableArray array];
     for (NSDictionary *md in [d objectForKey:@"msgs"]) {
@@ -226,7 +233,7 @@ static NSString *ChatsPath(void) { return [[WASettings documentsPath] stringByAp
   if ([lazyList count]) {                                                    // newest photos first, one at a time, low priority
     static dispatch_queue_t lq = NULL; if (!lq) { lq = dispatch_queue_create("walegacy.photos", DISPATCH_QUEUE_SERIAL); dispatch_set_target_queue(lq, dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_LOW, 0)); }
     NSArray *todo = [[lazyList reverseObjectEnumerator] allObjects];
-    NSUInteger pre = WALowRAM() ? 8 : 24;
+    NSUInteger pre = 8;                                                         // the rest decode as they come on screen
     if ([todo count] > pre) todo = [todo subarrayWithRange:NSMakeRange(0, pre)];     // only the newest photos are prefetched (decoding all of them used hundreds of MB); the rest load when their chat is opened
     for (WAMessage *lm in todo) {
       NSString *lp = lm.lazyImagePath;
@@ -287,7 +294,7 @@ static NSString *ChatsPath(void) { return [[WASettings documentsPath] stringByAp
       if (isMedia) { [md setObject:[NSNumber numberWithInt:(int)m.kind] forKey:@"kind"]; [md setObject:m.mediaFile forKey:@"file"]; [md setObject:[NSNumber numberWithDouble:m.duration] forKey:@"dur"]; if (m.senderName) [md setObject:m.senderName forKey:@"from"]; }
       [ms addObject:md];
     }
-    return [NSDictionary dictionaryWithObjectsAndKeys:(c.phone ? c.phone : @""), @"phone", (c.chatId ? c.chatId : @""), @"id", (c.name ? c.name : @""), @"name", [NSNumber numberWithBool:c.isGroup], @"group", (c.groupJid ? c.groupJid : @""), @"gjid", (c.members ? [NSArray arrayWithArray:c.members] : [NSArray array]), @"members", (c.memberPhones ? [NSArray arrayWithArray:c.memberPhones] : [NSArray array]), @"mphones", [NSNumber numberWithBool:c.archived], @"arch", [NSNumber numberWithDouble:c.pinned], @"pin", [NSNumber numberWithBool:c.muted], @"muted", [NSNumber numberWithInteger:c.unread], @"unread", ms, @"msgs", nil];
+    return [NSDictionary dictionaryWithObjectsAndKeys:(c.phone ? c.phone : @""), @"phone", (c.chatId ? c.chatId : @""), @"id", (c.name ? c.name : @""), @"name", [NSNumber numberWithBool:c.isGroup], @"group", (c.groupJid ? c.groupJid : @""), @"gjid", (c.members ? [NSArray arrayWithArray:c.members] : [NSArray array]), @"members", (c.memberPhones ? [NSArray arrayWithArray:c.memberPhones] : [NSArray array]), @"mphones", [NSNumber numberWithBool:c.archived], @"arch", [NSNumber numberWithDouble:c.pinned], @"pin", (c.reactPreview ? c.reactPreview : @""), @"rxp", [NSNumber numberWithDouble:c.reactDate ? [c.reactDate timeIntervalSince1970] : 0], @"rxd", [NSNumber numberWithBool:c.muted], @"muted", [NSNumber numberWithInteger:c.unread], @"unread", ms, @"msgs", nil];
 }
 - (void)finishSave:(NSMutableArray *)out {
   NSString *path = ChatsPath();
@@ -598,6 +605,13 @@ static NSString *PersonPath(NSString *d) { return [WAPicDir() stringByAppendingP
     for (NSDictionary *r in m.reactions) if (![[r objectForKey:@"who"] isEqualToString:who]) [keep addObject:r];
     if ([emoji length]) [keep addObject:[NSDictionary dictionaryWithObjectsAndKeys:who, @"who", emoji, @"emoji", ([phone length] ? phone : @""), @"phone", nil]];
     m.reactions = keep;
+    if ([emoji length]) {                                                              // the chat list shows it until the next message
+      NSString *what0 = [m.text length] ? m.text : (m.kind == WAKindImage ? ([m.videoPath length] ? WAT(@"Video") : WAT(@"Foto")) : (m.kind == WAKindAudio ? WAT(@"Messaggio vocale") : WAT(@"Messaggio")));
+      if ([what0 length] > 50) what0 = [[what0 substringToIndex:50] stringByAppendingString:@"\u2026"];
+      BOOL mine = [who isEqualToString:WAT(@"You")];
+      c.reactPreview = [NSString stringWithFormat:WAT(@"%@ reacted %@ to: \u201C%@\u201D"), mine ? WAT(@"You") : [WAContacts decorate:who], emoji, what0];
+      c.reactDate = [NSDate date];
+    }
     // someone reacted to one of my messages: tell me, like WhatsApp ("Max reacted 😂 to: …")
     if ([emoji length] && m.outgoing && ![who isEqualToString:WAT(@"You")] && !c.muted) {
       NSString *what = [m.text length] ? m.text : (m.kind == WAKindImage ? ([m.videoPath length] ? WAT(@"Video") : WAT(@"Foto")) : (m.kind == WAKindAudio ? WAT(@"Messaggio vocale") : WAT(@"Messaggio")));

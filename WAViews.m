@@ -441,6 +441,28 @@ static void LPDiskSave(NSString *key, NSDictionary *out) {
   [d setObject:[NSDate date] forKey:@"date"];
   [d writeToFile:LPPath(key) atomically:YES];
 }
++ (void)seedURL:(NSString *)url title:(NSString *)title desc:(NSString *)desc jpeg:(NSData *)jpeg {
+  NSURL *u = [self firstURL:url]; if (!u) u = [NSURL URLWithString:url]; if (!u) return;
+  NSString *key = [u absoluteString];
+  LPDiskLoad(key);
+  NSDictionary *have = [sLPInfo objectForKey:key];
+  if ([have objectForKey:@"image"] && [[have objectForKey:@"title"] length]) return;          // already complete
+  NSMutableDictionary *out = [NSMutableDictionary dictionary];
+  if ([title length]) [out setObject:title forKey:@"title"];
+  if ([desc length]) [out setObject:desc forKey:@"desc"];
+  [out setObject:([[u host] length] ? [u host] : @"") forKey:@"host"];
+  UIImage *im = [jpeg length] ? [UIImage imageWithData:jpeg] : nil;
+  if (im && im.size.width > 1 && im.size.height > 1) {
+    CGFloat sc = MAX(62.0 / im.size.width, 62.0 / im.size.height);
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(62, 62), YES, 0);
+    [im drawInRect:CGRectMake((62 - im.size.width * sc) / 2, (62 - im.size.height * sc) / 2, im.size.width * sc, im.size.height * sc)];
+    UIImage *th = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
+    if (th) [out setObject:th forKey:@"image"];
+  }
+  [sLPInfo setObject:out forKey:key];
+  LPDiskSave(key, out);
+  [[NSNotificationCenter defaultCenter] postNotificationName:@"WALinkPreviewReady" object:nil];
+}
 + (NSDictionary *)cachedFor:(NSURL *)u {
   if (u) LPDiskLoad([u absoluteString]);
   NSDictionary *d = u ? [sLPInfo objectForKey:[u absoluteString]] : nil;
@@ -699,7 +721,7 @@ static BOOL WAJumbo(WAMessage *m) {
   NSNumber *hit = [hc objectForKey:key]; if (hit) return (CGFloat)[hit floatValue];
   CGSize c = [self contentSize:m width:w];
   BOOL voice = (m.kind == WAKindAudio && ![m.audioTitle length] && ![m.audioArtist length]);
-  CGFloat hh = c.height + [self quoteHeight:m] + 16 + (voice || m.timeInline ? 0 : 14) + 8 + ([m.reactions count] ? (m.showSender && !m.outgoing && [m.senderName length] ? 6 : 22) : 0);   // room above the bubble for the tapback (the name row already gives some)
+  CGFloat hh = c.height + [self quoteHeight:m] + 16 + (voice || m.timeInline ? 0 : 14) + 8 + ([m.reactions count] ? MAX(0.0, 26 - (4 + ((m.showSender && !m.outgoing && [m.senderName length]) ? 16 : 0) + ((WAJumbo(m) || m.sticker || m.kind == WAKindImage || m.kind == WAKindAlbum || m.kind == WAKindLocation) ? 8 : 0))) : 0);   // room above for the tapback
   [hc setObject:[NSNumber numberWithFloat:(float)hh] forKey:key];
   return hh;
 }
@@ -1056,11 +1078,11 @@ static BOOL WAJumbo(WAMessage *m) {
       [ea drawWithRect:CGRectMake(x + (D - eb.size.width) / 2, 2 + (D - eb.size.height) / 2, eb.size.width, eb.size.height) options:NSStringDrawingUsesLineFragmentOrigin context:nil];
     }
     UIImage *tap = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
-    CGFloat bubbleTop = _bubble.frame.origin.y, dy = MAX(0, 26 - bubbleTop);      // every tapback overlaps its bubble the same way, name row or not
+    CGFloat bubbleTop = _bubble.frame.origin.y + (bare ? 8 : 0), dy = MAX(0, 26 - bubbleTop);   // the visible top (a photo sits 8 pt inside its invisible bubble): every tapback overlaps the same way
     for (UIView *v in self.contentView.subviews) if (v != _react && v.tag != 4242) { CGRect f = v.frame; f.origin.y += dy; v.frame = f; }
     _react.hidden = NO; _react.text = nil; _react.backgroundColor = [UIColor clearColor];   // invisible: only marks where a tap shows who reacted
     _react.layer.borderWidth = 0; _react.layer.shouldRasterize = NO;
-    CGFloat ry = MAX(0, _bubble.frame.origin.y - 26);
+    CGFloat ry = MAX(0, _bubble.frame.origin.y + (bare ? 8 : 0) - 26);
     _react.frame = left ? CGRectMake(bx - pad + 2, ry, iw, ih) : CGRectMake(bx + bw - iw + pad - 2, ry, iw, ih);
     UIImageView *tiv = (UIImageView *)[self.contentView viewWithTag:4242];
     if (!tiv) { tiv = [[UIImageView alloc] init]; tiv.tag = 4242; [self.contentView addSubview:tiv]; }
@@ -1321,3 +1343,5 @@ void WAStopInlineVideo(void) {
 }
 - (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; if (_obs) [_player removeTimeObserver:_obs]; }
 @end
+
+void WASeedLinkPreview(NSString *url, NSString *title, NSString *desc, NSData *jpeg) { [WALinkPreview seedURL:url title:title desc:desc jpeg:jpeg]; }
