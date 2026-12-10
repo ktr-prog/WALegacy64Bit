@@ -912,18 +912,25 @@ static NSDictionary *WAEmojiNames(void);
 }
 // Names of the emoji (from emoji-datasource's emoji.json, fetched once and kept as a small table).
 static NSDictionary *WAEmojiNames(void) {
-  static NSDictionary *names; static BOOL busy;
-  if (names) return names;
+  static NSDictionary *names; static BOOL busy, checked;
   NSString *p = [[[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) objectAtIndex:0] stringByAppendingPathComponent:@"Emoji"] stringByAppendingPathComponent:@"names.plist"];
-  names = [NSDictionary dictionaryWithContentsOfFile:p];
-  if (names || busy) return names;
+  BOOL haveList = [[NSFileManager defaultManager] fileExistsAtPath:[[p stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"new.plist"]];
+  if (names && (haveList || checked)) return names;
+  if (!names) names = [NSDictionary dictionaryWithContentsOfFile:p];
+  if ((names && haveList) || busy) return names;
+  checked = YES;                                                                    // names there but not the list of new emoji (older version): fetched once more
   busy = YES;
   dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_LOW, 0), ^{
     NSData *d = [NSData dataWithContentsOfURL:[NSURL URLWithString:@"https://cdn.jsdelivr.net/npm/emoji-datasource@15.1.2/emoji.json"]];
     NSArray *all = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:NULL] : nil;
     NSMutableDictionary *m = [NSMutableDictionary dictionary];
+    NSMutableArray *fresh = [NSMutableArray array];                                 // emoji newer than iOS 12 (Unicode 12+), for our own picker
     if ([all isKindOfClass:[NSArray class]]) for (NSDictionary *e in all) {
       if (![e isKindOfClass:[NSDictionary class]]) continue;
+      { NSString *ai = [[e objectForKey:@"added_in"] isKindOfClass:[NSString class]] ? [e objectForKey:@"added_in"] : nil;
+        NSString *uu = [[e objectForKey:@"unified"] isKindOfClass:[NSString class]] ? [[e objectForKey:@"unified"] lowercaseString] : nil;
+        if ([ai floatValue] >= 12.0f && [uu length] && ![[e objectForKey:@"category"] isEqual:@"Component"])
+          [fresh addObject:[NSArray arrayWithObjects:uu, [NSNumber numberWithInteger:[[e objectForKey:@"sort_order"] integerValue]], nil]]; }
       NSString *nm = [[e objectForKey:@"name"] isKindOfClass:[NSString class]] ? [[e objectForKey:@"name"] lowercaseString] : nil;
       if (![nm length]) nm = [[e objectForKey:@"short_name"] isKindOfClass:[NSString class]] ? [[e objectForKey:@"short_name"] stringByReplacingOccurrencesOfString:@"_" withString:@" "] : nil;
       NSString *u = [[e objectForKey:@"unified"] isKindOfClass:[NSString class]] ? [[e objectForKey:@"unified"] lowercaseString] : nil;
@@ -936,6 +943,11 @@ static NSDictionary *WAEmojiNames(void) {
       }
     }
     if ([m count]) { [[NSFileManager defaultManager] createDirectoryAtPath:[p stringByDeletingLastPathComponent] withIntermediateDirectories:YES attributes:nil error:NULL]; [m writeToFile:p atomically:YES]; }
+    if ([fresh count]) {
+      [fresh sortUsingComparator:^NSComparisonResult(NSArray *a, NSArray *b) { return [[a objectAtIndex:1] compare:[b objectAtIndex:1]]; }];
+      NSMutableArray *codes = [NSMutableArray array]; for (NSArray *x in fresh) [codes addObject:[x objectAtIndex:0]];
+      [codes writeToFile:[[p stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"new.plist"] atomically:YES];
+    }
     dispatch_async(dispatch_get_main_queue(), ^{ if ([m count]) names = m; busy = NO; });
   });
   return nil;
@@ -1379,7 +1391,7 @@ void WAInstallClassicLook(void) {
 UIView *WATitleHeader(NSString *title, UIView *below, CGFloat width) {
   CGFloat th = 52, bh = below ? below.bounds.size.height : 0;
   UIView *v = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, th + bh)];
-  v.autoresizingMask = UIViewAutoresizingFlexibleWidth; v.backgroundColor = [UIColor blackColor];
+  v.autoresizingMask = UIViewAutoresizingFlexibleWidth; v.backgroundColor = [UIColor clearColor];   // clear: the pull-to-refresh spinner behind it stays visible
   UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(16, 6, width - 32, 42)];
   l.autoresizingMask = UIViewAutoresizingFlexibleWidth; l.tag = 7310;
   l.text = title; l.font = [UIFont systemFontOfSize:32 weight:UIFontWeightBold]; l.textColor = [UIColor whiteColor]; l.backgroundColor = [UIColor clearColor];
@@ -1467,3 +1479,21 @@ void WAShowGlassMenu(UIView *host, CGRect anchor, NSArray *titles, void (^pick)(
   [UIView animateWithDuration:0.35 delay:0 usingSpringWithDamping:0.8f initialSpringVelocity:0.3f options:0 animations:^{ o.alpha = 1; menu.transform = CGAffineTransformIdentity; } completion:nil];
 }
 
+
+// The emoji that iOS 12 lacks (Unicode 12 and later), as strings, in the usual order. Empty until the list was fetched once.
+NSArray *WANewEmoji(void) {
+  (void)WAEmojiNames();
+  NSString *p = [[[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) objectAtIndex:0] stringByAppendingPathComponent:@"Emoji"] stringByAppendingPathComponent:@"new.plist"];
+  NSArray *codes = [NSArray arrayWithContentsOfFile:p];
+  NSMutableArray *out = [NSMutableArray array];
+  for (NSString *u in codes) {
+    NSMutableString *s = [NSMutableString string];
+    for (NSString *h in [u componentsSeparatedByString:@"-"]) {
+      unsigned int cp = 0; [[NSScanner scannerWithString:h] scanHexInt:&cp]; if (!cp) continue;
+      uint32_t le = CFSwapInt32HostToLittle(cp);
+      NSString *ch = [[NSString alloc] initWithBytes:&le length:4 encoding:NSUTF32LittleEndianStringEncoding]; if (ch) [s appendString:ch];
+    }
+    if ([s length]) [out addObject:s];
+  }
+  return out;
+}

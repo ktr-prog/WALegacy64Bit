@@ -1,0 +1,6 @@
+#!/bin/sh
+chmod 644 /Library/LaunchDaemons/com.andylegacylabs.walegacyd.plist
+chown root:wheel /Library/LaunchDaemons/com.andylegacylabs.walegacyd.plist
+launchctl unload /Library/LaunchDaemons/com.andylegacylabs.walegacyd.plist 2>/dev/null
+launchctl load /Library/LaunchDaemons/com.andylegacylabs.walegacyd.plist
+exit 0

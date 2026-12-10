@@ -81,3 +81,4 @@ void WASetTabReserve(UITabBar *tb, CGFloat r);   // keep room on the right of th
 - (BOOL)waHidesNavBar;   // view controllers that draw their own title (the nav bar stays hidden)
 @end
 void WAShowGlassMenu(UIView *host, CGRect anchor, NSArray *titles, void (^pick)(NSInteger index));   // frosted pop-up menu next to a button
+NSArray *WANewEmoji(void);   // emoji iOS 12 lacks (Unicode 12+), for our own picker

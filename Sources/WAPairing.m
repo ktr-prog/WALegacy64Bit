@@ -2024,7 +2024,7 @@ static NSString *NodeDump(NSDictionary *n, int d) {
       if (mc) [[WAStore shared] addMessage:[WAMessage system:txt] toChat:mc];
       if ([UIApplication sharedApplication].applicationState != UIApplicationStateActive) {
         UILocalNotification *ln = [[UILocalNotification alloc] init];
-        ln.alertBody = [NSString stringWithFormat:@"%@: %@", who, txt]; ln.soundName = UILocalNotificationDefaultSoundName;
+        ln.alertBody = [NSString stringWithFormat:@"%@: %@", who, txt]; ln.soundName = @"aero_notify.wav";
         [[UIApplication sharedApplication] presentLocalNotificationNow:ln];
       }
     });

@@ -281,7 +281,7 @@ static NSString *DocMimeFor(NSString *name) {
 
 @interface ChatViewController () <UITableViewDataSource, UITableViewDelegate, UITextFieldDelegate, UITextViewDelegate,
   UIActionSheetDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate, UIPopoverControllerDelegate,
-  MPMediaPickerControllerDelegate, CLLocationManagerDelegate, ABNewPersonViewControllerDelegate, WAEmojiPanelDelegate, UIGestureRecognizerDelegate, UIDocumentInteractionControllerDelegate, UISearchBarDelegate, UIAlertViewDelegate>
+  MPMediaPickerControllerDelegate, CLLocationManagerDelegate, ABNewPersonViewControllerDelegate, WAEmojiPanelDelegate, UIGestureRecognizerDelegate, UIDocumentInteractionControllerDelegate, UISearchBarDelegate, UIAlertViewDelegate, UIDocumentPickerDelegate>
 @end
 
 @interface WAPollViewController : UITableViewController <UITextFieldDelegate>
@@ -387,6 +387,14 @@ static UIImage *WAPixel(UIColor *c) { UIGraphicsBeginImageContextWithOptions(CGS
 }
 - (void)textFieldDidEndEditing:(UITextField *)tf { self.picked = nil; [self removeFromSuperview]; }
 @end
+
+static NSString *UserOfDigits(NSString *s) {                                       // only the digits of a number or a JID user
+  NSRange at = [s rangeOfString:@"@"]; if (at.location != NSNotFound) s = [s substringToIndex:at.location];
+  NSRange co = [s rangeOfString:@":"]; if (co.location != NSNotFound) s = [s substringToIndex:co.location];
+  NSMutableString *d = [NSMutableString string]; NSUInteger i;
+  for (i = 0; i < [s length]; i++) { unichar c = [s characterAtIndex:i]; if (c >= '0' && c <= '9') [d appendFormat:@"%C", c]; }
+  return d;
+}
 
 @implementation ChatViewController {
   BOOL _shownOnce;
@@ -794,7 +802,18 @@ static UIImage *SearchGlyph(void) {
 
 - (NSString *)statusLine {
   if (_inTyping) return @"typing...";
-  if (_chat.isGroup) return [_chat.members count] ? [_chat.members componentsJoinedByString:@", "] : WAT(@"Group");
+  if (_chat.isGroup) {                                                                // names as saved in your contacts now (the list was stored when the group was loaded)
+    if (![_chat.members count]) return WAT(@"Group");
+    NSMutableArray *out = [NSMutableArray array]; NSUInteger i;
+    for (i = 0; i < [_chat.members count]; i++) {
+      NSString *nm = [_chat.members objectAtIndex:i];
+      NSString *ph = i < [_chat.memberPhones count] ? [_chat.memberPhones objectAtIndex:i] : nil;
+      NSString *saved = [ph length] ? [WAContacts nameForPhone:UserOfDigits(ph)] : nil;
+      if (!saved && [nm hasPrefix:@"+"]) { NSString *d = UserOfDigits(nm); if ([d length] > 5) saved = [WAContacts nameForPhone:d]; }
+      [out addObject:[saved length] ? saved : [WAContacts decorate:nm]];
+    }
+    return [out componentsJoinedByString:@", "];
+  }
   { NSString *ph = [_chat.phone length] ? _chat.phone : nil;
     NSDictionary *pr = [WAPairing presenceForPhone:ph];
     if (pr) { if ([[pr objectForKey:@"online"] boolValue]) return @"online"; if ([pr objectForKey:@"last"]) return [WAUI lastSeen:[pr objectForKey:@"last"]]; } }
@@ -1417,7 +1436,7 @@ static BOOL Owned(WAChat *c, WAMessage *m) { return m.kind == WAKindAlbum ? ([m.
     for (k = from; k < to; k++) {
       WAMessage *x = [pics objectAtIndex:k]; UIImage *im = nil;
       if ([x.mediaFile length]) { NSString *fp = [[WASettings documentsPath] stringByAppendingPathComponent:x.mediaFile];
-        im = [[[fp pathExtension] lowercaseString] isEqualToString:@"png"] ? [UIImage imageWithContentsOfFile:fp] : [WAMedia scaledImageAtPath:fp maxSide:scrPx]; }
+        im = (k == at || [[[fp pathExtension] lowercaseString] isEqualToString:@"png"]) ? [UIImage imageWithContentsOfFile:fp] : [WAMedia scaledImageAtPath:fp maxSide:scrPx]; }   // the one you tapped: full resolution
       if (!im) { [x ensureImage]; im = x.image; }
       if (!im) continue;
       if (k == at) start = [imgs count];
@@ -1533,6 +1552,7 @@ static NSString *Snippet(WAMessage *m) {
   [self fieldChanged];
   if (_editTarget) { [self finishEdit:t]; return; }                               // the field was editing a sent message
   [self deliver:[WAMessage text:t outgoing:YES]];
+  [WASounds playSent];
 }
 - (void)textViewDidChange:(UITextView *)tv { if (tv == _field) [self fieldChanged]; }
 - (void)sendText:(NSString *)t { if ([t length]) [self deliver:[WAMessage text:t outgoing:YES]]; }
@@ -1630,7 +1650,7 @@ static NSString *Snippet(WAMessage *m) {
 
 - (void)attach {
   [_field resignFirstResponder];
-  NSArray *t = [NSArray arrayWithObjects:WAT(@"Acquisisci foto o video"), WAT(@"Foto o video"), WAT(@"Audio"), WAT(@"Posizione"), WAT(@"Contatto"), WAT(@"Sondaggio"), WAT(@"Documento"), nil];
+  NSArray *t = [NSArray arrayWithObjects:WAT(@"Acquisisci foto o video"), WAT(@"Foto o video"), WAT(@"Audio"), WAT(@"Posizione"), WAT(@"Contatto"), WAT(@"Sondaggio"), WAT(@"Documento"), WAT(@"New emoji"), nil];
   UIView *host = self.navigationController.view ? self.navigationController.view : self.view;
   CGRect a = [host convertRect:_attachBtn.frame fromView:_attachBtn.superview];
   a = CGRectMake(a.origin.x, a.origin.y, 250, a.size.height);                         // the menu opens above the + button, flush left
@@ -1644,7 +1664,44 @@ static NSString *Snippet(WAMessage *m) {
     else if (idx == 4) [ss sendContact];
     else if (idx == 5) [ss newPoll];
     else if (idx == 6) [ss pickDocument];
+    else if (idx == 7) [ss showNewEmoji];
   });
+}
+
+// The emoji iOS 12's keyboard does not have (Unicode 12+), drawn from our downloaded pictures; a tap types it.
+- (void)showNewEmoji {
+  UIView *host = self.navigationController.view ? self.navigationController.view : self.view;
+  NSArray *list = WANewEmoji();
+  UIControl *o = [[UIControl alloc] initWithFrame:host.bounds]; o.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight; o.tag = 8801;
+  [o addTarget:self action:@selector(closeNewEmoji) forControlEvents:UIControlEventTouchUpInside];
+  CGFloat W = host.bounds.size.width, sb = 0; if (@available(iOS 11.0, *)) sb = host.safeAreaInsets.bottom;
+  CGFloat ph = 290, py = host.bounds.size.height - sb - ph - 8;
+  UIView *panel = WAGlassView(CGRectMake(8, py, W - 16, ph), 20); panel.userInteractionEnabled = YES;
+  UIScrollView *sv = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 0, W - 16, ph)];
+  [((UIVisualEffectView *)panel).contentView addSubview:sv];
+  if (![list count]) {
+    UILabel *l = [[UILabel alloc] initWithFrame:CGRectInset(sv.bounds, 20, 20)]; l.numberOfLines = 0; l.textAlignment = NSTextAlignmentCenter;
+    l.textColor = [UIColor colorWithWhite:1 alpha:0.7f]; l.font = [UIFont systemFontOfSize:15];
+    l.text = WAT(@"Loading the list of new emoji\u2026 open this again in a moment.");
+    [sv addSubview:l];
+  } else {
+    CGFloat cell = 44; NSUInteger cols = MAX(1, (NSUInteger)((W - 16 - 8) / cell)), i;
+    CGFloat x0 = ((W - 16) - cols * cell) / 2;
+    UIFont *ef = [UIFont systemFontOfSize:28];
+    for (i = 0; i < [list count]; i++) {
+      NSString *e = [list objectAtIndex:i];
+      UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
+      b.frame = CGRectMake(x0 + (i % cols) * cell, 6 + (i / cols) * cell, cell, cell);
+      NSAttributedString *ea = [WAUI emojiAttributed:e font:ef color:[UIColor whiteColor]];
+      if (ea) [b setAttributedTitle:ea forState:UIControlStateNormal]; else [b setTitle:e forState:UIControlStateNormal];
+      b.accessibilityLabel = e;
+      [b addTarget:self action:@selector(typeNewEmoji:) forControlEvents:UIControlEventTouchUpInside];
+      [sv addSubview:b];
+    }
+    sv.contentSize = CGSizeMake(W - 16, 12 + (([list count] + cols - 1) / cols) * cell);
+  }
+  [o addSubview:panel]; [host addSubview:o];
+  o.alpha = 0; [UIView animateWithDuration:0.2 animations:^{ o.alpha = 1; }];
 }
 
 - (void)actionSheet:(UIActionSheet *)s clickedButtonAtIndex:(NSInteger)i {
@@ -1856,11 +1913,31 @@ static NSString *Snippet(WAMessage *m) {
   [self presentViewController:nv animated:YES completion:nil];
 }
 
+// Documents come from the Files app (iCloud Drive, On My iPhone, other apps' storage...).
+- (void)typeNewEmoji:(UIButton *)b {
+  NSString *e = b.accessibilityLabel; if (![e length]) return;
+  [_field insertText:e]; [self fieldChanged];
+}
+- (void)closeNewEmoji {
+  UIView *host = self.navigationController.view ? self.navigationController.view : self.view;
+  UIView *o = [host viewWithTag:8801]; if (!o) return;
+  [UIView animateWithDuration:0.18 animations:^{ o.alpha = 0; } completion:^(BOOL f) { [o removeFromSuperview]; }];
+}
 - (void)pickDocument {
   if (self.presentedViewController) return;
-  WAFilePickerViewController *p = [[WAFilePickerViewController alloc] initWithPath:nil];
-  p.pickHandler = ^(NSString *path) { [self sendDocumentAtPath:path]; };
-  [self presentViewController:[[UINavigationController alloc] initWithRootViewController:p] animated:YES completion:nil];
+  UIDocumentPickerViewController *p = [[UIDocumentPickerViewController alloc] initWithDocumentTypes:[NSArray arrayWithObjects:@"public.item", @"public.content", @"public.data", nil] inMode:UIDocumentPickerModeImport];
+  p.delegate = self;
+  [self presentViewController:p animated:YES completion:nil];
+}
+- (void)documentPicker:(UIDocumentPickerViewController *)c didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls { NSURL *u = [urls firstObject]; if (u) [self sendPickedDocument:u]; }
+- (void)documentPicker:(UIDocumentPickerViewController *)c didPickDocumentAtURL:(NSURL *)url { [self sendPickedDocument:url]; }
+- (void)sendPickedDocument:(NSURL *)url {
+  BOOL scoped = [url startAccessingSecurityScopedResource];
+  NSString *tmp = [NSTemporaryDirectory() stringByAppendingPathComponent:[url lastPathComponent]];   // import mode already copied it; keep our own copy to send
+  [[NSFileManager defaultManager] removeItemAtPath:tmp error:NULL];
+  BOOL ok = [[NSFileManager defaultManager] copyItemAtURL:url toURL:[NSURL fileURLWithPath:tmp] error:NULL];
+  if (scoped) [url stopAccessingSecurityScopedResource];
+  if (ok) [self sendDocumentAtPath:tmp]; else [WAUI alert:WAT(@"File vuoto o non leggibile.")];
 }
 - (void)sendDocumentAtPath:(NSString *)src {
   NSFileManager *fm = [NSFileManager defaultManager];

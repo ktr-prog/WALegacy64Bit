@@ -56,7 +56,9 @@ typedef enum { WAMsgSending = 0, WAMsgSent, WAMsgDelivered, WAMsgRead } WAMsgSta
 @property (nonatomic, copy) NSString *docError;                      // last download error, shown on the bubble
 @property (nonatomic, copy) NSString *contactName;        // WAKindContact
 @property (nonatomic, copy) NSString *contactPhone;
-@property (nonatomic, assign) BOOL timeInline;               // (layout) short text: time and ticks on the same line
+@property (nonatomic, assign) BOOL timeInline;
+@property (nonatomic, assign) BOOL deletedByOther;          // the sender deleted it for everyone after it arrived: kept, shown red and struck through
+@property (nonatomic, copy) NSString *prevText;              // the text before the sender edited it               // (layout) short text: time and ticks on the same line
 @property (nonatomic, strong) NSDictionary *dlKeep;           // how it was downloaded: kept, so a lost file can be fetched again
 @property (nonatomic, strong) NSDictionary *pendingDl;        // media still to download (kept in the saved chats)
 @property (nonatomic, assign) BOOL dlBusy;
@@ -235,6 +237,7 @@ typedef void (^WAContactsBlock)(NSArray *contacts);
 @end
 
 @interface WASounds : NSObject
++ (void)playSent;                               // airy whoosh + ping when a message goes out
 + (void)playIncomingInOpenChat:(BOOL)open;     // soft pop inside the open chat, two-note chime for other chats (synthesised, no audio files)
 @end
 

@@ -654,6 +654,31 @@ static BOOL WAJumbo(WAMessage *m) {
   return ok && n > 0;
 }
 
+// The last touches on a text: @mentions in bold, a message the sender deleted in red and struck through,
+// and the first version of an edited message underneath, red and struck through. Used for measuring and drawing alike.
+static NSAttributedString *WATextExtras(NSAttributedString *src, WAMessage *m, UIFont *f) {
+  if (!src || !m) return src;
+  BOOL mention = [[src string] rangeOfString:@"@"].location != NSNotFound;
+  if (!mention && !m.deletedByOther && ![m.prevText length]) return src;
+  NSMutableAttributedString *a = [src mutableCopy];
+  if (mention) {
+    static NSRegularExpression *re; if (!re) re = [NSRegularExpression regularExpressionWithPattern:@"@[^\\s@,.!?:;()]+(?: \\([^)]{1,40}\\))?" options:0 error:NULL];
+    UIFont *b = [UIFont boldSystemFontOfSize:f.pointSize];
+    for (NSTextCheckingResult *r in [re matchesInString:[a string] options:0 range:NSMakeRange(0, [a length])]) [a addAttribute:NSFontAttributeName value:b range:r.range];
+  }
+  UIColor *red = WA_RGB(255, 105, 97);
+  if (m.deletedByOther) [a addAttributes:[NSDictionary dictionaryWithObjectsAndKeys:red, NSForegroundColorAttributeName, [NSNumber numberWithInt:NSUnderlineStyleSingle], NSStrikethroughStyleAttributeName, nil] range:NSMakeRange(0, [a length])];
+  if ([m.prevText length]) {
+    UIFont *sf = [UIFont systemFontOfSize:roundf(f.pointSize * 0.85f)];
+    NSAttributedString *pv = [WAUI emojiAttributed:m.prevText font:sf color:red];
+    NSMutableAttributedString *p = pv ? [pv mutableCopy] : [[NSMutableAttributedString alloc] initWithString:m.prevText attributes:[NSDictionary dictionaryWithObjectsAndKeys:sf, NSFontAttributeName, red, NSForegroundColorAttributeName, nil]];
+    [p addAttribute:NSStrikethroughStyleAttributeName value:[NSNumber numberWithInt:NSUnderlineStyleSingle] range:NSMakeRange(0, [p length])];
+    [a appendAttributedString:[[NSAttributedString alloc] initWithString:@"\n" attributes:[NSDictionary dictionaryWithObject:sf forKey:NSFontAttributeName]]];
+    [a appendAttributedString:p];
+  }
+  return a;
+}
+
 + (CGSize)contentSize:(WAMessage *)m width:(CGFloat)w {
   CGSize r;
   CGFloat maxW = floorf(w * 0.72) - (m.showSender && !m.outgoing ? 34 : 0);
@@ -690,6 +715,7 @@ static BOOL WAJumbo(WAMessage *m) {
     UIFont *tf = [self textFont];
     NSAttributedString *ma = [WAUI emojiAttributed:t font:tf color:[UIColor whiteColor]];
     if (!ma) ma = [[NSAttributedString alloc] initWithString:t attributes:[NSDictionary dictionaryWithObject:tf forKey:NSFontAttributeName]];
+    if (m.kind == WAKindText) ma = WATextExtras(ma, m, tf);
     CGRect br = [ma boundingRectWithSize:CGSizeMake(MAX(60, maxW - 28 - ex), 100000) options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading context:nil];
     CGSize s = CGSizeMake(ceilf(br.size.width) + 1, ceilf(br.size.height) + 2);
     r = CGSizeMake(MAX(s.width + ex, m.edited ? 118 : (m.starred ? 92 : 70)), MAX(s.height, 20));
@@ -713,7 +739,7 @@ static BOOL WAJumbo(WAMessage *m) {
   // UITableView asks for every row's height up front; text measuring is the slow part, so cache it per message/width/content
   static NSCache *hc = nil; if (!hc) { hc = [[NSCache alloc] init]; hc.countLimit = 4000; }
   NSString *key = [NSString stringWithFormat:@"%p|%d|%lu|%d|%.0f|%lu|%d|%lu", m, (int)w, (unsigned long)[m.text length], (int)m.kind,
-                   m.image ? m.image.size.width + m.image.size.height : 0.0, (unsigned long)[m.reactions count], (int)m.viewOnce + 2 * (int)m.edited + 4 * (int)m.starred, (unsigned long)([m.replyText length] + ([m.senderName length] && m.showSender ? 1000 : 0)) + (m.kind == WAKindText && [WALinkPreview heightForText:m.text] > 0 ? 100000UL : 0UL)];
+                   m.image ? m.image.size.width + m.image.size.height : 0.0, (unsigned long)[m.reactions count], (int)m.viewOnce + 2 * (int)m.edited + 4 * (int)m.starred + 8 * (int)m.deletedByOther + 16 * (int)([m.prevText length] > 0), (unsigned long)([m.replyText length] + ([m.senderName length] && m.showSender ? 1000 : 0)) + (m.kind == WAKindText && [WALinkPreview heightForText:m.text] > 0 ? 100000UL : 0UL)];
   key = [key stringByAppendingFormat:@"|%@|%d|%d%d%d%d%d%d|%lu", m.msgId ? m.msgId : @"", (int)[m.date timeIntervalSince1970],     // pointers get reused by new messages: add what really identifies and shapes the bubble
          [m.videoPath length] > 0, m.sticker ? 1 : 0, m.outgoing ? 1 : 0, m.showSender ? 1 : 0, ([m.audioTitle length] || [m.audioArtist length] || [m.audioAlbum length]) ? 1 : 0, m.mediaTag > 0,
          (unsigned long)(m.kind == WAKindAudio || m.kind == WAKindDocument || m.kind == WAKindContact ? 0 : [m.text hash])];
@@ -781,10 +807,11 @@ static BOOL WAJumbo(WAMessage *m) {
       });
     }
   }
+  if ([m.lazyImagePath length]) return src;                                         // the grey stand-in: never cached, the real photo replaces it
   if (MAX(src.size.width, src.size.height) <= MAX(sz.width, sz.height) * 1.3) return src;
   static NSCache *cache = nil; static NSMutableSet *busy = nil;
   if (!cache) { cache = [[NSCache alloc] init]; cache.countLimit = 400; busy = [NSMutableSet set]; }     // reopened chats show their photos at once
-  NSString *key = [NSString stringWithFormat:@"%p|%.0f|%.0f", m, sz.width, sz.height];
+  NSString *key = [NSString stringWithFormat:@"%p|%p|%.0f|%.0f", m, src, sz.width, sz.height];   // per picture too: the small preview's rendering never stands in for the downloaded photo
   target.accessibilityLabel = key;
   UIImage *hit = [cache objectForKey:key]; if (hit) return hit;
   if ([busy containsObject:key]) return nil;
@@ -1016,6 +1043,10 @@ static BOOL WAJumbo(WAMessage *m) {
         [cas addAttributes:ca range:cr];
         _text.attributedText = cas;
       }
+    }
+    if (m.kind == WAKindText && !jumbo) {
+      NSAttributedString *base = _text.attributedText ? _text.attributedText : [[NSAttributedString alloc] initWithString:(_text.text ? _text.text : @"") attributes:[NSDictionary dictionaryWithObjectsAndKeys:_text.font, NSFontAttributeName, [UIColor whiteColor], NSForegroundColorAttributeName, nil]];
+      NSAttributedString *fin = WATextExtras(base, m, _text.font); if (fin != base) _text.attributedText = fin;
     }
     if (m.mediaTag > 0) {                                   // classic "old WhatsApp" media label: icon + word
       UIImage *mi = m.mediaTag == 1 ? [WAIcons cameraIcon] : (m.mediaTag == 2 ? [WAIcons videoIcon] : (m.mediaTag == 3 ? [WAIcons micIcon] : [WAIcons pinIcon]));

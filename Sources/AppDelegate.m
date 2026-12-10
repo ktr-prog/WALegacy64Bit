@@ -336,7 +336,7 @@ void WACheckForUpdate(BOOL force) {
     NSString *kind = [([[u objectForKey:@"video"] boolValue] ? WAT(@"Video call") : WAT(@"Audio call")) lowercaseString];
     UILocalNotification *ln = [[UILocalNotification alloc] init];
     ln.alertBody = [NSString stringWithFormat:@"%@: %@", [u objectForKey:@"name"], [NSString stringWithFormat:WAT(@"Incoming %@"), kind]];
-    ln.soundName = UILocalNotificationDefaultSoundName;
+    ln.soundName = @"aero_notify.wav";
     [[UIApplication sharedApplication] presentLocalNotificationNow:ln];
   }
   CallViewController *cv = [[CallViewController alloc] initWithName:[u objectForKey:@"name"] video:[[u objectForKey:@"video"] boolValue] incoming:YES];

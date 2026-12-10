@@ -176,7 +176,7 @@ static NSString *ChatsPath(void) { return [[WASettings documentsPath] stringByAp
       WAMessage *m = [md objectForKey:@"sys"] ? [WAMessage system:[md objectForKey:@"text"]] : [WAMessage text:[md objectForKey:@"text"] outgoing:[[md objectForKey:@"out"] boolValue]];
       m.date = [md objectForKey:@"date"]; m.state = (WAMsgState)[[md objectForKey:@"state"] intValue]; m.mediaTag = [[md objectForKey:@"tag"] intValue];
       if ([[md objectForKey:@"mid"] length]) m.msgId = [md objectForKey:@"mid"];
-      if ([[md objectForKey:@"from"] length]) m.senderName = [md objectForKey:@"from"]; m.showSender = [[md objectForKey:@"ss"] boolValue]; m.senderPhone = [md objectForKey:@"sp"]; m.viewOnce = [[md objectForKey:@"vo"] boolValue]; m.sticker = [[md objectForKey:@"stk"] boolValue]; m.edited = [[md objectForKey:@"ed"] boolValue]; m.starred = [[md objectForKey:@"st"] boolValue]; m.replyName = [md objectForKey:@"rn"]; m.replyText = [md objectForKey:@"rq"]; m.replyId = [md objectForKey:@"ri"]; m.replyParticipant = [md objectForKey:@"rp"]; m.replyStatus = [[md objectForKey:@"rs"] boolValue]; m.replyFromMe = [[md objectForKey:@"rf"] boolValue]; { NSArray *rx = [md objectForKey:@"rx"]; if ([rx count]) m.reactions = [rx mutableCopy]; NSArray *rb = [md objectForKey:@"rb"]; if ([rb count]) m.readBy = [rb mutableCopy]; NSArray *db = [md objectForKey:@"db"]; if ([db count]) m.deliveredTo = [db mutableCopy]; }
+      if ([[md objectForKey:@"from"] length]) m.senderName = [md objectForKey:@"from"]; m.showSender = [[md objectForKey:@"ss"] boolValue]; m.senderPhone = [md objectForKey:@"sp"]; m.viewOnce = [[md objectForKey:@"vo"] boolValue]; m.sticker = [[md objectForKey:@"stk"] boolValue]; m.edited = [[md objectForKey:@"ed"] boolValue]; m.deletedByOther = [[md objectForKey:@"dbo"] boolValue]; m.prevText = [md objectForKey:@"pvt"]; m.starred = [[md objectForKey:@"st"] boolValue]; m.replyName = [md objectForKey:@"rn"]; m.replyText = [md objectForKey:@"rq"]; m.replyId = [md objectForKey:@"ri"]; m.replyParticipant = [md objectForKey:@"rp"]; m.replyStatus = [[md objectForKey:@"rs"] boolValue]; m.replyFromMe = [[md objectForKey:@"rf"] boolValue]; { NSArray *rx = [md objectForKey:@"rx"]; if ([rx count]) m.reactions = [rx mutableCopy]; NSArray *rb = [md objectForKey:@"rb"]; if ([rb count]) m.readBy = [rb mutableCopy]; NSArray *db = [md objectForKey:@"db"]; if ([db count]) m.deliveredTo = [db mutableCopy]; }
       int mk = [[md objectForKey:@"kind"] intValue];
       if (mk == WAKindAudio && [md objectForKey:@"dl"] && ![[md objectForKey:@"file"] length]) {    // voice note not downloaded yet
         m.kind = WAKindAudio; m.text = nil; m.pendingDl = [md objectForKey:@"dl"]; m.duration = [[md objectForKey:@"dur"] doubleValue];
@@ -284,7 +284,7 @@ static NSString *ChatsPath(void) { return [[WASettings documentsPath] stringByAp
       NSMutableDictionary *md = [NSMutableDictionary dictionaryWithObjectsAndKeys:(m.text ? m.text : @""), @"text", [NSNumber numberWithBool:m.outgoing], @"out", [NSNumber numberWithInt:(int)m.state], @"state", [NSNumber numberWithInt:m.mediaTag], @"tag", nil];
       if (m.date) [md setObject:m.date forKey:@"date"];
       if ([m.msgId length]) [md setObject:m.msgId forKey:@"mid"];
-      if (m.senderName) [md setObject:m.senderName forKey:@"from"]; if (m.showSender) [md setObject:[NSNumber numberWithBool:YES] forKey:@"ss"]; if (m.senderPhone) [md setObject:m.senderPhone forKey:@"sp"]; if (m.viewOnce) [md setObject:[NSNumber numberWithBool:YES] forKey:@"vo"]; if (m.sticker) [md setObject:[NSNumber numberWithBool:YES] forKey:@"stk"]; if (m.edited) [md setObject:[NSNumber numberWithBool:YES] forKey:@"ed"]; if (m.starred) [md setObject:[NSNumber numberWithBool:YES] forKey:@"st"]; if ([m.replyText length]) { [md setObject:m.replyText forKey:@"rq"]; if (m.replyName) [md setObject:m.replyName forKey:@"rn"]; if (m.replyId) [md setObject:m.replyId forKey:@"ri"]; if (m.replyParticipant) [md setObject:m.replyParticipant forKey:@"rp"]; if (m.replyStatus) [md setObject:[NSNumber numberWithBool:YES] forKey:@"rs"]; if (m.replyFromMe) [md setObject:[NSNumber numberWithBool:YES] forKey:@"rf"]; } if ([m.reactions count]) [md setObject:m.reactions forKey:@"rx"]; if ([m.readBy count]) [md setObject:m.readBy forKey:@"rb"]; if ([m.deliveredTo count]) [md setObject:m.deliveredTo forKey:@"db"];
+      if (m.senderName) [md setObject:m.senderName forKey:@"from"]; if (m.showSender) [md setObject:[NSNumber numberWithBool:YES] forKey:@"ss"]; if (m.senderPhone) [md setObject:m.senderPhone forKey:@"sp"]; if (m.viewOnce) [md setObject:[NSNumber numberWithBool:YES] forKey:@"vo"]; if (m.sticker) [md setObject:[NSNumber numberWithBool:YES] forKey:@"stk"]; if (m.edited) [md setObject:[NSNumber numberWithBool:YES] forKey:@"ed"]; if (m.deletedByOther) [md setObject:[NSNumber numberWithBool:YES] forKey:@"dbo"]; if ([m.prevText length]) [md setObject:m.prevText forKey:@"pvt"]; if (m.starred) [md setObject:[NSNumber numberWithBool:YES] forKey:@"st"]; if ([m.replyText length]) { [md setObject:m.replyText forKey:@"rq"]; if (m.replyName) [md setObject:m.replyName forKey:@"rn"]; if (m.replyId) [md setObject:m.replyId forKey:@"ri"]; if (m.replyParticipant) [md setObject:m.replyParticipant forKey:@"rp"]; if (m.replyStatus) [md setObject:[NSNumber numberWithBool:YES] forKey:@"rs"]; if (m.replyFromMe) [md setObject:[NSNumber numberWithBool:YES] forKey:@"rf"]; } if ([m.reactions count]) [md setObject:m.reactions forKey:@"rx"]; if ([m.readBy count]) [md setObject:m.readBy forKey:@"rb"]; if ([m.deliveredTo count]) [md setObject:m.deliveredTo forKey:@"db"];
       if (m.kind == WAKindSystem) [md setObject:[NSNumber numberWithBool:YES] forKey:@"sys"];
       if (isPending) { [md setObject:[NSNumber numberWithInt:(int)m.kind] forKey:@"kind"]; [md setObject:[NSNumber numberWithDouble:m.duration] forKey:@"dur"]; [md setObject:m.pendingDl forKey:@"dl"]; if (m.sticker) [md setObject:[NSNumber numberWithBool:YES] forKey:@"stk"]; }
       if (m.kind == WAKindPoll) { [md setObject:(m.pollQuestion ? m.pollQuestion : @"") forKey:@"pq"]; [md setObject:(m.pollOptions ? m.pollOptions : [NSArray array]) forKey:@"po"]; if (m.pollSecret) [md setObject:m.pollSecret forKey:@"ps"]; if (m.pollCreator) [md setObject:m.pollCreator forKey:@"pc"]; [md setObject:(m.pollVotes ? m.pollVotes : [NSDictionary dictionary]) forKey:@"pv"]; }
@@ -555,6 +555,7 @@ static NSString *PersonPath(NSString *d) { return [WAPicDir() stringByAppendingP
   if (![mid length] || ![text length]) return;
   for (WAChat *c in self.chats) for (WAMessage *m in c.messages) {
     if (![m.msgId isEqualToString:mid] || m.kind == WAKindSystem) continue;
+    if (!m.outgoing && [m.text length] && ![m.text isEqualToString:text] && ![m.prevText length]) m.prevText = m.text;   // the first version stays visible, struck through
     m.text = text;
     m.edited = YES;
     [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:c];
@@ -622,7 +623,7 @@ static NSString *PersonPath(NSString *d) { return [WAPicDir() stringByAppendingP
       UIApplication *app = [UIApplication sharedApplication];
       if (app.applicationState != UIApplicationStateActive) {
         UILocalNotification *n = [[UILocalNotification alloc] init];
-        n.alertBody = [WAUI emojiNamed:body]; n.soundName = UILocalNotificationDefaultSoundName;
+        n.alertBody = [WAUI emojiNamed:body]; n.soundName = @"aero_notify.wav";
         n.userInfo = [NSDictionary dictionaryWithObject:c.chatId forKey:@"chatId"];
         [app presentLocalNotificationNow:n];
       } else if (![[WAStore shared].openChatId isEqualToString:c.chatId]) {
@@ -643,6 +644,11 @@ static NSString *PersonPath(NSString *d) { return [WAPicDir() stringByAppendingP
   for (WAChat *c in self.chats) for (NSUInteger i = 0; i < [c.messages count]; i++) {
     WAMessage *m = [c.messages objectAtIndex:i];
     if ([m.msgId isEqualToString:mid] && m.kind != WAKindSystem) {
+      if (!m.outgoing && m.kind == WAKindText && [m.text length]) {                // already here: stays, red and struck through, so you still know what it said
+        m.deletedByOther = YES; [self scheduleSave];
+        [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:c];
+        return;
+      }
       if ([m.audioView respondsToSelector:@selector(stop)]) [m.audioView performSelector:@selector(stop)];
       WAMessage *n = [WAMessage system:m.outgoing ? WAT(@"\U0001F6AB Hai eliminato questo messaggio") : WAT(@"\U0001F6AB Questo messaggio \u00e8 stato eliminato")];
       n.date = m.date; [c.messages replaceObjectAtIndex:i withObject:n];
@@ -1078,7 +1084,11 @@ static NSString *const kWASessionOldFallback = @"waSessionFallback";   // plaint
 }
 - (void)addFromName:(NSString *)name image:(UIImage *)img caption:(NSString *)cap date:(NSDate *)d sid:(NSString *)sid phone:(NSString *)phone video:(NSString *)videoPath {
   if (!img) return;
-  for (WAStatus *e in self.items) if (!e.mine && [e.name isEqualToString:name] && [e.date isEqualToDate:d]) return;
+  for (WAStatus *e in self.items) {                                                 // the same status twice (history sync + live, or under another name): once only
+    if ([sid length] && [e.sid isEqualToString:sid]) return;
+    if (!e.mine && [e.name isEqualToString:name] && [e.date isEqualToDate:d]) return;
+    if (!e.mine && [phone length] && [e.phone isEqualToString:phone] && d && e.date && fabs([e.date timeIntervalSinceDate:d]) < 2) return;
+  }
   WAStatus *s = [[WAStatus alloc] init];
   s.name = name; s.caption = cap; s.image = img; s.date = d ? d : [NSDate date]; s.mine = [name isEqualToString:WAT(@"Tu")]; s.viewed = s.mine; s.sid = sid; s.phone = phone; s.videoPath = videoPath;
   // in the contact's media folder: Media/<name>/Status
@@ -1271,7 +1281,7 @@ static NSString *WASentRel(WAChat *c, NSString *kind, NSString *file) {
       UILocalNotification *n = [[UILocalNotification alloc] init];
       if ([items count] <= 2) { NSArray *last = [items lastObject]; n.alertBody = [last objectAtIndex:1]; n.userInfo = [NSDictionary dictionaryWithObject:[last objectAtIndex:0] forKey:@"chatId"]; }
       else n.alertBody = [NSString stringWithFormat:WAT(@"%lu nuovi messaggi da %lu chat"), (unsigned long)[items count], (unsigned long)nChats];
-      n.soundName = UILocalNotificationDefaultSoundName;
+      n.soundName = @"aero_notify.wav";
       n.applicationIconBadgeNumber = [[WAStore shared] totalUnread];
       [ap presentLocalNotificationNow:n];
       [[WAStore shared] saveNow];                                   // chats are already on disk when the user opens the app
@@ -1407,12 +1417,24 @@ static SystemSoundID SoundFor(NSString *name, const float *notes, int count, flo
   SystemSoundID sid = 0; AudioServicesCreateSystemSoundID((__bridge CFURLRef)[NSURL fileURLWithPath:path], &sid);
   return sid;
 }
+static SystemSoundID BundleSound(NSString *name) {           // the Frutiger Aero set shipped in the app (glass chimes, water droplets)
+  NSString *p = [[NSBundle mainBundle] pathForResource:name ofType:@"wav"]; if (!p) return 0;
+  SystemSoundID sid = 0; AudioServicesCreateSystemSoundID((__bridge CFURLRef)[NSURL fileURLWithPath:p], &sid); return sid;
+}
++ (void)playSent {
+  if (gWARecording) return;
+  static SystemSoundID s; static BOOL ready; if (!ready) { s = BundleSound(@"aero_send"); ready = YES; }
+  if (s) AudioServicesPlaySystemSound(s);
+}
 + (void)playIncomingInOpenChat:(BOOL)open {
   if (gWARecording) return;                                  // never a sound while a voice note is being recorded
   static SystemSoundID pop, chime; static BOOL ready;
   if (!ready) {
+    pop = BundleSound(@"aero_in"); chime = BundleSound(@"aero_chime");
     static const float popN[1] = {1046.5f}; static const float chimeN[2] = {784.0f, 1174.7f};
-    pop = SoundFor(@"wa_snd_pop1.wav", popN, 1, 0.14f, 26.0f); chime = SoundFor(@"wa_snd_chime1.wav", chimeN, 2, 0.16f, 14.0f); ready = YES;
+    if (!pop) pop = SoundFor(@"wa_snd_pop1.wav", popN, 1, 0.14f, 26.0f);
+    if (!chime) chime = SoundFor(@"wa_snd_chime1.wav", chimeN, 2, 0.16f, 14.0f);
+    ready = YES;
   }
   SystemSoundID s = open ? pop : chime;
   if (s) AudioServicesPlaySystemSound(s); else AudioServicesPlaySystemSound(1007);

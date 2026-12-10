@@ -1,6 +1,7 @@
 #import "ListViewControllers.h"
 #import "WAUI.h"
 #import "WASignal.h"
+#import "WAPairing.h"
 #import "WASyncScreen.h"
 #import "WAIcons.h"
 #import "AppDelegate.h"
@@ -257,6 +258,8 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   self.title = WAT(@"Chats");                                                  // big title over the list, like Messages
   if (@available(iOS 11.0, *)) { self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever; self.tableView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentAlways; }   // the title lives in the list itself
   self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;   // drag the list down: the search keyboard follows and closes
+  { UIRefreshControl *rc = [[UIRefreshControl alloc] init]; rc.tintColor = [UIColor whiteColor];   // pull down: reconnect and fetch what was missed, with a spinner
+    [rc addTarget:self action:@selector(pullRefresh:) forControlEvents:UIControlEventValueChanged]; self.refreshControl = rc; }
 
   UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(longPress:)];
   lp.minimumPressDuration = 0.6;
@@ -279,6 +282,12 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   if (self.navigationController.topViewController != self && ![self.navigationController.topViewController isKindOfClass:NSClassFromString(@"ChatViewController")]) [self.navigationController setNavigationBarHidden:NO animated:animated];
 }
 - (BOOL)waHidesNavBar { return YES; }
+- (void)pullRefresh:(UIRefreshControl *)rc { if ([WAPairing live]) [[WAPairing live] resyncNow]; [self pullPoll:[NSNumber numberWithInt:0]]; }
+- (void)pullPoll:(NSNumber *)n {
+  WAPairing *p = [WAPairing live];
+  if (!p || [p resyncDone] || [n intValue] >= 24) { [self reload]; [self.refreshControl endRefreshing]; return; }
+  [self performSelector:@selector(pullPoll:) withObject:[NSNumber numberWithInt:[n intValue] + 1] afterDelay:0.5];
+}
 - (void)viewDidLayoutSubviews { [super viewDidLayoutSubviews]; [self placeComposeButton]; if (self.view.window && self.navigationController.topViewController == self) WATopShade(self, YES); }
 // New chat: a round green button beside the tab capsule, at its height (the capsule makes room for it).
 - (void)placeComposeButton {
@@ -1030,7 +1039,7 @@ static UIImage *AvatarWithBadge(UIImage *av, NSString *emoji) {
   const CGFloat S = 40;                                              // square, centred in the row (44 pt)
   UIGraphicsBeginImageContextWithOptions(CGSizeMake(S, S), NO, 0);
   CGContextSaveGState(UIGraphicsGetCurrentContext());
-  [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, S, S) cornerRadius:6] addClip];
+  [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, S, S)] addClip];   // round, like everywhere else
   CGSize is = src.size; CGFloat sc = MAX(S / MAX(is.width, 1), S / MAX(is.height, 1));   // aspect-fill, centred
   [src drawInRect:CGRectMake((S - is.width * sc) / 2, (S - is.height * sc) / 2, is.width * sc, is.height * sc)];
   CGContextRestoreGState(UIGraphicsGetCurrentContext());

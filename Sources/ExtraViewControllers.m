@@ -234,7 +234,11 @@ static UIImage *WAStatusThumb(UIImage *im) {
       [WAGlyph(@"plus", 18, WAGreen()) drawInRect:CGRectMake(11, 11, 18, 18)]; c.imageView.image = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
       c.selectionStyle = UITableViewCellSelectionStyleDefault; return c; }
     if (_chat.isGroup) {
-      c.textLabel.text = [_chat.members count] ? [WAContacts decorate:[_chat.members objectAtIndex:r]] : WAT(@"Nessun partecipante");
+      { NSString *nm = [_chat.members count] ? [_chat.members objectAtIndex:r] : nil;
+        NSString *ph = r < (NSInteger)[_chat.memberPhones count] ? [_chat.memberPhones objectAtIndex:r] : nil;
+        NSString *saved = nil;
+        if ([ph length]) { NSString *d = [[ph componentsSeparatedByString:@"@"] firstObject]; d = [[d componentsSeparatedByString:@":"] firstObject]; saved = [WAContacts nameForPhone:d]; }   // saved since the group was loaded
+        c.textLabel.text = nm ? ([saved length] ? saved : [WAContacts decorate:nm]) : WAT(@"Nessun partecipante"); }
       if ([_chat.members count]) {
         NSString *ph = (NSInteger)[_chat.memberPhones count] > r ? [_chat.memberPhones objectAtIndex:r] : @"";
         if (r == 0) ph = [WASettings string:@"wa_myphone" def:@""];
@@ -571,7 +575,7 @@ static UIImage *StatusRing(UIImage *pic, BOOL seen, BOOL plus) {
   self.tableView.tableHeaderView = WATitleHeader(WAT(@"Status"), nil, self.view.bounds.size.width);   // the big title scrolls away: no bar
   if (@available(iOS 11.0, *)) { self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever; self.tableView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentAlways; }
   if ([UIRefreshControl class]) {                               // pull down: reconnect, fetch what the server kept for us, refresh the list
-    UIRefreshControl *rc = [[UIRefreshControl alloc] init];
+    UIRefreshControl *rc = [[UIRefreshControl alloc] init]; rc.tintColor = [UIColor whiteColor];   // white spinner: visible on black
     [rc addTarget:self action:@selector(pullRefresh:) forControlEvents:UIControlEventValueChanged];
     self.refreshControl = rc;
   }
