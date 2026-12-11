@@ -1314,7 +1314,7 @@ UIImage *WATabImage(NSString *name, BOOL selected) {
 // screen's bottom edge; five tabs centred at fixed fractions of the capsule (labels differ in width); 28pt icons centred
 // 24pt below the capsule top; 11pt medium labels on a baseline 47pt down; a 70 x 48 pill behind the chosen tab; an
 // 18pt green badge 16.7pt right of the Chats icon centre and 17pt below the capsule top.
-static const CGFloat kWACenters5[5] = {0.0976f, 0.2873f, 0.4986f, 0.7090f, 0.8862f};
+static const CGFloat kWACenters5[5] = {0.122f, 0.2896f, 0.510f, 0.7127f, 0.877f};
 - (id)initWithController:(UITabBarController *)tbc titles:(NSArray *)titles icons:(NSArray *)icons {
   self = [super initWithFrame:CGRectZero];
   if (!self) return nil;
@@ -1327,7 +1327,7 @@ static const CGFloat kWACenters5[5] = {0.0976f, 0.2873f, 0.4986f, 0.7090f, 0.886
   [_fade.layer addSublayer:g]; [self addSubview:_fade];
   _cap = [self glass]; [self addSubview:_cap];
   _pill = [[UIView alloc] init]; _pill.userInteractionEnabled = NO;
-  _pill.layer.backgroundColor = [[UIColor colorWithWhite:1 alpha:0.14f] CGColor];             // layer colour: the dark-mode colour mapping leaves it alone
+  _pill.layer.backgroundColor = [WA_RGB(14, 14, 14) CGColor];                                  // layer colour: the dark-mode colour mapping leaves it alone
   [self addSubview:_pill];
   _items = [NSMutableArray array]; _iconViews = [NSMutableArray array]; _labels = [NSMutableArray array];
   NSUInteger i;
@@ -1353,13 +1353,14 @@ static const CGFloat kWACenters5[5] = {0.0976f, 0.2873f, 0.4986f, 0.7090f, 0.886
 }
 - (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; }
 - (void)setAvatar:(UIImage *)img { _avatar = img; [self refresh]; }
+// The bar as in WhatsApp's dark mode (sampled): a solid #252525 capsule, a little lighter at the bottom, with a 1.5pt
+// #333 rim; the chosen tab sits in a near-black (#0E0E0E) pill.
 - (UIView *)glass {
-  UIVisualEffectView *v = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
-  UIView *tint = [[UIView alloc] init]; tint.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-  tint.layer.backgroundColor = [[UIColor colorWithRed:0.12f green:0.12f blue:0.13f alpha:0.72f] CGColor];
-  [v.contentView addSubview:tint];
-  v.clipsToBounds = YES; v.userInteractionEnabled = NO;
-  v.layer.borderWidth = 0.6f; v.layer.borderColor = [[UIColor colorWithWhite:1 alpha:0.10f] CGColor];
+  UIView *v = [[UIView alloc] init]; v.userInteractionEnabled = NO; v.clipsToBounds = YES;
+  CAGradientLayer *g = [CAGradientLayer layer];
+  g.colors = [NSArray arrayWithObjects:(id)[WA_RGB(36, 36, 36) CGColor], (id)[WA_RGB(40, 40, 40) CGColor], nil];
+  g.name = @"fill"; [v.layer addSublayer:g];
+  v.layer.borderWidth = 1.5f; v.layer.borderColor = [WA_RGB(51, 51, 51) CGColor];
   return v;
 }
 - (void)layoutInTabBar {
@@ -1372,6 +1373,7 @@ static const CGFloat kWACenters5[5] = {0.0976f, 0.2873f, 0.4986f, 0.7090f, 0.886
   self.frame = CGRectMake(0, top, W, H - top);
   CGFloat capW = W - 2 * m;
   _cap.frame = CGRectMake(m, capY, capW, bh); _cap.layer.cornerRadius = bh / 2;
+  for (CALayer *l in _cap.layer.sublayers) if ([l.name isEqualToString:@"fill"]) { [CATransaction begin]; [CATransaction setDisableActions:YES]; l.frame = _cap.bounds; [CATransaction commit]; }
   _fade.frame = CGRectMake(0, 0, W, self.bounds.size.height + 40);
   CAGradientLayer *g = (CAGradientLayer *)[_fade.layer.sublayers firstObject];
   [CATransaction begin]; [CATransaction setDisableActions:YES]; g.frame = _fade.bounds; [CATransaction commit];
@@ -1385,12 +1387,12 @@ static const CGFloat kWACenters5[5] = {0.0976f, 0.2873f, 0.4986f, 0.7090f, 0.886
     CGFloat lc = cx[i] - l;                                                        // the item centre inside the control
     UIImageView *iv = [_iconViews objectAtIndex:i];
     BOOL av = [[_icons objectAtIndex:i] isEqualToString:@"@avatar"];
-    CGFloat is = av ? 26.4f : 28;
-    iv.frame = CGRectMake(lc - is / 2, (av ? 23 : 24) - is / 2, is, is);
+    CGFloat is = av ? 27 : 30;
+    iv.frame = CGRectMake(lc - is / 2, 23.6f - is / 2, is, is);
     if (av) iv.layer.cornerRadius = is / 2;
     UILabel *lb = [_labels objectAtIndex:i];
     CGFloat lw = MIN(2 * MIN(lc, (r - l) - lc), 80);
-    lb.frame = CGRectMake(lc - lw / 2, roundf(47 - lb.font.ascender), lw, ceilf(lb.font.lineHeight));
+    lb.frame = CGRectMake(lc - lw / 2, roundf(48.8f - lb.font.ascender), lw, ceilf(lb.font.lineHeight));
   }
   [self refresh];
   [tb bringSubviewToFront:self];
@@ -1405,14 +1407,14 @@ static const CGFloat kWACenters5[5] = {0.0976f, 0.2873f, 0.4986f, 0.7090f, 0.886
     UIImageView *iv = [_iconViews objectAtIndex:i]; NSString *name = [_icons objectAtIndex:i];
     if ([name isEqualToString:@"@avatar"]) {
       iv.image = _avatar;
-      iv.layer.borderWidth = i == sel ? 1.5f : 1; iv.layer.borderColor = [(i == sel ? [UIColor whiteColor] : WA_RGB(142, 142, 147)) CGColor];
+      iv.layer.borderWidth = 1.5f; iv.layer.borderColor = [(i == sel ? WA_RGB(200, 200, 205) : WA_RGB(120, 118, 135)) CGColor];
     } else iv.image = WATabImage(name, i == sel);
     UILabel *l = [_labels objectAtIndex:i];
-    l.textColor = i == sel ? [UIColor whiteColor] : WA_RGB(222, 222, 227);
+    l.textColor = WA_RGB(237, 237, 237);
   }
   if (sel < n && _cap.bounds.size.width > 0) {
-    CGFloat c = [self centerOf:sel], pw = 70, ph = 48;
-    CGFloat x = MAX(_cap.frame.origin.x + 6.5f, MIN(CGRectGetMaxX(_cap.frame) - 6.5f - pw, c - pw / 2));
+    CGFloat c = [self centerOf:sel], pw = 77.5f, ph = 53;
+    CGFloat x = MAX(_cap.frame.origin.x + 4, MIN(CGRectGetMaxX(_cap.frame) - 4 - pw, c - pw / 2));
     CGRect pf = CGRectMake(x, _cap.frame.origin.y + (_cap.bounds.size.height - ph) / 2, pw, ph);
     BOOL anim = (_shown != NSNotFound && _shown != sel && self.window);
     _pill.hidden = NO; _pill.layer.cornerRadius = ph / 2;
