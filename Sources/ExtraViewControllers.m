@@ -556,6 +556,7 @@ static UIImage *StatusRing(UIImage *pic, BOOL seen, BOOL plus) {
   return r;
 }
 
+static NSString *StatusAgo(NSDate *d);
 @implementation StatusStoriesViewController {
   NSArray *_mine, *_others;
   UIPopoverController *_pop;
@@ -563,16 +564,78 @@ static UIImage *StatusRing(UIImage *pic, BOOL seen, BOOL plus) {
 
 - (id)init {
   self = [super initWithStyle:UITableViewStylePlain];
-  if (self) self.title = WAT(@"Status");
+  if (self) self.title = WAT(@"Updates");
   return self;
 }
+
+// WhatsApp's Updates header: ⋯, the big title, "Status" with camera and pencil buttons, and the "Add status" card.
+- (void)buildHeader {
+  CGFloat w = self.view.bounds.size.width;
+  UIView *box = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, 46 + 76 + 18)]; box.backgroundColor = [UIColor clearColor];
+  UILabel *st = [[UILabel alloc] initWithFrame:CGRectMake(16, 8, w - 120, 28)];
+  st.text = WAT(@"Status"); st.font = [UIFont systemFontOfSize:20 weight:UIFontWeightBold]; st.textColor = [UIColor whiteColor]; st.backgroundColor = [UIColor clearColor];
+  [box addSubview:st];
+  UIButton *cam = WASmallCircle(@"camera", CGRectMake(w - 16 - 34 - 12 - 34, 5, 34, 34), self, @selector(addFromCamera));
+  UIButton *pen = WASmallCircle(@"pencil", CGRectMake(w - 16 - 34, 5, 34, 34), self, @selector(addFromLibrary));
+  cam.autoresizingMask = pen.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+  [box addSubview:cam]; [box addSubview:pen];
+  UIControl *card = [[UIControl alloc] initWithFrame:CGRectMake(16, 46, w - 32, 76)];
+  card.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+  card.layer.backgroundColor = [WA_RGB(28, 28, 30) CGColor]; card.layer.cornerRadius = 26;
+  [card addTarget:self action:@selector(cardTap) forControlEvents:UIControlEventTouchUpInside];
+  [card addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(cardHold:)]];
+  BOOL has = [_mine count] > 0;
+  WAStatus *last = [_mine lastObject];
+  UIImage *me = [WASettings profilePhoto];
+  UIImage *pic = has ? last.image : (me ? me : [WAUI avatarForName:[WASettings string:@"wa_myname" def:@"?"] size:52]);
+  UIImageView *av = [[UIImageView alloc] initWithImage:StatusRing(pic, NO, !has)];
+  av.frame = CGRectMake(12, 10, 56, 56); [card addSubview:av];
+  UILabel *t = [[UILabel alloc] initWithFrame:CGRectMake(80, 16, w - 32 - 92, 22)];
+  t.text = has ? WAT(@"My status") : WAT(@"Add status"); t.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold]; t.textColor = [UIColor whiteColor]; t.backgroundColor = [UIColor clearColor];
+  UILabel *d = [[UILabel alloc] initWithFrame:CGRectMake(80, 39, w - 32 - 92, 20)];
+  d.text = has ? [NSString stringWithFormat:@"%@ \u00b7 %@", ([_mine count] == 1 ? WAT(@"1 update") : [NSString stringWithFormat:WAT(@"%lu updates"), (unsigned long)[_mine count]]), StatusAgo(last.date)] : WAT(@"Disappears after 24 hours");
+  d.font = [UIFont systemFontOfSize:15]; d.textColor = WASecondaryText(); d.backgroundColor = [UIColor clearColor];
+  t.userInteractionEnabled = d.userInteractionEnabled = av.userInteractionEnabled = NO;
+  [card addSubview:t]; [card addSubview:d];
+  [box addSubview:card];
+  UIView *hd = WATitleHeader(WAT(@"Updates"), box, w);
+  WAHeaderCircle(hd, @"more", -1, NO, self, @selector(moreMenu:));
+  self.tableView.tableHeaderView = hd;
+}
+- (void)cardTap {
+  if ([_mine count]) { StatusPlayerViewController *pv = [[StatusPlayerViewController alloc] initWithStatuses:_mine startIndex:0]; [self presentViewController:pv animated:YES completion:nil]; return; }
+  [self addFromCamera];
+}
+- (void)cardHold:(UILongPressGestureRecognizer *)g {
+  if (g.state != UIGestureRecognizerStateBegan || ![_mine count]) return;
+  UIView *host = self.tabBarController.view ? self.tabBarController.view : self.view;
+  CGRect a = [host convertRect:g.view.frame fromView:g.view.superview];
+  __weak StatusStoriesViewController *ws = self;
+  WAShowGlassMenu(host, CGRectMake(CGRectGetMidX(a), CGRectGetMaxY(a) - 20, 10, 20), [NSArray arrayWithObjects:WAT(@"Add status"), WAT(@"Delete my status"), nil], ^(NSInteger i) {
+    StatusStoriesViewController *ss = ws; if (!ss) return;
+    if (i == 0) { [ss addFromCamera]; return; }
+    for (WAStatus *x in [ss->_mine copy]) [[WAStatusStore shared] deleteStatus:x];
+    [ss rebuildStatuses];
+  });
+}
+- (void)moreMenu:(UIButton *)sender {
+  UIView *host = self.tabBarController.view ? self.tabBarController.view : self.view;
+  CGRect a = [host convertRect:sender.frame fromView:sender.superview];
+  __weak StatusStoriesViewController *ws = self;
+  WAShowGlassMenu(host, a, [NSArray arrayWithObjects:WAT(@"Refresh"), WAT(@"Add status"), nil], ^(NSInteger i) {
+    StatusStoriesViewController *ss = ws; if (!ss) return;
+    if (i == 0) { [ss.refreshControl beginRefreshing]; [ss pullRefresh:ss.refreshControl]; } else [ss addFromCamera];
+  });
+}
+- (void)addFromCamera { [self pickFrom:[UIImagePickerController isSourceTypeAvailable:UIImagePickerControllerSourceTypeCamera] ? UIImagePickerControllerSourceTypeCamera : UIImagePickerControllerSourceTypePhotoLibrary]; }
+- (void)addFromLibrary { [self pickFrom:UIImagePickerControllerSourceTypePhotoLibrary]; }
 
 - (void)viewDidLoad {
   [super viewDidLoad];
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(rebuildStatuses) name:WAStoreChanged object:nil];   // new statuses show up while the screen is open
-  self.tableView.rowHeight = 72; self.tableView.backgroundColor = [UIColor blackColor]; self.tableView.separatorInset = UIEdgeInsetsMake(0, 84, 0, 0);
+  self.tableView.rowHeight = 80; self.tableView.backgroundColor = [UIColor blackColor]; self.tableView.separatorInset = UIEdgeInsetsMake(0, 84, 0, 0);
   self.tableView.tableFooterView = [[UIView alloc] init];
-  self.tableView.tableHeaderView = WATitleHeader(WAT(@"Status"), nil, self.view.bounds.size.width);   // the big title scrolls away: no bar
+  [self buildHeader];                                                                       // the big title scrolls away: no bar
   if (@available(iOS 11.0, *)) { self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever; self.tableView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentAlways; }
   if ([UIRefreshControl class]) {                               // pull down: reconnect, fetch what the server kept for us, refresh the list
     UIRefreshControl *rc = [[UIRefreshControl alloc] init]; rc.tintColor = [UIColor whiteColor];   // white spinner: visible on black
@@ -621,9 +684,12 @@ static UIImage *StatusRing(UIImage *pic, BOOL seen, BOOL plus) {
     [g insertObject:s atIndex:0];
   }
   _mine = a; _others = b;
+  if ([self isViewLoaded]) [self buildHeader];
   [self.tableView reloadData];
 }
 
+static NSString *Ago(NSDate *d);
+static NSString *StatusAgo(NSDate *d) { return Ago(d); }
 static NSString *Ago(NSDate *d) {
   int m = (int)([[NSDate date] timeIntervalSinceDate:d] / 60);
   if (m < 1) return WAT(@"Adesso");
@@ -631,67 +697,53 @@ static NSString *Ago(NSDate *d) {
   return [NSString stringWithFormat:WAT(@"%d h fa"), m / 60];
 }
 
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return 2; }
-- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return s == 0 ? [_mine count] + 1 : [_others count]; }
-- (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s { return s == 0 ? WAT(@"Il mio status") : WAT(@"Aggiornamenti recenti"); }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return 1; }
+- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return [_others count]; }
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s {
-  return (s == 1 && ![_others count]) ? WAT(@"Gli status dei tuoi contatti compariranno qui quando li pubblicano (24 ore).") : nil;
+  return ![_others count] ? WAT(@"Gli status dei tuoi contatti compariranno qui quando li pubblicano (24 ore).") : nil;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
   UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
-  if (ip.section == 0 && ip.row == [_mine count]) {
-    c.textLabel.text = WAT(@"Il mio status");
-    c.detailTextLabel.text = WAT(@"Scatta o scegli una foto (visibile 24 ore)");
-    UIImage *me = [WASettings profilePhoto];
-    c.imageView.image = StatusRing(me ? me : [WAUI avatarForName:[WASettings string:@"wa_myname" def:@"?"] size:52], YES, YES);
-    c.textLabel.textColor = [UIColor whiteColor]; c.textLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
-    c.detailTextLabel.textColor = WASecondaryText(); c.backgroundColor = [UIColor blackColor];
-    return c;
-  }
-  NSArray *grp = ip.section == 1 ? [_others objectAtIndex:ip.row] : nil;
-  WAStatus *s = ip.section == 0 ? [_mine objectAtIndex:ip.row] : [grp lastObject];   // newest of the person
+  NSArray *grp = [_others objectAtIndex:ip.row];
+  WAStatus *s = [grp lastObject];                                                  // newest of the person
   BOOL allSeen = YES; for (WAStatus *x in grp) if (!x.viewed) allSeen = NO;
-  c.imageView.image = StatusRing(s.image, s.mine || allSeen, NO);
-  c.textLabel.text = s.mine ? WAT(@"Il tuo status") : [WAContacts decorate:s.name];
+  c.imageView.image = StatusRing(s.image, allSeen, NO);
+  c.textLabel.text = [WAContacts decorate:s.name];
   c.textLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
+  c.detailTextLabel.font = [UIFont systemFontOfSize:15];
   c.textLabel.textColor = [UIColor whiteColor]; c.detailTextLabel.textColor = WASecondaryText(); c.backgroundColor = [UIColor blackColor];
-  NSTimeInterval left = 86400 - [[NSDate date] timeIntervalSinceDate:s.date];
-  c.detailTextLabel.text = s.mine ? [NSString stringWithFormat:WAT(@"%@ \u2022 scade tra %d h"), Ago(s.date), (int)(left / 3600)]
-    : ([grp count] > 1 ? [NSString stringWithFormat:WAT(@"%lu status \u2022 %@"), (unsigned long)[grp count], Ago(s.date)] : Ago(s.date));
-  c.accessoryType = UITableViewCellAccessoryNone;
+  c.detailTextLabel.text = [grp count] > 1 ? [NSString stringWithFormat:WAT(@"%lu status • %@"), (unsigned long)[grp count], Ago(s.date)] : Ago(s.date);
+  { UIView *sel = [[UIView alloc] init]; sel.backgroundColor = WA_RGB(44, 44, 46); c.selectedBackgroundView = sel; }
   return c;
 }
 
-- (UIView *)tableView:(UITableView *)t viewForHeaderInSection:(NSInteger)s {                      // grey small caps headers on black
-  UILabel *l = [[UILabel alloc] init]; l.backgroundColor = [UIColor blackColor];
-  l.text = [@"   " stringByAppendingString:[[self tableView:t titleForHeaderInSection:s] uppercaseString]];
-  l.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold]; l.textColor = WASecondaryText();
-  return l;
+- (UIView *)tableView:(UITableView *)t viewForHeaderInSection:(NSInteger)s {                      // bold section title, like "Channels" in WhatsApp
+  UIView *v = [[UIView alloc] initWithFrame:CGRectMake(0, 0, t.bounds.size.width, 48)]; v.backgroundColor = [UIColor blackColor];
+  UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(16, 12, t.bounds.size.width - 32, 28)];
+  l.text = WAT(@"Recent updates"); l.font = [UIFont systemFontOfSize:20 weight:UIFontWeightBold]; l.textColor = [UIColor whiteColor]; l.backgroundColor = [UIColor clearColor];
+  [v addSubview:l];
+  return v;
 }
-- (CGFloat)tableView:(UITableView *)t heightForHeaderInSection:(NSInteger)s { return s == 0 ? 0.01f : 34; }
+- (CGFloat)tableView:(UITableView *)t heightForHeaderInSection:(NSInteger)s { return [_others count] ? 48 : 0.01f; }
 
-- (BOOL)tableView:(UITableView *)t canEditRowAtIndexPath:(NSIndexPath *)ip { return ip.section == 0 && ip.row < (NSInteger)[_mine count]; }
-- (NSString *)tableView:(UITableView *)t titleForDeleteConfirmationButtonForRowAtIndexPath:(NSIndexPath *)ip { return WAT(@"Elimina"); }
-- (void)tableView:(UITableView *)t commitEditingStyle:(UITableViewCellEditingStyle)es forRowAtIndexPath:(NSIndexPath *)ip {
-  if (es != UITableViewCellEditingStyleDelete || ip.section != 0 || ip.row >= (NSInteger)[_mine count]) return;
-  [[WAStatusStore shared] deleteStatus:[_mine objectAtIndex:ip.row]];
-  [self viewWillAppear:NO];
-}
+- (BOOL)tableView:(UITableView *)t canEditRowAtIndexPath:(NSIndexPath *)ip { return NO; }
 
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
   [t deselectRowAtIndexPath:ip animated:YES];
-  if (ip.section == 0 && ip.row == [_mine count]) {
-    UIActionSheet *s = [[UIActionSheet alloc] initWithTitle:nil delegate:self cancelButtonTitle:WAT(@"Annulla") destructiveButtonTitle:nil
-      otherButtonTitles:WAT(@"Scatta foto"), WAT(@"Scegli dalla libreria"), nil];
-    [s showInView:self.view];
-    return;
-  }
-  NSArray *group = ip.section == 0 ? _mine : [_others objectAtIndex:ip.row];
-  NSUInteger st = ip.section == 0 ? (NSUInteger)ip.row : 0;
-  if (ip.section == 1) { for (NSUInteger q = 0; q < [group count]; q++) if (![[group objectAtIndex:q] viewed]) { st = q; break; } }
+  if (ip.row >= (NSInteger)[_others count]) return;
+  NSArray *group = [_others objectAtIndex:ip.row];
+  NSUInteger st = 0;
+  for (NSUInteger q = 0; q < [group count]; q++) if (![[group objectAtIndex:q] viewed]) { st = q; break; }
   StatusPlayerViewController *pv = [[StatusPlayerViewController alloc] initWithStatuses:group startIndex:st];
   [self presentViewController:pv animated:YES completion:nil];
+}
+
+- (void)pickFrom:(UIImagePickerControllerSourceType)st {
+  if (![UIImagePickerController isSourceTypeAvailable:st]) { [WAUI alert:WAT(@"Non disponibile su questo dispositivo.")]; return; }
+  UIImagePickerController *p = [[UIImagePickerController alloc] init];
+  p.sourceType = st; p.delegate = self;
+  [self presentViewController:p animated:YES completion:nil];
 }
 
 - (void)actionSheet:(UIActionSheet *)s clickedButtonAtIndex:(NSInteger)i {

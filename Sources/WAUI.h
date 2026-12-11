@@ -75,7 +75,15 @@ void WALayoutTabCapsule(UITabBar *tb);   // the floating tab capsule: same gap t
 UIView *WATitleHeader(NSString *title, UIView *below, CGFloat width);   // a big title that scrolls away with the list (no bar)
 void WATopShade(UIViewController *vc, BOOL show);                     // black fade under the status bar while a bar-less list scrolls
 UIButton *WATitleHeaderButton(UIView *header, NSString *title, id target, SEL action);   // green text button on the right of the big title
-void WASetTabReserve(UITabBar *tb, CGFloat r);   // keep room on the right of the tab capsule
+void WASetTabReserve(UITabBar *tb, CGFloat r);   // (unused now: the search button always sits beside the capsule)
+// The WhatsApp (iOS 26) tab bar: a glass capsule with the tabs, a pill behind the chosen one, a round search button beside it.
+@interface WATabBar : UITabBar
+@end
+UIImage *WATabImage(NSString *name, BOOL selected);   // white outline icon, filled when chosen (Resources/tab_*.png)
+// A round button in the top row of a tab's header: slot -1 = left, 0 = rightmost, 1 = next to it. green = filled green disc.
+UIButton *WAHeaderCircle(UIView *header, NSString *glyph, int slot, BOOL green, id target, SEL action);
+// A small grey round button (e.g. beside a section title), size 34.
+UIButton *WASmallCircle(NSString *glyph, CGRect frame, id target, SEL action);
 
 @protocol WAHidesNavBar
 - (BOOL)waHidesNavBar;   // view controllers that draw their own title (the nav bar stays hidden)

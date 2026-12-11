@@ -1827,6 +1827,16 @@ static NSString *Snippet(WAMessage *m) {
     [self dismissViewControllerAnimated:YES completion:send];
   }
 }
+// A photo taken with the Chats list's camera button, sent once the chat is open.
+- (void)sendImageNow:(UIImage *)raw {
+  if (!raw) return;
+  @autoreleasepool {
+    UIImage *img = [WAUI scaled:raw max:1600]; if (!img) return;
+    WAMessage *m = [[WAMessage alloc] init];
+    m.kind = WAKindImage; m.outgoing = YES; m.image = img; m.date = [NSDate date];
+    [self deliver:m];
+  }
+}
 // Copies the picked video into Documents, grabs a poster frame and sends it as a video bubble.
 - (void)sendVideoAtURL:(NSURL *)url {
   if (!url) return;

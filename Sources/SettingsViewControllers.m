@@ -39,52 +39,54 @@ static NSString *WAOwnName(void) {
 @end
 
 @implementation WAMeHeader {
-  UIImageView *_bg, *_photo;
+  UIImageView *_photo, *_chev;
   UILabel *_name, *_phone;
-  UIView *_shade;
+  UIControl *_card;
 }
 // The header listens for store changes: it must unregister itself, or a freed header gets the next notification (crash).
 - (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; }
 - (id)initWithFrame:(CGRect)f {
   self = [super initWithFrame:f];
   if (self) {
-    self.clipsToBounds = YES; self.backgroundColor = WA_RGB(60, 70, 90);
-    _bg = [[UIImageView alloc] initWithFrame:self.bounds]; _bg.contentMode = UIViewContentModeScaleAspectFill; _bg.clipsToBounds = YES;
-    _bg.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight; [self addSubview:_bg];
-    _shade = [[UIView alloc] initWithFrame:self.bounds]; _shade.backgroundColor = [UIColor colorWithWhite:0 alpha:0.35];
-    _shade.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight; [self addSubview:_shade];
-    _photo = [[UIImageView alloc] initWithFrame:CGRectMake(0, 14, 84, 84)];
-    _photo.layer.cornerRadius = 42; _photo.clipsToBounds = YES; _photo.layer.borderWidth = 3; _photo.layer.borderColor = [[UIColor whiteColor] CGColor];
-    _photo.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin; [self addSubview:_photo];
-    _name = [[UILabel alloc] initWithFrame:CGRectZero]; _phone = [[UILabel alloc] initWithFrame:CGRectZero];
-    UILabel *ls[2] = {_name, _phone}; int i;
-    for (i = 0; i < 2; i++) {
-      UILabel *l = ls[i]; l.backgroundColor = [UIColor clearColor]; l.textAlignment = NSTextAlignmentCenter; l.textColor = [UIColor whiteColor];
-      l.shadowColor = [UIColor blackColor]; l.shadowOffset = CGSizeMake(0, 1); l.autoresizingMask = UIViewAutoresizingFlexibleWidth; l.adjustsFontSizeToFitWidth = YES; l.minimumFontSize = 12;
-      [self addSubview:l];
-    }
-    _name.font = [UIFont boldSystemFontOfSize:20]; _phone.font = [UIFont systemFontOfSize:15];
+    self.backgroundColor = [UIColor clearColor];
+    _card = [[UIControl alloc] init]; _card.layer.backgroundColor = [WA_RGB(28, 28, 30) CGColor]; _card.layer.cornerRadius = 26;
+    [_card addTarget:self action:@selector(open) forControlEvents:UIControlEventTouchUpInside];
+    [self addSubview:_card];
+    _photo = [[UIImageView alloc] init]; _photo.layer.cornerRadius = 30; _photo.clipsToBounds = YES; _photo.contentMode = UIViewContentModeScaleAspectFill;
+    _name = [[UILabel alloc] init]; _phone = [[UILabel alloc] init];
+    _name.font = [UIFont systemFontOfSize:20 weight:UIFontWeightSemibold]; _name.textColor = [UIColor whiteColor];
+    _phone.font = [UIFont systemFontOfSize:15]; _phone.textColor = WASecondaryText();
+    _name.backgroundColor = _phone.backgroundColor = [UIColor clearColor];
+    _chev = [[UIImageView alloc] initWithImage:WAGlyph(@"chevron", 16, WA_RGB(110, 110, 115))];
+    for (UIView *v in [NSArray arrayWithObjects:_photo, _name, _phone, _chev, nil]) { v.userInteractionEnabled = NO; [_card addSubview:v]; }
     [self reload];
   }
   return self;
 }
+- (void)open {
+  UIViewController *vc = nil; UIResponder *r = self;
+  while ((r = [r nextResponder])) if ([r isKindOfClass:[UIViewController class]]) { vc = (UIViewController *)r; break; }
+  [vc.navigationController pushViewController:[[ProfileViewController alloc] init] animated:YES];
+}
 - (void)reload {
   NSString *nm = WAOwnName();
   if (![nm length]) nm = WAT(@"Il tuo nome");
+  NSString *about = [WASettings string:@"status" def:@""];
   NSString *ph = [WASettings string:@"profilePhone" def:@""];
   if (![ph length]) { NSString *jid = [[WASession load] objectForKey:WASessionKeyWID]; ph = [jid length] ? [@"+" stringByAppendingString:[[[[jid componentsSeparatedByString:@"@"] objectAtIndex:0] componentsSeparatedByString:@":"] objectAtIndex:0]] : WAT(@"Numero non impostato"); }
   UIImage *img = [WASettings profilePhoto];
   if (!img) img = [WAStore personPhotoForPhone:[WASettings string:@"wa_myphone" def:@""]];
-  UIImage *pic = img ? [WAUI scaled:img max:200] : [WAUI avatarForName:nm size:84];
-  _photo.image = pic; _bg.image = pic;
-  _name.text = nm; _phone.text = ph;
+  _photo.image = img ? [WAUI scaled:img max:180] : [WAUI avatarForName:nm size:60];
+  _name.text = nm; _phone.text = [about length] ? about : ph;
   [self setNeedsLayout];
 }
 - (void)layoutSubviews {
   [super layoutSubviews];
   CGFloat w = self.bounds.size.width;
-  _photo.frame = CGRectMake((w - 84) / 2, 14, 84, 84);
-  _name.frame = CGRectMake(14, 104, w - 28, 26); _phone.frame = CGRectMake(14, 130, w - 28, 20);
+  _card.frame = CGRectMake(16, 6, w - 32, 84);
+  _photo.frame = CGRectMake(12, 12, 60, 60);
+  _chev.frame = CGRectMake(w - 32 - 14 - 16, 34, 16, 16);
+  _name.frame = CGRectMake(84, 18, w - 32 - 84 - 36, 26); _phone.frame = CGRectMake(84, 45, w - 32 - 84 - 36, 20);
 }
 @end
 
@@ -745,16 +747,17 @@ NSArray *WALatestNewsSlide(void) {
 
 - (id)init {
   self = [super initWithStyle:UITableViewStyleGrouped];
-  if (self) { self.title = WAT(@"Me"); self.navigationItem.titleView = [WAUI titleViewWithText:WAT(@"Me")]; }
+  if (self) self.title = WAT(@"Settings");
   return self;
 }
 - (void)viewDidLoad {
   [super viewDidLoad];
   [[NSNotificationCenter defaultCenter] removeObserver:self];             // viewDidLoad can run again after a memory warning (iOS 6 unloads views)
   if (_header) [[NSNotificationCenter defaultCenter] removeObserver:_header];
-  _header = [[WAMeHeader alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width, 164)];
+  _header = [[WAMeHeader alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width, 96)];
   _header.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-  self.tableView.tableHeaderView = _header;
+  self.tableView.tableHeaderView = WATitleHeader(WAT(@"Settings"), _header, self.view.bounds.size.width);   // big title + the profile card, like WhatsApp
+  if (@available(iOS 11.0, *)) { self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever; self.tableView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentAlways; }
   [WAUI darkOverscrollFor:self.tableView];
   [[NSNotificationCenter defaultCenter] addObserver:_header selector:@selector(reload) name:WAStoreChanged object:nil];
   [[WAReachability shared] start];
@@ -762,7 +765,16 @@ NSArray *WALatestNewsSlide(void) {
 }
 - (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; }
 - (void)netChanged { [self.tableView reloadData]; }
-- (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [_header reload]; [self.tableView reloadData]; }
+- (BOOL)isRoot { return [self.navigationController.viewControllers firstObject] == self; }
+- (void)viewWillAppear:(BOOL)animated {
+  [super viewWillAppear:animated]; [_header reload]; [self.tableView reloadData];
+  if ([self isRoot]) { [self.navigationController setNavigationBarHidden:YES animated:animated]; WATopShade(self, YES); }
+}
+- (void)viewWillDisappear:(BOOL)animated {
+  [super viewWillDisappear:animated]; WATopShade(self, NO);
+  if ([self isRoot] && self.navigationController.topViewController != self) [self.navigationController setNavigationBarHidden:NO animated:animated];
+}
+- (void)viewDidLayoutSubviews { [super viewDidLayoutSubviews]; if (self.view.window && [self isRoot] && self.navigationController.topViewController == self) WATopShade(self, YES); }
 
 // Rows: 0 About, Chats, Sync, Cloud | 1 Feedback, About WA for Legacy iOS | 2 Diagnostica, Disconnetti
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return 4; }
@@ -878,15 +890,11 @@ NSArray *WALatestNewsSlide(void) {
 }
 - (void)viewDidLoad {
   [super viewDidLoad];
-  UIView *hd = WATitleHeader(WAT(@"Profile"), nil, self.view.bounds.size.width);     // same big title as the other tabs; the settings open from it
-  WATitleHeaderButton(hd, WAT(@"Settings"), self, @selector(openSettings));
-  self.tableView.tableHeaderView = hd;
+  self.navigationItem.titleView = nil;                                                // opened from the Settings tab: plain "Profile" title, back to Settings
   if (@available(iOS 11.0, *)) { self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever; self.tableView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentAlways; }
 }
 - (void)openSettings { [self.navigationController pushViewController:[[SettingsViewController alloc] init] animated:YES]; }
-- (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self.navigationController setNavigationBarHidden:YES animated:animated]; WATopShade(self, YES); [self.tableView reloadData]; }
-- (void)viewWillDisappear:(BOOL)animated { [super viewWillDisappear:animated]; WATopShade(self, NO); if (self.navigationController.topViewController != self) [self.navigationController setNavigationBarHidden:NO animated:animated]; }
-- (void)viewDidLayoutSubviews { [super viewDidLayoutSubviews]; if (self.view.window && self.navigationController.topViewController == self) WATopShade(self, YES); }
+- (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self.navigationController setNavigationBarHidden:NO animated:animated]; [self.tableView reloadData]; }
 
 - (NSArray *)statusList { [[WAStatusStore shared] purgeExpired]; NSMutableArray *a = [NSMutableArray array]; for (WAStatus *s in [WAStatusStore shared].items) if (s.mine) [a addObject:s]; return a; }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return 5; }      // 0 photo, 1 name, 2 about, 3 phone, 4 statuses

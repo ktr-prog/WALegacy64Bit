@@ -1113,6 +1113,20 @@ UIImage *WAGlyph(NSString *name, CGFloat size, UIColor *color) {
     UIBezierPath *q = [UIBezierPath bezierPath]; q.lineWidth = 2.2f; q.lineCapStyle = kCGLineCapRound; q.lineJoinStyle = kCGLineJoinRound;
     [q moveToPoint:CGPointMake(10, 14)]; [q addLineToPoint:CGPointMake(10.6, 11.2)]; [q addLineToPoint:CGPointMake(18.6, 3.2)]; [q addLineToPoint:CGPointMake(20.8, 5.4)]; [q addLineToPoint:CGPointMake(12.8, 13.4)]; [q closePath]; [q stroke];
   }
+  else if ([name isEqualToString:@"more"]) { int i; for (i = 0; i < 3; i++) [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(4.6f + i * 6.1f, 10.4f, 3.2f, 3.2f)] fill]; }
+  else if ([name isEqualToString:@"camera"]) {                                    // camera body with the bump and the lens
+    UIBezierPath *b = [UIBezierPath bezierPath]; b.lineWidth = 1.9f; b.lineJoinStyle = kCGLineJoinRound;
+    [b moveToPoint:CGPointMake(5, 7.5)]; [b addLineToPoint:CGPointMake(7.6f, 7.5)]; [b addLineToPoint:CGPointMake(9.2f, 5)]; [b addLineToPoint:CGPointMake(14.8f, 5)]; [b addLineToPoint:CGPointMake(16.4f, 7.5)];
+    [b addLineToPoint:CGPointMake(19, 7.5)]; [b addQuadCurveToPoint:CGPointMake(21.5f, 10) controlPoint:CGPointMake(21.5f, 7.5)]; [b addLineToPoint:CGPointMake(21.5f, 17.5f)];
+    [b addQuadCurveToPoint:CGPointMake(19, 20) controlPoint:CGPointMake(21.5f, 20)]; [b addLineToPoint:CGPointMake(5, 20)]; [b addQuadCurveToPoint:CGPointMake(2.5f, 17.5f) controlPoint:CGPointMake(2.5f, 20)];
+    [b addLineToPoint:CGPointMake(2.5f, 10)]; [b addQuadCurveToPoint:CGPointMake(5, 7.5) controlPoint:CGPointMake(2.5f, 7.5)]; [b closePath]; [b stroke];
+    UIBezierPath *l = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(8.3f, 9.3f, 7.4f, 7.4f)]; l.lineWidth = 1.9f; [l stroke];
+  }
+  else if ([name isEqualToString:@"pencil"]) {
+    [p moveToPoint:CGPointMake(4.5f, 19.5f)]; [p addLineToPoint:CGPointMake(5.4f, 15.6f)]; [p addLineToPoint:CGPointMake(15.8f, 5.2f)]; [p addLineToPoint:CGPointMake(18.8f, 8.2f)];
+    [p addLineToPoint:CGPointMake(8.4f, 18.6f)]; [p closePath]; p.lineWidth = 1.9f; [p stroke];
+    UIBezierPath *q = [UIBezierPath bezierPath]; [q moveToPoint:CGPointMake(13.6f, 7.4f)]; [q addLineToPoint:CGPointMake(16.6f, 10.4f)]; q.lineWidth = 1.9f; [q stroke];
+  }
   else if ([name isEqualToString:@"chevron"]) { [p moveToPoint:CGPointMake(9, 5)]; [p addLineToPoint:CGPointMake(16, 12)]; [p addLineToPoint:CGPointMake(9, 19)]; p.lineWidth = 2.4f; [p stroke]; }
   UIImage *img = UIGraphicsGetImageFromCurrentImageContext();
   UIGraphicsEndImageContext();
@@ -1276,42 +1290,61 @@ static BOOL WASystemOwned(UIView *v) {                                       // 
 }
 @end
 
-// Places the capsule as far from the bottom edge as the chat's input field (7 pt above the safe area) and the items in it.
-static CGFloat sTabReserve;      // room kept free on the right of the capsule (the Chats list's new-chat button)
-void WASetTabReserve(UITabBar *tb, CGFloat r) { sTabReserve = r; if (tb) WALayoutTabCapsule(tb); }
+// The WhatsApp tab bar: a 60pt glass capsule 7pt above the bottom (as far up as the chat's input field), the tabs spread
+// evenly inside it with a soft pill behind the chosen one, and a round glass search button of the same height beside it.
+static const CGFloat kWACapH = 60;
+void WASetTabReserve(UITabBar *tb, CGFloat r) { (void)r; if (tb) WALayoutTabCapsule(tb); }
+UIImage *WATabImage(NSString *name, BOOL selected) {
+  UIImage *im = [UIImage imageNamed:selected ? [name stringByAppendingString:@"_sel"] : name];
+  return [im imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+}
 void WALayoutTabCapsule(UITabBar *tb) {
-  UIView *cap = [tb viewWithTag:7301], *fade = [tb viewWithTag:7302];
+  UIView *cap = [tb viewWithTag:7301], *fade = [tb viewWithTag:7302], *pill = [tb viewWithTag:7305], *search = [tb viewWithTag:7304];
   if (!cap) return;
   CGFloat w = tb.bounds.size.width, h = tb.bounds.size.height, sb = 0;
   if (@available(iOS 11.0, *)) sb = tb.safeAreaInsets.bottom;
   if (h < 1) h = 49 + sb;
-  CGFloat capY = h - sb - 7 - 50;
-  CGFloat capW = w - 24 - sTabReserve, dx = sTabReserve / 2;
-  cap.frame = CGRectMake(12, capY, capW, 50);
-  fade.frame = CGRectMake(0, capY - 10, w, h - capY + 10 + 40);
+  CGFloat capH = MIN(kWACapH, MAX(40, h - sb - 12)), capY = h - sb - 7 - capH;
+  CGFloat capW = w - 24 - capH - 10;
+  cap.frame = CGRectMake(12, capY, capW, capH); cap.layer.cornerRadius = capH / 2;
+  search.frame = CGRectMake(w - 12 - capH, capY, capH, capH);
+  fade.frame = CGRectMake(0, capY - 14, w, h - capY + 14 + 40);
   CAGradientLayer *g = (CAGradientLayer *)[fade.layer.sublayers firstObject];
   [CATransaction begin]; [CATransaction setDisableActions:YES]; g.frame = fade.bounds; [CATransaction commit];
-  if (@available(iOS 10.0, *)) {                                                     // the items a little in from the capsule's ends
-    NSUInteger n = MAX((NSUInteger)1, [tb.items count]);
-    CGFloat iw = floorf((capW - 2 * 16) / n);
-    if (tb.itemPositioning != UITabBarItemPositioningCentered) tb.itemPositioning = UITabBarItemPositioningCentered;
-    if (fabs(tb.itemWidth - iw) > 0.5) tb.itemWidth = iw;
-    if (tb.itemSpacing < 0.00005f) tb.itemSpacing = 0.0001f;
+  NSMutableArray *btns = [NSMutableArray array];
+  for (UIView *v in tb.subviews) if ([v isKindOfClass:[UIControl class]] && [NSStringFromClass([v class]) hasPrefix:@"UITabBarButton"]) [btns addObject:v];
+  [btns sortUsingComparator:^NSComparisonResult(UIView *a, UIView *b) { return a.frame.origin.x < b.frame.origin.x ? NSOrderedAscending : (a.frame.origin.x > b.frame.origin.x ? NSOrderedDescending : NSOrderedSame); }];
+  NSUInteger n = [btns count], i, sel = tb.selectedItem ? [tb.items indexOfObject:tb.selectedItem] : NSNotFound;
+  if (!n) return;
+  CGFloat iw = floorf((capW - 8) / n), bh = MIN(49, capH);
+  for (i = 0; i < n; i++) {
+    UIView *b = [btns objectAtIndex:i];
+    b.frame = CGRectMake(16 + i * iw, capY + floorf((capH - bh) / 2), iw, bh);
   }
-  CGFloat shift = (49 - 25) - (capY + 25);   // (centred in the top 49 pt)                                         // items sit centred in the top 49 pt: move them into the capsule
-  for (UITabBarItem *it in tb.items) {
-    if (fabs(it.titlePositionAdjustment.vertical + shift) > 0.5 || fabs(it.titlePositionAdjustment.horizontal + dx) > 0.5) {
-      it.imageInsets = UIEdgeInsetsMake(-shift, -dx, shift, dx);                 // into the capsule (which is shorter when the button sits beside it)
-      it.titlePositionAdjustment = UIOffsetMake(-dx, -shift);
-    }
+  for (UITabBarItem *it in tb.items) { if (it.imageInsets.top != 0 || it.imageInsets.bottom != 0) it.imageInsets = UIEdgeInsetsZero; if (it.titlePositionAdjustment.vertical != 0) it.titlePositionAdjustment = UIOffsetMake(0, 0); }
+  if (pill) {
+    pill.hidden = (sel == NSNotFound || sel >= n);
+    if (!pill.hidden) { pill.frame = CGRectMake(16 + sel * iw - 1, capY + 4, iw + 2, capH - 8); pill.layer.cornerRadius = (capH - 8) / 2; }
+    [tb insertSubview:pill aboveSubview:cap];
   }
+  if (search) [tb bringSubviewToFront:search];
 }
+@implementation WATabBar
+- (CGSize)sizeThatFits:(CGSize)s { CGSize r = [super sizeThatFits:s]; r.height += (kWACapH + 15) - 49; return r; }   // room for the taller capsule
+- (void)layoutSubviews { [super layoutSubviews]; WALayoutTabCapsule(self); }
+- (void)setSelectedItem:(UITabBarItem *)it {
+  [super setSelectedItem:it];
+  if (@available(iOS 10.0, *)) { UISelectionFeedbackGenerator *fb = [[UISelectionFeedbackGenerator alloc] init]; [fb selectionChanged]; }
+  [UIView animateWithDuration:0.32 delay:0 usingSpringWithDamping:0.78f initialSpringVelocity:0 options:UIViewAnimationOptionBeginFromCurrentState animations:^{ WALayoutTabCapsule(self); } completion:nil];
+}
+@end
 
 @interface UIViewController (WADark)
 - (void)wa_viewDidLoad;
 @end
 @implementation UIViewController (WADark)
 // Bars are translucent glass: table screens scroll under them, screens laid out by hand start below them.
+- (void)wa_tabSearch { [[NSNotificationCenter defaultCenter] postNotificationName:@"WATabSearch" object:nil]; }   // the round search button beside the tabs
 - (void)wa_viewDidLoad {
   [self wa_viewDidLoad];
   if ([self isKindOfClass:[UINavigationController class]]) {
@@ -1331,9 +1364,15 @@ void WALayoutTabCapsule(UITabBar *tb) {
       g.locations = [NSArray arrayWithObjects:[NSNumber numberWithFloat:0], [NSNumber numberWithFloat:0.45f], [NSNumber numberWithFloat:1], nil];
       [fade.layer addSublayer:g];
       [tb insertSubview:fade atIndex:0];
-      UIView *cap = WAGlassView(CGRectMake(12, 0, tb.bounds.size.width - 24, 50), 25);
+      UIView *cap = WAGlassView(CGRectMake(12, 0, tb.bounds.size.width - 24, kWACapH), kWACapH / 2);
       cap.tag = 7301;
       [tb insertSubview:cap aboveSubview:fade];
+      UIView *pill = [[UIView alloc] initWithFrame:CGRectZero]; pill.tag = 7305; pill.userInteractionEnabled = NO;   // behind the chosen tab
+      pill.backgroundColor = [UIColor colorWithWhite:1 alpha:0.14f]; pill.layer.borderWidth = 0.5f; pill.layer.borderColor = [[UIColor colorWithWhite:1 alpha:0.10f] CGColor];
+      [tb insertSubview:pill aboveSubview:cap];
+      UIButton *search = WAGlassButton(CGRectMake(0, 0, kWACapH, kWACapH), WAGlyph(@"search", 26, [UIColor whiteColor]));
+      search.tag = 7304; [search addTarget:self action:@selector(wa_tabSearch) forControlEvents:UIControlEventTouchUpInside];
+      [tb addSubview:search];
     }
     WALayoutTabCapsule(tb);
   }
@@ -1372,8 +1411,10 @@ void WAInstallClassicLook(void) {
   UIToolbar *tb = [UIToolbar appearance];
   [tb setBarStyle:UIBarStyleBlack]; [tb setTintColor:green];
   UITabBar *tab = [UITabBar appearance];
-  [tab setBarStyle:UIBarStyleBlack]; [tab setTintColor:green];
-  if (@available(iOS 10.0, *)) [tab setUnselectedItemTintColor:WASecondaryText()];
+  [tab setBarStyle:UIBarStyleBlack]; [tab setTintColor:white];                                        // white icons and labels, like WhatsApp
+  if (@available(iOS 10.0, *)) [tab setUnselectedItemTintColor:white];
+  { NSDictionary *ta = [NSDictionary dictionaryWithObjectsAndKeys:white, NSForegroundColorAttributeName, [UIFont systemFontOfSize:10.5f weight:UIFontWeightSemibold], NSFontAttributeName, nil];
+    [[UITabBarItem appearance] setTitleTextAttributes:ta forState:UIControlStateNormal]; [[UITabBarItem appearance] setTitleTextAttributes:ta forState:UIControlStateSelected]; }
   // only appearance properties here: anything else (keyboardAppearance, barStyle of a search bar) makes UIKit throw at launch
   UISearchBar *sb = [UISearchBar appearance];
   [sb setBarTintColor:[UIColor blackColor]]; [sb setTintColor:green];
@@ -1388,13 +1429,14 @@ void WAInstallClassicLook(void) {
 }
 
 // The list's big title as part of its header: it scrolls away with the rows, no small bar takes its place.
+// WhatsApp's tab header: a row of round glass buttons (⋯ on the left, actions on the right), then the big bold title.
 UIView *WATitleHeader(NSString *title, UIView *below, CGFloat width) {
-  CGFloat th = 52, bh = below ? below.bounds.size.height : 0;
+  CGFloat th = 52 + 50, bh = below ? below.bounds.size.height : 0;
   UIView *v = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, th + bh)];
   v.autoresizingMask = UIViewAutoresizingFlexibleWidth; v.backgroundColor = [UIColor clearColor];   // clear: the pull-to-refresh spinner behind it stays visible
-  UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(16, 6, width - 32, 42)];
+  UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(16, 54, width - 32, 44)];
   l.autoresizingMask = UIViewAutoresizingFlexibleWidth; l.tag = 7310;
-  l.text = title; l.font = [UIFont systemFontOfSize:32 weight:UIFontWeightBold]; l.textColor = [UIColor whiteColor]; l.backgroundColor = [UIColor clearColor];
+  l.text = title; l.font = [UIFont systemFontOfSize:34 weight:UIFontWeightBold]; l.textColor = [UIColor whiteColor]; l.backgroundColor = [UIColor clearColor];
   [v addSubview:l];
   if (below) { below.frame = CGRectMake(0, th, width, bh); below.autoresizingMask = UIViewAutoresizingFlexibleWidth; [v addSubview:below]; }
   return v;
@@ -1422,6 +1464,31 @@ void WATopShade(UIViewController *vc, BOOL show) {
   s.alpha = show ? 1 : 0;
 }
 
+UIButton *WAHeaderCircle(UIView *header, NSString *glyph, int slot, BOOL green, id target, SEL action) {
+  CGFloat d = 44, y = 6, x = slot < 0 ? 16 : header.bounds.size.width - 16 - d - slot * (d + 10);
+  UIButton *b;
+  if (green) {
+    b = [UIButton buttonWithType:UIButtonTypeCustom]; b.frame = CGRectMake(x, y, d, d);
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(d, d), NO, 0); [WAGreen() setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, d, d)] fill];
+    UIImage *disc = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
+    [b setBackgroundImage:disc forState:UIControlStateNormal];
+    [b setImage:WAGlyph(glyph, 24, [UIColor whiteColor]) forState:UIControlStateNormal];
+  } else b = WAGlassButton(CGRectMake(x, y, d, d), WAGlyph(glyph, 24, [UIColor whiteColor]));
+  b.autoresizingMask = slot < 0 ? UIViewAutoresizingFlexibleRightMargin : UIViewAutoresizingFlexibleLeftMargin;
+  [b addTarget:target action:action forControlEvents:UIControlEventTouchUpInside];
+  [header addSubview:b];
+  return b;
+}
+UIButton *WASmallCircle(NSString *glyph, CGRect frame, id target, SEL action) {
+  UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom]; b.frame = frame;
+  CGFloat d = MIN(frame.size.width, frame.size.height);
+  UIGraphicsBeginImageContextWithOptions(CGSizeMake(d, d), NO, 0); [WA_RGB(44, 44, 46) setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, d, d)] fill];
+  UIImage *disc = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
+  [b setBackgroundImage:disc forState:UIControlStateNormal];
+  [b setImage:WAGlyph(glyph, roundf(d * 0.56f), [UIColor whiteColor]) forState:UIControlStateNormal];
+  [b addTarget:target action:action forControlEvents:UIControlEventTouchUpInside];
+  return b;
+}
 UIButton *WATitleHeaderButton(UIView *header, NSString *title, id target, SEL action) {
   UIButton *b = [UIButton buttonWithType:UIButtonTypeSystem];
   b.titleLabel.font = [UIFont systemFontOfSize:17];

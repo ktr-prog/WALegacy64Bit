@@ -5,6 +5,7 @@
 #import "WASyncScreen.h"
 #import "WAIcons.h"
 #import "AppDelegate.h"
+#import "ChatViewController.h"
 #import <QuartzCore/QuartzCore.h>
 #import "MediaViewControllers.h"
 #import <objc/runtime.h>
@@ -13,6 +14,8 @@
 
 @interface WAChatCell : UITableViewCell
 - (void)configureWithChat:(WAChat *)ch;
++ (UIImage *)pinGlyph;
++ (UIImage *)muteGlyph;
 @end
 
 // Profile pictures can be huge: scale them once to the size shown (kept with the image), so scrolling never rescales a big bitmap and RAM stays low.
@@ -35,7 +38,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   self = [super initWithStyle:style reuseIdentifier:rid];
   if (self) {
     _avatar = [[UIImageView alloc] init];
-    _avatar.layer.cornerRadius = 22; _avatar.clipsToBounds = YES; _avatar.contentMode = UIViewContentModeScaleAspectFill;
+    _avatar.layer.cornerRadius = 27; _avatar.clipsToBounds = YES; _avatar.contentMode = UIViewContentModeScaleAspectFill;
     self.backgroundColor = [UIColor blackColor];
     UIView *sel = [[UIView alloc] init]; sel.backgroundColor = WA_RGB(44, 44, 46); self.selectedBackgroundView = sel;
     _tick = [[UIImageView alloc] init]; _tick.contentMode = UIViewContentModeScaleAspectFit;
@@ -46,10 +49,10 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
     _preview.lineBreakMode = NSLineBreakByTruncatingTail;
     _date = [[UILabel alloc] init]; _date.backgroundColor = [UIColor clearColor];
     _date.font = [UIFont systemFontOfSize:[WAUI fs:15]]; _date.textAlignment = NSTextAlignmentRight;
-    _chev = [[UIImageView alloc] initWithImage:WAGlyph(@"chevron", 13, WA_RGB(90, 90, 94))]; [self.contentView addSubview:_chev];
+    _chev = [[UIImageView alloc] init]; _chev.contentMode = UIViewContentModeCenter; [self.contentView addSubview:_chev];   // the pin, on the second line
     _badge = [[UILabel alloc] init];
-    _badge.font = [UIFont boldSystemFontOfSize:12]; _badge.textColor = [UIColor whiteColor]; _badge.textAlignment = NSTextAlignmentCenter;
-    _badge.backgroundColor = WAGreen(); _badge.layer.cornerRadius = 5; _badge.clipsToBounds = YES; _badge.layer.shouldRasterize = YES; _badge.layer.rasterizationScale = [UIScreen mainScreen].scale;
+    _badge.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold]; _badge.textColor = [UIColor blackColor]; _badge.textAlignment = NSTextAlignmentCenter;
+    _badge.layer.backgroundColor = [WAGreen() CGColor]; _badge.backgroundColor = [UIColor clearColor]; _badge.layer.cornerRadius = 10; _badge.clipsToBounds = YES; _badge.layer.shouldRasterize = YES; _badge.layer.rasterizationScale = [UIScreen mainScreen].scale;
     _mute = [[UILabel alloc] init]; _mute.backgroundColor = [UIColor clearColor]; _mute.font = [UIFont systemFontOfSize:13];
     _mute.text = @"\U0001F515";
     _pvIcon = [[UIImageView alloc] init]; _pvIcon.contentMode = UIViewContentModeScaleAspectFit; _pvIcon.hidden = YES;
@@ -60,7 +63,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 
 - (void)configureWithChat:(WAChat *)ch {
   WAMessage *last = [ch lastMessage];
-  _avatar.image = ch.groupPhoto ? WAThumb(ch.groupPhoto, 44) : [WAUI avatarForName:ch.name size:44];
+  _avatar.image = ch.groupPhoto ? WAThumb(ch.groupPhoto, 54) : [WAUI avatarForName:ch.name size:54];
   _name.text = [WAContacts decorate:[[ch.name stringByReplacingOccurrencesOfString:@"\n" withString:@" "] stringByReplacingOccurrencesOfString:@"\r" withString:@" "]];
   { NSAttributedString *na = [WAUI emojiAttributed:_name.text font:_name.font color:_name.textColor ? _name.textColor : [UIColor whiteColor]]; if (na) _name.attributedText = na; }   // new emoji in names as pictures
   _preview.text = [[[ch preview] stringByReplacingOccurrencesOfString:@"\n" withString:@" "] stringByReplacingOccurrencesOfString:@"\r" withString:@" "];
@@ -97,31 +100,60 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
     _preview.attributedText = pv;
     _tick.hidden = YES; _pvIcon.hidden = YES; }
   _date.text = last ? [WAUI listDate:[ch lastDate]] : @"";
-  if (ch.pinned > 0) _date.text = [@"\U0001F4CC " stringByAppendingString:_date.text];          // pinned
-  _date.textColor = WASecondaryText();
+  _date.textColor = ch.unread > 0 ? WAGreen() : WASecondaryText();             // WhatsApp: the time turns green while unread
+  _date.font = [UIFont systemFontOfSize:[WAUI fs:14] weight:(ch.unread > 0 ? UIFontWeightMedium : UIFontWeightRegular)];
   _badge.hidden = (ch.unread <= 0);
-  _badge.text = @"";                                                          // unread: a green dot left of the picture, like Messages
-  _mute.hidden = !ch.muted;
+  _badge.text = ch.unread > 0 ? (ch.unread > 999 ? @"999+" : [NSString stringWithFormat:@"%ld", (long)ch.unread]) : @"";
+  _chev.image = ch.pinned > 0 ? [WAChatCell pinGlyph] : nil; _chev.hidden = (ch.pinned <= 0);
+  _mute.hidden = !ch.muted; _mute.text = nil; _mute.attributedText = nil;
+  if (ch.muted && !_mute.subviews.count) { UIImageView *mi = [[UIImageView alloc] initWithImage:[WAChatCell muteGlyph]]; mi.contentMode = UIViewContentModeCenter; mi.frame = CGRectMake(0, 0, 18, 18); [_mute addSubview:mi]; }
   [self setNeedsLayout];
 }
 
-// Messages: [dot] (picture) Name ........ date >
-//                        two lines of preview
+// WhatsApp: (picture) Name ................. time
+//                    two lines of preview   (pin)(mute)(count)
++ (UIImage *)pinGlyph {
+  static UIImage *im; if (im) return im;
+  UIGraphicsBeginImageContextWithOptions(CGSizeMake(16, 16), NO, 0);
+  CGContextRef c = UIGraphicsGetCurrentContext(); CGContextTranslateCTM(c, 8, 8); CGContextRotateCTM(c, M_PI / 4); CGContextTranslateCTM(c, -8, -8);
+  [WASecondaryText() setFill];
+  [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(5, 1.5f, 6, 7) cornerRadius:1.5f] fill];
+  [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(3, 8, 10, 2) cornerRadius:1] fill];
+  [[UIBezierPath bezierPathWithRect:CGRectMake(7.3f, 10, 1.4f, 5)] fill];
+  im = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext(); return im;
+}
++ (UIImage *)muteGlyph {
+  static UIImage *im; if (im) return im;
+  UIGraphicsBeginImageContextWithOptions(CGSizeMake(16, 16), NO, 0);
+  [WASecondaryText() setFill]; [WASecondaryText() setStroke];
+  UIBezierPath *bell = [UIBezierPath bezierPath];
+  [bell moveToPoint:CGPointMake(3, 11.5f)]; [bell addLineToPoint:CGPointMake(4.3f, 9.6f)]; [bell addLineToPoint:CGPointMake(4.3f, 6.5f)];
+  [bell addCurveToPoint:CGPointMake(11.7f, 6.5f) controlPoint1:CGPointMake(4.3f, 1.6f) controlPoint2:CGPointMake(11.7f, 1.6f)];
+  [bell addLineToPoint:CGPointMake(11.7f, 9.6f)]; [bell addLineToPoint:CGPointMake(13, 11.5f)]; [bell closePath]; [bell fill];
+  [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(6.5f, 12, 3, 3)] fill];
+  UIBezierPath *sl = [UIBezierPath bezierPath]; [sl moveToPoint:CGPointMake(2, 2)]; [sl addLineToPoint:CGPointMake(14, 14)]; sl.lineWidth = 1.6f; sl.lineCapStyle = kCGLineCapRound;
+  CGContextSetBlendMode(UIGraphicsGetCurrentContext(), kCGBlendModeClear); UIBezierPath *gap = [sl copy]; gap.lineWidth = 3.4f; [gap stroke];
+  CGContextSetBlendMode(UIGraphicsGetCurrentContext(), kCGBlendModeNormal); [sl stroke];
+  im = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext(); return im;
+}
 - (void)layoutSubviews {
   [super layoutSubviews];
   CGFloat w = self.contentView.bounds.size.width, h = self.contentView.bounds.size.height;
-  CGFloat ah = 44, ay = floorf((h - ah) / 2), tx = 24 + ah + 12;
-  _badge.frame = CGRectMake(8, floorf((h - 10) / 2), 10, 10);
-  _avatar.frame = CGRectMake(24, ay, ah, ah);
-  _chev.frame = CGRectMake(w - 16 - 8, 12, 8, 13);
-  CGFloat dw = MIN(110, ceilf([_date.text sizeWithFont:_date.font].width) + 2);
-  _date.frame = CGRectMake(w - 16 - 8 - 6 - dw, 9, dw, 20);
-  CGFloat mw = _mute.hidden ? 0 : 20;
-  _mute.frame = CGRectMake(_date.frame.origin.x - mw - 2, 10, mw, 18);
-  _name.frame = CGRectMake(tx, 9, MAX(20, _date.frame.origin.x - mw - 6 - tx), 21);
-  // ticks and the media icon sit on the middle of the first preview line; the preview is top-aligned (one or two lines)
-  CGFloat px = tx, ly = 31, lh = ceilf(_preview.font.lineHeight);
-  CGFloat pw = MAX(20, w - 16 - px);
+  CGFloat ah = 54, ay = floorf((h - ah) / 2), tx = 16 + ah + 12;
+  _avatar.frame = CGRectMake(16, ay, ah, ah);
+  CGFloat dw = MIN(110, ceilf([_date.text sizeWithAttributes:[NSDictionary dictionaryWithObject:_date.font forKey:NSFontAttributeName]].width) + 2);
+  _date.frame = CGRectMake(w - 16 - dw, 11, dw, 20);
+  _name.frame = CGRectMake(tx, 10, MAX(20, _date.frame.origin.x - 8 - tx), 22);
+  // the right column of line two: count, then mute and pin to its left
+  CGFloat rx = w - 16, cy = 44;
+  if (!_badge.hidden) {
+    CGFloat bw = MAX(20, ceilf([_badge.text sizeWithAttributes:[NSDictionary dictionaryWithObject:_badge.font forKey:NSFontAttributeName]].width) + 12);
+    _badge.frame = CGRectMake(rx - bw, cy - 10, bw, 20); rx -= bw + 6;
+  }
+  if (!_mute.hidden) { _mute.frame = CGRectMake(rx - 18, cy - 9, 18, 18); rx -= 22; }
+  if (!_chev.hidden) { _chev.frame = CGRectMake(rx - 16, cy - 8, 16, 16); rx -= 20; }
+  CGFloat px = tx, ly = 34, lh = ceilf(_preview.font.lineHeight);
+  CGFloat pw = MAX(20, MIN(rx, w - 16) - 6 - px);
   CGFloat ph = MIN(ceilf([_preview sizeThatFits:CGSizeMake(pw, 100)].height), lh * 2 + 1);
   _preview.frame = CGRectMake(px, ly, pw, MAX(lh, ph));
   self.separatorInset = UIEdgeInsetsMake(0, tx, 0, 0);
@@ -196,7 +228,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 }
 @end
 
-@interface ChatsViewController () <UISearchBarDelegate, UIActionSheetDelegate>
+@interface ChatsViewController () <UISearchBarDelegate, UIActionSheetDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate>
 @end
 
 @implementation ChatsViewController {
@@ -207,9 +239,11 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   WASkeletonView *_skel; NSTimeInterval _skelUntil; BOOL _skelInit;
   WASyncScreenView *_syncScreen;
   UISearchBar *_search;
-  UISegmentedControl *_seg;
+  NSInteger _filter;                    // 0 All, 1 Unread, 2 Groups, 3 Favourites
+  UIScrollView *_chips; BOOL _searching;
   WAChat *_target;
-  UIButton *_composeBtn; BOOL _onScreen;
+  UIButton *_plusBtn; BOOL _onScreen;
+  UIImage *_shot;                       // photo from the camera button, waiting for its chat
 }
 
 - (id)init {
@@ -221,38 +255,15 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 - (void)viewDidLoad {
   [super viewDidLoad];
   self.navigationItem.backBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:WAT(@"Chats") style:UIBarButtonItemStyleBordered target:nil action:nil];
-
-  // header: search bar + All / Unread / Groups
   CGFloat w = self.view.bounds.size.width;
-  UIView *head = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, 82)];
-  head.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-  head.backgroundColor = [UIColor blackColor];
-  _search = [[UISearchBar alloc] initWithFrame:CGRectMake(0, 0, w, 44)];
-  _search.delegate = self; _search.placeholder = WAT(@"Search"); _search.tintColor = WAGreen();
+  _search = [[UISearchBar alloc] initWithFrame:CGRectMake(0, 0, w, 44)];               // shown when the round search button beside the tabs is tapped
+  _search.delegate = self; _search.placeholder = WAT(@"Search"); _search.tintColor = WAGreen(); _search.showsCancelButton = YES;
   _search.barStyle = UIBarStyleBlack; _search.searchBarStyle = UISearchBarStyleMinimal; _search.keyboardAppearance = UIKeyboardAppearanceDark;
   { UITextField *sf = [_search valueForKey:@"searchField"]; if ([sf isKindOfClass:[UITextField class]]) { sf.textColor = [UIColor whiteColor]; sf.backgroundColor = WA_RGB(28, 28, 30); sf.layer.cornerRadius = 10; sf.clipsToBounds = YES; } }
-  _search.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-  [head addSubview:_search];
-  _seg = [[UISegmentedControl alloc] initWithItems:[NSArray arrayWithObjects:WAT(@"All"), WAT(@"Unread"), WAT(@"Groups"), nil]];
-  // filters as Messages-style pills: plain grey words, the chosen one on a dark capsule
-  { UIGraphicsBeginImageContextWithOptions(CGSizeMake(31, 30), NO, 0);
-    [WA_RGB(44, 44, 46) setFill]; [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, 31, 30) cornerRadius:15] fill];
-    UIImage *on = [UIGraphicsGetImageFromCurrentImageContext() resizableImageWithCapInsets:UIEdgeInsetsMake(15, 15, 15, 15)]; UIGraphicsEndImageContext();
-    UIGraphicsBeginImageContextWithOptions(CGSizeMake(1, 30), NO, 0); UIImage *off = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
-    [_seg setBackgroundImage:off forState:UIControlStateNormal barMetrics:UIBarMetricsDefault];
-    [_seg setBackgroundImage:on forState:UIControlStateSelected barMetrics:UIBarMetricsDefault];
-    [_seg setDividerImage:off forLeftSegmentState:UIControlStateNormal rightSegmentState:UIControlStateNormal barMetrics:UIBarMetricsDefault];
-    [_seg setTitleTextAttributes:[NSDictionary dictionaryWithObjectsAndKeys:WASecondaryText(), NSForegroundColorAttributeName, [UIFont systemFontOfSize:15 weight:UIFontWeightMedium], NSFontAttributeName, nil] forState:UIControlStateNormal];
-    [_seg setTitleTextAttributes:[NSDictionary dictionaryWithObjectsAndKeys:[UIColor whiteColor], NSForegroundColorAttributeName, [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold], NSFontAttributeName, nil] forState:UIControlStateSelected]; }
-  _seg.tintColor = [UIColor clearColor];
-  _seg.selectedSegmentIndex = 0;
-  _seg.frame = CGRectMake(8, 46, w - 16, 30);
-  _seg.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-  [_seg addTarget:self action:@selector(filterChanged) forControlEvents:UIControlEventValueChanged];
-  [head addSubview:_seg];
-  self.tableView.tableHeaderView = WATitleHeader(WAT(@"Chats"), head, w);       // the big title scrolls away with the list: no bar at all
+  [self buildHeader];
+  [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(focusSearch) name:@"WAFocusChatSearch" object:nil];
   [WAUI darkOverscrollFor:self.tableView];
-  self.tableView.rowHeight = 76;
+  self.tableView.rowHeight = 80;
   self.tableView.allowsSelectionDuringEditing = YES;
   _query = @"";
   self.title = WAT(@"Chats");                                                  // big title over the list, like Messages
@@ -272,13 +283,10 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 - (void)viewWillAppear:(BOOL)animated {
   [super viewWillAppear:animated]; _search.tintColor = WAGreen(); [self reload];
   [self.navigationController setNavigationBarHidden:YES animated:animated];
-  _onScreen = YES; [self placeComposeButton]; WATopShade(self, YES);
-  [UIView animateWithDuration:animated ? 0.2 : 0 animations:^{ self->_composeBtn.alpha = 1; }];
+  _onScreen = YES; WATopShade(self, YES);
 }
 - (void)viewWillDisappear:(BOOL)animated {
   [super viewWillDisappear:animated]; WATopShade(self, NO); _onScreen = NO;
-  WASetTabReserve(self.tabBarController.tabBar, 0);                                 // other tabs: the capsule gets its full width back
-  [UIView animateWithDuration:animated ? 0.15 : 0 animations:^{ self->_composeBtn.alpha = 0; }];
   if (self.navigationController.topViewController != self && ![self.navigationController.topViewController isKindOfClass:NSClassFromString(@"ChatViewController")]) [self.navigationController setNavigationBarHidden:NO animated:animated];
 }
 - (BOOL)waHidesNavBar { return YES; }
@@ -288,28 +296,127 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   if (!p || [p resyncDone] || [n intValue] >= 24) { [self reload]; [self.refreshControl endRefreshing]; return; }
   [self performSelector:@selector(pullPoll:) withObject:[NSNumber numberWithInt:[n intValue] + 1] afterDelay:0.5];
 }
-- (void)viewDidLayoutSubviews { [super viewDidLayoutSubviews]; [self placeComposeButton]; if (self.view.window && self.navigationController.topViewController == self) WATopShade(self, YES); }
-// New chat: a round green button beside the tab capsule, at its height (the capsule makes room for it).
-- (void)placeComposeButton {
-  UITabBarController *tbc = self.tabBarController; UIView *host = tbc.view;
-  if (!host || !_onScreen || self.navigationController.topViewController != self) return;
-  if (!_composeBtn) {
-    _composeBtn = [UIButton buttonWithType:UIButtonTypeCustom];
-    UIGraphicsBeginImageContextWithOptions(CGSizeMake(54, 54), NO, 0);
-    [WAGreen() setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, 54, 54)] fill];
-    UIImage *disc = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
-    [_composeBtn setBackgroundImage:disc forState:UIControlStateNormal];
-    [_composeBtn setImage:WAGlyph(@"compose", 24, [UIColor whiteColor]) forState:UIControlStateNormal];
-    _composeBtn.layer.shadowColor = [[UIColor blackColor] CGColor]; _composeBtn.layer.shadowOpacity = 0.5f; _composeBtn.layer.shadowRadius = 8; _composeBtn.layer.shadowOffset = CGSizeMake(0, 2); _composeBtn.layer.shadowPath = [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, 54, 54)] CGPath];
-    [_composeBtn addTarget:self action:@selector(compose) forControlEvents:UIControlEventTouchUpInside];
-  }
-  if (_composeBtn.superview != host) [host addSubview:_composeBtn];
-  UIView *cap = [tbc.tabBar viewWithTag:7301];                                   // right above the tab capsule, flush with its right end
-  CGRect cr = cap ? [tbc.tabBar convertRect:cap.frame toView:host] : CGRectMake(12, host.bounds.size.height - 57, host.bounds.size.width - 24, 50);
-  _composeBtn.frame = CGRectMake(CGRectGetMaxX(cr) - 54, cr.origin.y - 10 - 54, 54, 54);
-  [host bringSubviewToFront:_composeBtn];
-}
+- (void)viewDidLayoutSubviews { [super viewDidLayoutSubviews]; if (self.view.window && self.navigationController.topViewController == self) WATopShade(self, YES); }
 
+// WhatsApp's header: ⋯ on the left, camera and the green + on the right, the big title, then the filter chips.
+- (void)buildHeader {
+  CGFloat w = self.view.bounds.size.width, top = _searching ? 50 : 0;
+  UIView *head = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, top + 50)];
+  head.backgroundColor = [UIColor clearColor];
+  if (_searching) { _search.frame = CGRectMake(4, 2, w - 8, 44); _search.autoresizingMask = UIViewAutoresizingFlexibleWidth; [head addSubview:_search]; }
+  if (!_chips) { _chips = [[UIScrollView alloc] init]; _chips.showsHorizontalScrollIndicator = NO; _chips.alwaysBounceHorizontal = YES; _chips.backgroundColor = [UIColor clearColor]; }
+  _chips.frame = CGRectMake(0, top + 4, w, 40); _chips.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+  [head addSubview:_chips];
+  [self buildChips];
+  UIView *hd = WATitleHeader(_archive ? WAT(@"Archived") : WAT(@"Chats"), head, w);
+  WAHeaderCircle(hd, _archive ? @"back" : @"more", -1, NO, self, _archive ? @selector(toggleArchive) : @selector(moreMenu:));
+  if (!_archive) { _plusBtn = WAHeaderCircle(hd, @"plus", 0, YES, self, @selector(compose)); WAHeaderCircle(hd, @"camera", 1, NO, self, @selector(camera)); }
+  self.tableView.tableHeaderView = hd;
+}
+- (void)buildChips {
+  if (!_chips) return;
+  CGPoint off = _chips.contentOffset;
+  for (UIView *v in [_chips.subviews copy]) if ([v isKindOfClass:[UIButton class]]) [v removeFromSuperview];
+  NSInteger unread = 0; for (WAChat *c in [WAStore shared].chats) if (!c.archived && c.unread > 0) unread++;
+  NSArray *t = [NSArray arrayWithObjects:WAT(@"All"), unread > 0 ? [NSString stringWithFormat:@"%@ %ld", WAT(@"Unread"), (long)unread] : WAT(@"Unread"), WAT(@"Groups"), WAT(@"Favourites"), @"+", nil];
+  CGFloat x = 16; NSUInteger i;
+  UIFont *f = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
+  for (i = 0; i < [t count]; i++) {
+    NSString *tt = [t objectAtIndex:i]; BOOL plus = [tt isEqualToString:@"+"], on = !plus && (NSInteger)i == _filter;
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom]; b.tag = 600 + i;
+    CGFloat bw = plus ? 34 : ceilf([tt sizeWithAttributes:[NSDictionary dictionaryWithObject:f forKey:NSFontAttributeName]].width) + 28;
+    b.frame = CGRectMake(x, 3, bw, 34); b.layer.cornerRadius = 17;
+    if (plus) [b setImage:WAGlyph(@"plus", 16, WA_RGB(220, 220, 224)) forState:UIControlStateNormal];
+    else { [b setTitle:tt forState:UIControlStateNormal]; b.titleLabel.font = on ? [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold] : f; }
+    [b setTitleColor:on ? WA_RGB(214, 250, 212) : WA_RGB(210, 210, 214) forState:UIControlStateNormal];
+    b.layer.backgroundColor = [on ? WA_RGB(16, 58, 36) : [UIColor clearColor] CGColor];
+    b.layer.borderWidth = on ? 0 : 1; b.layer.borderColor = [WA_RGB(58, 58, 61) CGColor];
+    [b addTarget:self action:@selector(chipTap:) forControlEvents:UIControlEventTouchUpInside];
+    [_chips addSubview:b]; x += bw + 8;
+  }
+  _chips.contentSize = CGSizeMake(x + 8, 40);
+  _chips.contentOffset = CGPointMake(MAX(0, MIN(off.x, _chips.contentSize.width - _chips.bounds.size.width)), 0);
+}
+- (void)chipTap:(UIButton *)b {
+  NSInteger i = b.tag - 600;
+  if (i == 4) { [self addFavourite]; return; }
+  if (i == _filter) return;
+  _filter = i;
+  if (@available(iOS 10.0, *)) { UISelectionFeedbackGenerator *fb = [[UISelectionFeedbackGenerator alloc] init]; [fb selectionChanged]; }
+  [self reload];
+}
+// "+" after the filters: pick a chat to add to Favourites.
+- (void)addFavourite {
+  ContactsViewController *c = [[ContactsViewController alloc] init];
+  __weak ChatsViewController *ws = self;
+  c.pickHandler = ^(NSDictionary *d) {
+    NSString *name = [d objectForKey:@"name"]; if (![name length]) return;
+    WAChat *ch = [[WAStore shared] chatNamed:name create:YES];
+    ch.favorite = YES; [[WAStore shared] scheduleSave];
+    ChatsViewController *ss = ws; if (ss) { ss->_filter = 3; [ss reload]; }
+  };
+  [self presentViewController:[[UINavigationController alloc] initWithRootViewController:c] animated:YES completion:nil];
+}
+- (void)focusSearch {
+  if (_archive) { _archive = NO; }
+  _searching = YES; [self buildHeader]; [self reload];
+  [self.tableView setContentOffset:CGPointMake(0, -self.tableView.contentInset.top) animated:NO];
+  if (@available(iOS 11.0, *)) [self.tableView setContentOffset:CGPointMake(0, -self.tableView.adjustedContentInset.top) animated:NO];
+  [_search becomeFirstResponder];
+}
+- (void)moreMenu:(UIButton *)sender {
+  UIView *host = self.tabBarController.view ? self.tabBarController.view : self.view;
+  CGRect a = [host convertRect:sender.frame fromView:sender.superview];
+  __weak ChatsViewController *ws = self;
+  NSArray *t = [NSArray arrayWithObjects:WAT(@"Archived"), WAT(@"Read all"), WAT(@"New Group"), WAT(@"Nuovo broadcast"), nil];
+  WAShowGlassMenu(host, a, t, ^(NSInteger i) {
+    ChatsViewController *ss = ws; if (!ss) return;
+    if (i == 0) [ss toggleArchive];
+    else if (i == 1) [ss readAll];
+    else if (i == 2) [ss newGroup];
+    else { WABroadcastViewController *bv = [[WABroadcastViewController alloc] init]; [ss presentViewController:[[UINavigationController alloc] initWithRootViewController:bv] animated:YES completion:nil]; }
+  });
+}
+- (void)readAll {
+  for (WAChat *c in [WAStore shared].chats) c.unread = 0;
+  [UIApplication sharedApplication].applicationIconBadgeNumber = 0;
+  [[WAStore shared] scheduleSave]; [self reload];
+}
+- (void)manageUnread:(UIButton *)sender {
+  UIView *host = self.tabBarController.view ? self.tabBarController.view : self.view;
+  CGRect a = [host convertRect:sender.frame fromView:sender.superview];
+  __weak ChatsViewController *ws = self;
+  WAShowGlassMenu(host, a, [NSArray arrayWithObject:WAT(@"Mark all as read")], ^(NSInteger i) { [ws readAll]; });
+}
+// Camera: take a photo, pick the chat, it is sent there.
+- (void)camera {
+  UIImagePickerControllerSourceType st = [UIImagePickerController isSourceTypeAvailable:UIImagePickerControllerSourceTypeCamera] ? UIImagePickerControllerSourceTypeCamera : UIImagePickerControllerSourceTypePhotoLibrary;
+  UIImagePickerController *p = [[UIImagePickerController alloc] init]; p.sourceType = st; p.delegate = self;
+  [self presentViewController:p animated:YES completion:nil];
+}
+- (void)imagePickerController:(UIImagePickerController *)p didFinishPickingMediaWithInfo:(NSDictionary *)info {
+  _shot = [info objectForKey:UIImagePickerControllerOriginalImage]; p.delegate = nil;
+  __weak ChatsViewController *ws = self;
+  [self dismissViewControllerAnimated:YES completion:^{
+    ChatsViewController *ss = ws; if (!ss || !ss->_shot) return;
+    ContactsViewController *c = [[ContactsViewController alloc] init];
+    c.pickHandler = ^(NSDictionary *d) {
+      ChatsViewController *s2 = ws; if (!s2) return;
+      UIImage *img = s2->_shot; s2->_shot = nil;
+      NSString *name = [d objectForKey:@"name"]; if (![name length] || !img) return;
+      WAChat *ch = [[WAStore shared] chatNamed:name create:YES]; ch.archived = NO;
+      AppDelegate *ad = (AppDelegate *)[UIApplication sharedApplication].delegate;
+      [ad openChat:ch];
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        UINavigationController *n = (UINavigationController *)ad.tabs.selectedViewController;
+        UIViewController *top = [n isKindOfClass:[UINavigationController class]] ? n.topViewController : nil;
+        if ([top isKindOfClass:[ChatViewController class]]) [(ChatViewController *)top sendImageNow:img];
+      });
+    };
+    [ss presentViewController:[[UINavigationController alloc] initWithRootViewController:c] animated:YES completion:nil];
+  }];
+}
+- (void)imagePickerControllerDidCancel:(UIImagePickerController *)p { _shot = nil; [self dismissViewControllerAnimated:YES completion:nil]; }
 
 - (void)scheduleReload {
   [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(reload) object:nil];
@@ -341,7 +448,12 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
       [UIView animateWithDuration:0.25 animations:^{ sk.alpha = 0; } completion:^(BOOL fin) { [sk removeFromSuperview]; }];
     }
   }
-  NSInteger f = _seg ? _seg.selectedSegmentIndex : 0;
+  NSInteger f = _filter;
+  [self buildChips];
+  { NSInteger un = 0; for (WAChat *c in [WAStore shared].chats) if (!c.archived && c.unread > 0) un++;       // the green count on the Chats tab
+    UITabBarItem *ti = self.navigationController.tabBarItem;
+    ti.badgeValue = un > 0 ? [NSString stringWithFormat:@"%ld", (long)un] : nil;
+    if (@available(iOS 10.0, *)) { ti.badgeColor = WAGreen(); [ti setBadgeTextAttributes:[NSDictionary dictionaryWithObjectsAndKeys:[UIColor blackColor], NSForegroundColorAttributeName, [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold], NSFontAttributeName, nil] forState:UIControlStateNormal]; } }
   NSMutableArray *a = [NSMutableArray array];
   NSInteger archivedCount = 0;
   for (WAChat *c in [WAStore shared].chats) {
@@ -350,6 +462,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
     if (c.archived != _archive) continue;
     if (f == 1 && c.unread <= 0) continue;
     if (f == 2 && !c.isGroup) continue;
+    if (f == 3 && !c.favorite) continue;
     if ([_query length] && [c.name rangeOfString:_query options:NSCaseInsensitiveSearch].location == NSNotFound) {
       BOOL hit = NO;                                                    // not the name: look inside the messages (2+ letters)
       if ([_query length] >= 2) for (WAMessage *msg in c.messages) { if ([msg.text length] && [msg.text rangeOfString:_query options:NSCaseInsensitiveSearch].location != NSNotFound) { hit = YES; break; } }
@@ -367,18 +480,27 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 }
 
 - (void)updateFooter:(NSInteger)archivedCount {
-  if (!_archive && archivedCount == 0) { self.tableView.tableFooterView = nil; return; }
+  if (!_archive && _filter == 1) {                                                // like WhatsApp: "Manage Unread" under the unread chats
+    UIView *box = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width, 52)]; box.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom]; b.frame = box.bounds; b.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    b.titleLabel.font = [UIFont systemFontOfSize:[WAUI fs:15] weight:UIFontWeightMedium]; [b setTitleColor:WAGreen() forState:UIControlStateNormal];
+    [b setTitle:WAT(@"Manage Unread") forState:UIControlStateNormal]; [b addTarget:self action:@selector(manageUnread:) forControlEvents:UIControlEventTouchUpInside];
+    [box addSubview:b]; self.tableView.tableFooterView = box; return;
+  }
+  if (_filter != 0 && !_archive) { self.tableView.tableFooterView = [[UIView alloc] init]; return; }
+  if (!_archive && archivedCount == 0) { self.tableView.tableFooterView = [[UIView alloc] init]; return; }
   UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
   b.frame = CGRectMake(0, 0, self.view.bounds.size.width, 48);
   b.autoresizingMask = UIViewAutoresizingFlexibleWidth;
   b.titleLabel.font = [UIFont systemFontOfSize:[WAUI fs:15]];
-  [b setTitleColor:WA_RGB(42, 111, 209) forState:UIControlStateNormal];
+  [b setTitleColor:WAGreen() forState:UIControlStateNormal];
   [b setTitle:_archive ? WAT(@"Back to Chats") : [NSString stringWithFormat:WAT(@"Archived Chats (%ld)"), (long)archivedCount] forState:UIControlStateNormal];
   [b addTarget:self action:@selector(toggleArchive) forControlEvents:UIControlEventTouchUpInside];
   self.tableView.tableFooterView = b;
 }
 
 - (void)filterChanged { [self reload]; }
+- (void)dummyNoop {}
 
 - (void)toggleEdit {
   BOOL e = !self.tableView.editing;
@@ -387,14 +509,14 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 }
 
 - (void)toggleArchive {
-  _archive = !_archive;
-  self.navigationItem.titleView = [WAUI titleViewWithText:_archive ? WAT(@"Archived") : WAT(@"Chats")];
+  _archive = !_archive; _searching = NO;
+  [self buildHeader];
   [self reload];
 }
 
-- (void)compose {                                                                // frosted menu right above the green button
+- (void)compose {                                                                // frosted menu under the green + button
   UIView *host = self.tabBarController.view ? self.tabBarController.view : self.view;
-  CGRect a = _composeBtn.superview ? [host convertRect:_composeBtn.frame fromView:_composeBtn.superview] : CGRectMake(host.bounds.size.width - 70, host.bounds.size.height - 150, 54, 54);
+  CGRect a = _plusBtn.superview ? [host convertRect:_plusBtn.frame fromView:_plusBtn.superview] : CGRectMake(host.bounds.size.width - 60, 60, 44, 44);
   __weak ChatsViewController *ws = self;
   WAShowGlassMenu(host, a, [NSArray arrayWithObjects:WAT(@"New Chat"), WAT(@"New Group"), WAT(@"Nuovo broadcast"), nil], ^(NSInteger i) {
     ChatsViewController *ss = ws; if (!ss) return;
@@ -422,10 +544,10 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 
 - (void)searchBar:(UISearchBar *)sb textDidChange:(NSString *)t { _query = t ? t : @""; [self reload]; }
 - (void)searchBarSearchButtonClicked:(UISearchBar *)sb { [sb resignFirstResponder]; }
-- (void)searchBarCancelButtonClicked:(UISearchBar *)sb { sb.text = @""; _query = @""; [self reload]; }
+- (void)searchBarCancelButtonClicked:(UISearchBar *)sb { sb.text = @""; _query = @""; [sb resignFirstResponder]; _searching = NO; [self buildHeader]; [self reload]; }
 
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return [_visible count]; }
-- (CGFloat)tableView:(UITableView *)t heightForRowAtIndexPath:(NSIndexPath *)ip { return 76; }
+- (CGFloat)tableView:(UITableView *)t heightForRowAtIndexPath:(NSIndexPath *)ip { return 80; }
 
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
   WAChatCell *c = (WAChatCell *)[t dequeueReusableCellWithIdentifier:@"chat"];
@@ -460,7 +582,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   UIView *host = self.tabBarController.view ? self.tabBarController.view : self.view;
   CGRect r = [host convertRect:[self.tableView rectForRowAtIndexPath:ip] fromView:self.tableView];
   CGRect anchor = CGRectMake(CGRectGetMaxX(r) - 20, CGRectGetMidY(r) - 10, 10, 20);
-  NSMutableArray *t = [NSMutableArray arrayWithObjects:(c.pinned > 0 ? WAT(@"Unpin") : WAT(@"Pin")), (c.muted ? WAT(@"Unmute") : WAT(@"Mute")), (c.archived ? WAT(@"Unarchive") : WAT(@"Archive")), nil];
+  NSMutableArray *t = [NSMutableArray arrayWithObjects:(c.pinned > 0 ? WAT(@"Unpin") : WAT(@"Pin")), (c.favorite ? WAT(@"Remove from Favourites") : WAT(@"Add to Favourites")), (c.muted ? WAT(@"Unmute") : WAT(@"Mute")), (c.archived ? WAT(@"Unarchive") : WAT(@"Archive")), nil];
   if (c.unread > 0) [t addObject:WAT(@"Mark as read")];
   [t addObject:WAT(@"Delete Chat")];
   if (@available(iOS 10.0, *)) { UIImpactFeedbackGenerator *fb = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium]; [fb impactOccurred]; }
@@ -469,6 +591,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
     NSString *what = [t objectAtIndex:i];
     if ([what isEqualToString:WAT(@"Pin")]) c.pinned = [[NSDate date] timeIntervalSince1970];
     else if ([what isEqualToString:WAT(@"Unpin")]) c.pinned = 0;
+    else if ([what isEqualToString:WAT(@"Add to Favourites")] || [what isEqualToString:WAT(@"Remove from Favourites")]) c.favorite = !c.favorite;
     else if ([what isEqualToString:WAT(@"Mute")] || [what isEqualToString:WAT(@"Unmute")]) c.muted = !c.muted;
     else if ([what isEqualToString:WAT(@"Archive")] || [what isEqualToString:WAT(@"Unarchive")]) c.archived = !c.archived;
     else if ([what isEqualToString:WAT(@"Mark as read")]) { c.unread = 0; [UIApplication sharedApplication].applicationIconBadgeNumber = [[WAStore shared] totalUnread]; }
@@ -515,7 +638,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   [super viewDidLoad];
   self.navigationItem.titleView = nil;
   UIView *hd = WATitleHeader(WAT(@"Calls"), nil, self.view.bounds.size.width);      // same big title as Chats and Status, it scrolls away
-  _clearBtn = WATitleHeaderButton(hd, WAT(@"Clear"), self, @selector(clearAll));
+  _clearBtn = WAHeaderCircle(hd, @"more", -1, NO, self, @selector(callsMenu:));      // ⋯ like WhatsApp: clear the call log from there
   self.tableView.tableHeaderView = hd;
   if (@available(iOS 11.0, *)) { self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever; self.tableView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentAlways; }
   self.tableView.rowHeight = 60;
@@ -531,7 +654,6 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 
 - (void)refresh {
   _items = [WACallLog entries];
-  _clearBtn.enabled = [_items count] > 0;
   if ([_items count]) {
     self.tableView.tableFooterView = nil;
   } else {
@@ -549,6 +671,13 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   [self.tableView reloadData];
 }
 
+- (void)callsMenu:(UIButton *)sender {
+  UIView *host = self.tabBarController.view ? self.tabBarController.view : self.view;
+  CGRect a = [host convertRect:sender.frame fromView:sender.superview];
+  __weak CallsViewController *ws = self;
+  if (![_items count]) { WAShowGlassMenu(host, a, [NSArray arrayWithObject:WAT(@"No recent calls")], ^(NSInteger i) {}); return; }
+  WAShowGlassMenu(host, a, [NSArray arrayWithObject:WAT(@"Clear call log")], ^(NSInteger i) { [ws clearAll]; });
+}
 - (void)clearAll { [WACallLog clear]; [self refresh]; }
 
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return [_items count]; }

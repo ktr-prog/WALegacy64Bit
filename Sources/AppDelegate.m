@@ -103,6 +103,11 @@ void WACheckForUpdate(BOOL force) {
 @interface WATabBarController : UITabBarController
 @end
 @implementation WATabBarController
+- (id)init {
+  self = [super init];
+  if (self) { @try { [self setValue:[[WATabBar alloc] init] forKey:@"tabBar"]; } @catch (NSException *e) {} }   // our taller bar: capsule + search button
+  return self;
+}
 - (void)viewDidLayoutSubviews { [super viewDidLayoutSubviews]; WALayoutTabCapsule(self.tabBar); }
 @end
 
@@ -174,9 +179,9 @@ void WACheckForUpdate(BOOL force) {
   WAStartLog("didFinishLaunching: window");
   self.window = [[UIWindow alloc] initWithFrame:[[UIScreen mainScreen] bounds]];
 
-  UINavigationController *(^mk)(UIViewController *, NSString *, int) = ^UINavigationController *(UIViewController *vc, NSString *t, int icon) {
+  UINavigationController *(^mk)(UIViewController *, NSString *, NSString *) = ^UINavigationController *(UIViewController *vc, NSString *t, NSString *icon) {
     UINavigationController *n = [[UINavigationController alloc] initWithRootViewController:vc];
-    n.tabBarItem = [[UITabBarItem alloc] initWithTitle:t image:[WAUI tabIcon:icon] tag:icon];
+    n.tabBarItem = [[UITabBarItem alloc] initWithTitle:t image:WATabImage(icon, NO) selectedImage:WATabImage(icon, YES)];
     if (@available(iOS 11.0, *)) {                                                 // every tab: the big title, like Messages
       n.navigationBar.prefersLargeTitles = YES;
       vc.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
@@ -185,13 +190,15 @@ void WACheckForUpdate(BOOL force) {
     }
     return n;
   };
-  // 4 tabs: Chats, Settings, Profile, Calls.
+  // 4 tabs as in WhatsApp: Updates, Calls, Chats, Settings (search sits beside them); the app opens on Chats.
   self.tabs = [[WATabBarController alloc] init];
   self.tabs.viewControllers = [NSArray arrayWithObjects:
-    mk([[ChatsViewController alloc] init], WAT(@"Chats"), 0),
-    mk([[StatusStoriesViewController alloc] init], WAT(@"Status"), 5),
-    mk([[CallsViewController alloc] init], WAT(@"Calls"), 4),
-    mk([[ProfileViewController alloc] init], WAT(@"Profile"), 3), nil];           // the settings open from the profile
+    mk([[StatusStoriesViewController alloc] init], WAT(@"Updates"), @"tab_updates"),
+    mk([[CallsViewController alloc] init], WAT(@"Calls"), @"tab_calls"),
+    mk([[ChatsViewController alloc] init], WAT(@"Chats"), @"tab_chats"),
+    mk([[SettingsViewController alloc] init], WAT(@"Settings"), @"tab_settings"), nil];   // the profile opens from the settings
+  self.tabs.selectedIndex = 2;
+  [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(tabSearch) name:@"WATabSearch" object:nil];
 
   WAStartLog("didFinishLaunching: tabs made");
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(incomingCall:) name:@"WAIncomingCall" object:nil];
@@ -271,11 +278,30 @@ void WACheckForUpdate(BOOL force) {
   [self.detailNav setViewControllers:[NSArray arrayWithObject:empty] animated:NO];
 }
 
+- (NSUInteger)chatsTabIndex {
+  NSUInteger i = 0;
+  for (UINavigationController *n in self.tabs.viewControllers) {
+    if ([n isKindOfClass:[UINavigationController class]] && [[n.viewControllers firstObject] isKindOfClass:[ChatsViewController class]]) return i;
+    i++;
+  }
+  return 0;
+}
+// The round search button: go to the Chats list and search there.
+- (void)tabSearch {
+  NSUInteger ci = [self chatsTabIndex];
+  if (ci >= [self.tabs.viewControllers count]) return;
+  UINavigationController *n = [self.tabs.viewControllers objectAtIndex:ci];
+  self.tabs.selectedIndex = ci;
+  if ([n isKindOfClass:[UINavigationController class]]) [n popToRootViewControllerAnimated:NO];
+  dispatch_async(dispatch_get_main_queue(), ^{ [[NSNotificationCenter defaultCenter] postNotificationName:@"WAFocusChatSearch" object:nil]; });
+}
+
 // Opens a chat on top of the current screen (so Back returns to where you were, e.g. the group info).
 - (void)pushChat:(WAChat *)chat {
   if (!chat) return;
   if (self.split) { [self openChat:chat]; return; }
-  UINavigationController *n = [self.tabs.viewControllers count] ? [self.tabs.viewControllers objectAtIndex:0] : nil;
+  UINavigationController *n = [self.tabs.viewControllers count] ? [self.tabs.viewControllers objectAtIndex:[self chatsTabIndex]] : nil;
+  if (self.tabs.selectedViewController && [self.tabs.selectedViewController isKindOfClass:[UINavigationController class]]) n = (UINavigationController *)self.tabs.selectedViewController;   // on top of where we are
   if (![n isKindOfClass:[UINavigationController class]]) { [self openChat:chat]; return; }
   [n pushViewController:[[ChatViewController alloc] initWithChat:chat] animated:YES];
 }
@@ -288,8 +314,9 @@ void WACheckForUpdate(BOOL force) {
     return;
   }
   if ([self.tabs.viewControllers count] == 0) return;
-  self.tabs.selectedIndex = 0;                                   // chats always open from the Chats tab
-  UINavigationController *n = [self.tabs.viewControllers objectAtIndex:0];
+  NSUInteger ci = [self chatsTabIndex];
+  self.tabs.selectedIndex = ci;                                  // chats always open from the Chats tab
+  UINavigationController *n = [self.tabs.viewControllers objectAtIndex:ci];
   if (![n isKindOfClass:[UINavigationController class]] || [n.viewControllers count] == 0) return;
   [n dismissViewControllerAnimated:NO completion:nil];
   // Never stack two chats: keep [Chats list, this chat].
