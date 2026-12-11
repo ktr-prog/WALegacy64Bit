@@ -1365,7 +1365,7 @@ static const CGFloat kWACenters5[5] = {0.122f, 0.2896f, 0.510f, 0.7127f, 0.877f}
   for (i = 0; i < 11; i++) { [cs addObject:(id)[WA_RGB(lv[i], lv[i], lv[i]) CGColor]]; [ls addObject:[NSNumber numberWithFloat:at[i]]]; }
   g.colors = cs; g.locations = ls; [v.layer addSublayer:g];
   CAGradientLayer *rim = [CAGradientLayer layer]; rim.name = @"rim";
-  rim.colors = [NSArray arrayWithObjects:(id)[[UIColor colorWithWhite:1 alpha:0.36f] CGColor], (id)[[UIColor colorWithWhite:1 alpha:0.05f] CGColor], (id)[[UIColor colorWithWhite:1 alpha:0.0f] CGColor], (id)[[UIColor colorWithWhite:1 alpha:0.05f] CGColor], (id)[[UIColor colorWithWhite:1 alpha:0.32f] CGColor], nil];
+  rim.colors = [NSArray arrayWithObjects:(id)[[UIColor colorWithWhite:1 alpha:0.24f] CGColor], (id)[[UIColor colorWithWhite:1 alpha:0.03f] CGColor], (id)[[UIColor colorWithWhite:1 alpha:0.0f] CGColor], (id)[[UIColor colorWithWhite:1 alpha:0.03f] CGColor], (id)[[UIColor colorWithWhite:1 alpha:0.21f] CGColor], nil];
   rim.locations = [NSArray arrayWithObjects:[NSNumber numberWithFloat:0], [NSNumber numberWithFloat:0.25f], [NSNumber numberWithFloat:0.5f], [NSNumber numberWithFloat:0.75f], [NSNumber numberWithFloat:1], nil];
   CAShapeLayer *line = [CAShapeLayer layer]; line.fillColor = [[UIColor clearColor] CGColor]; line.strokeColor = [[UIColor whiteColor] CGColor]; line.lineWidth = 1.2f;
   rim.mask = line; [v.layer addSublayer:rim];
@@ -1391,10 +1391,9 @@ static const CGFloat kWACenters5[5] = {0.122f, 0.2896f, 0.510f, 0.7127f, 0.877f}
   CGFloat gap = sb > 0 ? MAX(8, sb - 18.5f) : 6;                                  // 15.5pt above the screen edge on Face ID phones
   CGFloat capY = 30, top = H - gap - bh - capY;                                   // 30pt of fade above the capsule
   self.frame = CGRectMake(0, top, W, H - top);
-  // WhatsApp's capsule hugs its tabs: 69.8pt per tab (349pt for five, 5.7 x its height), centred on the screen
-  NSUInteger nt = MAX((NSUInteger)1, [_items count]);
-  CGFloat capW = MIN(W - 2 * m, 69.8f * nt);
-  m = floorf((W - capW) / 2);
+  // WhatsApp (402pt-wide iPhone): the capsule is 349pt long, the same 26.5pt from both screen edges (6.6% of the width)
+  m = roundf(W * 0.066f);
+  CGFloat capW = W - 2 * m;
   _cap.frame = CGRectMake(m, capY, capW, bh); _cap.layer.cornerRadius = bh / 2;
   [self layoutGlass:_cap];
   _fade.frame = CGRectMake(0, 0, W, self.bounds.size.height + 40);
@@ -1410,8 +1409,11 @@ static const CGFloat kWACenters5[5] = {0.122f, 0.2896f, 0.510f, 0.7127f, 0.877f}
     CGFloat lc = cx[i] - l;                                                        // the item centre inside the control
     UIImageView *iv = [_iconViews objectAtIndex:i];
     BOOL av = [[_icons objectAtIndex:i] isEqualToString:@"@avatar"];
-    CGFloat is = av ? 27 : 30;
-    iv.frame = CGRectMake(lc - is / 2, 23.6f - is / 2, is, is);
+    // glyphs at WhatsApp's measured sizes (the image is the glyph's own size), centred 23.6pt below the capsule top
+    CGSize gs = av ? CGSizeMake(27, 27) : WATabImage([_icons objectAtIndex:i], NO).size;
+    if (gs.width < 1) gs = CGSizeMake(26, 26);
+    iv.contentMode = av ? UIViewContentModeScaleAspectFill : UIViewContentModeCenter;
+    iv.frame = CGRectMake(roundf(lc - gs.width / 2), roundf(23.6f - gs.height / 2), gs.width, gs.height);
     if (av) iv.layer.cornerRadius = is / 2;
     UILabel *lb = [_labels objectAtIndex:i];
     CGFloat lw = MIN(2 * MIN(lc, (r - l) - lc), 80);
