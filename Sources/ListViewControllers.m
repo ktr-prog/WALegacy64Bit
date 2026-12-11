@@ -631,7 +631,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   ITEM(WAT(@"Lock chat"), @"menu_lock", @"lock");
   ITEM(c.favorite ? WAT(@"Remove from Favorites") : WAT(@"Add to Favorites"), c.favorite ? @"menu_unfav" : @"menu_fav", @"fav");
   ITEM(WAT(@"Add to list"), @"menu_list", @"list");
-  if (!c.isGroup) ITEM([NSString stringWithFormat:@"%@ %@", blocked ? WAT(@"Unblock") : WAT(@"Block"), c.name ? c.name : @""], @"menu_block", @"block");
+  if (!c.isGroup) { NSString *bt = [NSString stringWithFormat:@"%@ %@", blocked ? WAT(@"Unblock") : WAT(@"Block"), c.name ? c.name : @""]; ITEM(bt, @"menu_block", @"block"); }
   ITEM(WAT(@"Clear chat"), @"menu_clear", @"clear");
   ITEM(WAT(@"Delete chat"), @"menu_delete", @"delete");
   #undef ITEM
