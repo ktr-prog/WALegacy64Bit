@@ -536,7 +536,7 @@ static UIImage *StatusRing(UIImage *pic, BOOL seen, BOOL plus) {
   UIGraphicsBeginImageContextWithOptions(CGSizeMake(S, S), NO, 0);
   if (!plus) {
     UIBezierPath *ring = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(1.5f, 1.5f, S - 3, S - 3)]; ring.lineWidth = 2.5f;
-    [(seen ? WA_RGB(72, 72, 74) : WAGreen()) setStroke]; [ring stroke];
+    [(seen ? WA_RGB(72, 72, 74) : WABrandGreen()) setStroke]; [ring stroke];
   }
   CGRect in = plus ? CGRectMake(2, 2, S - 4, S - 4) : CGRectMake(5, 5, S - 10, S - 10);
   CGContextSaveGState(UIGraphicsGetCurrentContext());
@@ -547,7 +547,7 @@ static UIImage *StatusRing(UIImage *pic, BOOL seen, BOOL plus) {
   CGContextRestoreGState(UIGraphicsGetCurrentContext());
   if (plus) {                                                                       // "add": a green + badge at the corner
     [[UIColor blackColor] setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(S - 22, S - 22, 22, 22)] fill];
-    [WAGreen() setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(S - 20, S - 20, 18, 18)] fill];
+    [WABrandGreen() setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(S - 20, S - 20, 18, 18)] fill];
     UIBezierPath *p = [UIBezierPath bezierPath]; [p moveToPoint:CGPointMake(S - 11, S - 16)]; [p addLineToPoint:CGPointMake(S - 11, S - 6)];
     [p moveToPoint:CGPointMake(S - 16, S - 11)]; [p addLineToPoint:CGPointMake(S - 6, S - 11)]; p.lineWidth = 2; p.lineCapStyle = kCGLineCapRound;
     [[UIColor whiteColor] setStroke]; [p stroke];
@@ -571,17 +571,17 @@ static NSString *StatusAgo(NSDate *d);
 // WhatsApp's Updates header: ⋯, the big title, "Status" with camera and pencil buttons, and the "Add status" card.
 - (void)buildHeader {
   CGFloat w = self.view.bounds.size.width;
-  UIView *box = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, 46 + 76 + 18)]; box.backgroundColor = [UIColor clearColor];
-  UILabel *st = [[UILabel alloc] initWithFrame:CGRectMake(16, 8, w - 120, 28)];
-  st.text = WAT(@"Status"); st.font = [UIFont systemFontOfSize:20 weight:UIFontWeightBold]; st.textColor = [UIColor whiteColor]; st.backgroundColor = [UIColor clearColor];
+  UIView *box = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, 56 + 64 + 20)]; box.backgroundColor = [UIColor clearColor];
+  UILabel *st = [[UILabel alloc] initWithFrame:CGRectMake(16, 20, w - 120, 24)];
+  st.text = WAT(@"Status"); st.font = [UIFont systemFontOfSize:18 weight:UIFontWeightSemibold]; st.textColor = [UIColor whiteColor]; st.backgroundColor = [UIColor clearColor];
   [box addSubview:st];
-  UIButton *cam = WASmallCircle(@"camera", CGRectMake(w - 16 - 34 - 12 - 34, 5, 34, 34), self, @selector(addFromCamera));
-  UIButton *pen = WASmallCircle(@"pencil", CGRectMake(w - 16 - 34, 5, 34, 34), self, @selector(addFromLibrary));
+  UIButton *cam = WASmallCircle(@"camera", CGRectMake(w - 16 - 30 - 12 - 30, 17, 30, 30), self, @selector(addFromCamera));
+  UIButton *pen = WASmallCircle(@"pencil", CGRectMake(w - 16 - 30, 17, 30, 30), self, @selector(addFromLibrary));
   cam.autoresizingMask = pen.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
   [box addSubview:cam]; [box addSubview:pen];
-  UIControl *card = [[UIControl alloc] initWithFrame:CGRectMake(16, 46, w - 32, 76)];
+  UIControl *card = [[UIControl alloc] initWithFrame:CGRectMake(16, 56, w - 32, 64)];
   card.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-  card.layer.backgroundColor = [WA_RGB(28, 28, 30) CGColor]; card.layer.cornerRadius = 26;
+  card.layer.backgroundColor = [WA_RGB(30, 30, 32) CGColor]; card.layer.cornerRadius = 22;
   [card addTarget:self action:@selector(cardTap) forControlEvents:UIControlEventTouchUpInside];
   [card addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(cardHold:)]];
   BOOL has = [_mine count] > 0;
@@ -589,12 +589,12 @@ static NSString *StatusAgo(NSDate *d);
   UIImage *me = [WASettings profilePhoto];
   UIImage *pic = has ? last.image : (me ? me : [WAUI avatarForName:[WASettings string:@"wa_myname" def:@"?"] size:52]);
   UIImageView *av = [[UIImageView alloc] initWithImage:StatusRing(pic, NO, !has)];
-  av.frame = CGRectMake(12, 10, 56, 56); [card addSubview:av];
-  UILabel *t = [[UILabel alloc] initWithFrame:CGRectMake(80, 16, w - 32 - 92, 22)];
-  t.text = has ? WAT(@"My status") : WAT(@"Add status"); t.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold]; t.textColor = [UIColor whiteColor]; t.backgroundColor = [UIColor clearColor];
-  UILabel *d = [[UILabel alloc] initWithFrame:CGRectMake(80, 39, w - 32 - 92, 20)];
+  av.frame = CGRectMake(10, 9, 46, 46); [card addSubview:av];
+  UILabel *t = [[UILabel alloc] initWithFrame:CGRectMake(66, 13, w - 32 - 78, 20)];
+  t.text = has ? WAT(@"My status") : WAT(@"Add status"); t.font = [UIFont systemFontOfSize:15.5f weight:UIFontWeightSemibold]; t.textColor = [UIColor whiteColor]; t.backgroundColor = [UIColor clearColor];
+  UILabel *d = [[UILabel alloc] initWithFrame:CGRectMake(66, 33, w - 32 - 78, 18)];
   d.text = has ? [NSString stringWithFormat:@"%@ \u00b7 %@", ([_mine count] == 1 ? WAT(@"1 update") : [NSString stringWithFormat:WAT(@"%lu updates"), (unsigned long)[_mine count]]), StatusAgo(last.date)] : WAT(@"Disappears after 24 hours");
-  d.font = [UIFont systemFontOfSize:15]; d.textColor = WASecondaryText(); d.backgroundColor = [UIColor clearColor];
+  d.font = [UIFont systemFontOfSize:13.5f]; d.textColor = WASecondaryText(); d.backgroundColor = [UIColor clearColor];
   t.userInteractionEnabled = d.userInteractionEnabled = av.userInteractionEnabled = NO;
   [card addSubview:t]; [card addSubview:d];
   [box addSubview:card];
@@ -633,7 +633,7 @@ static NSString *StatusAgo(NSDate *d);
 - (void)viewDidLoad {
   [super viewDidLoad];
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(rebuildStatuses) name:WAStoreChanged object:nil];   // new statuses show up while the screen is open
-  self.tableView.rowHeight = 80; self.tableView.backgroundColor = [UIColor blackColor]; self.tableView.separatorInset = UIEdgeInsetsMake(0, 84, 0, 0);
+  self.tableView.rowHeight = 72; self.tableView.backgroundColor = [UIColor blackColor]; self.tableView.separatorInset = UIEdgeInsetsMake(0, 84, 0, 0);
   self.tableView.tableFooterView = [[UIView alloc] init];
   [self buildHeader];                                                                       // the big title scrolls away: no bar
   if (@available(iOS 11.0, *)) { self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever; self.tableView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentAlways; }
@@ -710,8 +710,8 @@ static NSString *Ago(NSDate *d) {
   BOOL allSeen = YES; for (WAStatus *x in grp) if (!x.viewed) allSeen = NO;
   c.imageView.image = StatusRing(s.image, allSeen, NO);
   c.textLabel.text = [WAContacts decorate:s.name];
-  c.textLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
-  c.detailTextLabel.font = [UIFont systemFontOfSize:15];
+  c.textLabel.font = [UIFont systemFontOfSize:15.5f weight:UIFontWeightSemibold];
+  c.detailTextLabel.font = [UIFont systemFontOfSize:13.5f];
   c.textLabel.textColor = [UIColor whiteColor]; c.detailTextLabel.textColor = WASecondaryText(); c.backgroundColor = [UIColor blackColor];
   c.detailTextLabel.text = [grp count] > 1 ? [NSString stringWithFormat:WAT(@"%lu status • %@"), (unsigned long)[grp count], Ago(s.date)] : Ago(s.date);
   { UIView *sel = [[UIView alloc] init]; sel.backgroundColor = WA_RGB(44, 44, 46); c.selectedBackgroundView = sel; }
@@ -721,7 +721,7 @@ static NSString *Ago(NSDate *d) {
 - (UIView *)tableView:(UITableView *)t viewForHeaderInSection:(NSInteger)s {                      // bold section title, like "Channels" in WhatsApp
   UIView *v = [[UIView alloc] initWithFrame:CGRectMake(0, 0, t.bounds.size.width, 48)]; v.backgroundColor = [UIColor blackColor];
   UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(16, 12, t.bounds.size.width - 32, 28)];
-  l.text = WAT(@"Recent updates"); l.font = [UIFont systemFontOfSize:20 weight:UIFontWeightBold]; l.textColor = [UIColor whiteColor]; l.backgroundColor = [UIColor clearColor];
+  l.text = WAT(@"Recent updates"); l.font = [UIFont systemFontOfSize:18 weight:UIFontWeightSemibold]; l.textColor = [UIColor whiteColor]; l.backgroundColor = [UIColor clearColor];
   [v addSubview:l];
   return v;
 }

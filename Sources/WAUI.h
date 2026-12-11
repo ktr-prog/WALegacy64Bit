@@ -61,6 +61,7 @@ UIColor *WAIncomingGray(void);
 UIColor *WASecondaryText(void);
 UIView *WAGlassView(CGRect frame, CGFloat radius);
 UIButton *WAGlassButton(CGRect frame, UIImage *glyph);
+UIColor *WABrandGreen(void);
 UIImage *WAGlyph(NSString *name, CGFloat size, UIColor *color);
 UIImage *WASendGlyph(CGFloat size);
 UIImage *WAMessageBubble(UIColor *fill, BOOL right);
@@ -76,8 +77,12 @@ UIView *WATitleHeader(NSString *title, UIView *below, CGFloat width);   // a big
 void WATopShade(UIViewController *vc, BOOL show);                     // black fade under the status bar while a bar-less list scrolls
 UIButton *WATitleHeaderButton(UIView *header, NSString *title, id target, SEL action);   // green text button on the right of the big title
 void WASetTabReserve(UITabBar *tb, CGFloat r);   // (unused now: the search button always sits beside the capsule)
-// The WhatsApp (iOS 26) tab bar: a glass capsule with the tabs, a pill behind the chosen one, a round search button beside it.
-@interface WATabBar : UITabBar
+// The WhatsApp (iOS 26) tab bar, drawn by us on top of the (invisible) system bar: a glass capsule with icon + label tabs,
+// a pill behind the chosen one, a green count badge, and a round search button beside it.
+@interface WAFloatTabBar : UIView
+- (id)initWithController:(UITabBarController *)tbc titles:(NSArray *)titles icons:(NSArray *)icons;
+- (void)layoutInTabBar;      // call from the tab bar controller's viewDidLayoutSubviews
+- (void)refresh;             // selection changed
 @end
 UIImage *WATabImage(NSString *name, BOOL selected);   // white outline icon, filled when chosen (Resources/tab_*.png)
 // A round button in the top row of a tab's header: slot -1 = left, 0 = rightmost, 1 = next to it. green = filled green disc.

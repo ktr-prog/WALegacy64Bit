@@ -1045,6 +1045,7 @@ BOOL WAFlatUIKit(void) {
 
 #pragma mark - iMessage look: true black, green, glass
 
+UIColor *WABrandGreen(void) { return WA_RGB(33, 192, 99); }   // WhatsApp's own green (#21C063): buttons, badges, unread times
 UIColor *WAGreen(void) { return WA_RGB(25, 134, 56); }        // SMS green, a shade darker so white text reads well
 UIColor *WAIncomingGray(void) { return WA_RGB(38, 38, 41); }
 UIColor *WASecondaryText(void) { return WA_RGB(142, 142, 147); }
@@ -1290,52 +1291,178 @@ static BOOL WASystemOwned(UIView *v) {                                       // 
 }
 @end
 
-// The WhatsApp tab bar: a 60pt glass capsule 7pt above the bottom (as far up as the chat's input field), the tabs spread
-// evenly inside it with a soft pill behind the chosen one, and a round glass search button of the same height beside it.
-static const CGFloat kWACapH = 60;
-void WASetTabReserve(UITabBar *tb, CGFloat r) { (void)r; if (tb) WALayoutTabCapsule(tb); }
+// ---- WhatsApp's floating tab bar --------------------------------------------------------------------------------
+// Measured from WhatsApp for iOS 26: a 56pt capsule 16pt from the screen edges, a 56pt round search button 8pt beside it,
+// 24pt line icons with 11.5pt semibold labels under them, a light pill (full height minus 3pt) behind the chosen tab.
+static CGFloat kWABarH = 60;                     // 54 on 320pt-wide phones
+void WASetTabReserve(UITabBar *tb, CGFloat r) { (void)tb; (void)r; }
+void WALayoutTabCapsule(UITabBar *tb) { for (UIView *v in tb.subviews) if ([v isKindOfClass:[WAFloatTabBar class]]) [(WAFloatTabBar *)v layoutInTabBar]; }
 UIImage *WATabImage(NSString *name, BOOL selected) {
   UIImage *im = [UIImage imageNamed:selected ? [name stringByAppendingString:@"_sel"] : name];
   return [im imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
 }
-void WALayoutTabCapsule(UITabBar *tb) {
-  UIView *cap = [tb viewWithTag:7301], *fade = [tb viewWithTag:7302], *pill = [tb viewWithTag:7305], *search = [tb viewWithTag:7304];
-  if (!cap) return;
-  CGFloat w = tb.bounds.size.width, h = tb.bounds.size.height, sb = 0;
-  if (@available(iOS 11.0, *)) sb = tb.safeAreaInsets.bottom;
-  if (h < 1) h = 49 + sb;
-  CGFloat capH = MIN(kWACapH, MAX(40, h - sb - 12)), capY = h - sb - 7 - capH;
-  CGFloat capW = w - 24 - capH - 10;
-  cap.frame = CGRectMake(12, capY, capW, capH); cap.layer.cornerRadius = capH / 2;
-  search.frame = CGRectMake(w - 12 - capH, capY, capH, capH);
-  fade.frame = CGRectMake(0, capY - 14, w, h - capY + 14 + 40);
-  CAGradientLayer *g = (CAGradientLayer *)[fade.layer.sublayers firstObject];
-  [CATransaction begin]; [CATransaction setDisableActions:YES]; g.frame = fade.bounds; [CATransaction commit];
-  NSMutableArray *btns = [NSMutableArray array];
-  for (UIView *v in tb.subviews) if ([v isKindOfClass:[UIControl class]] && [NSStringFromClass([v class]) hasPrefix:@"UITabBarButton"]) [btns addObject:v];
-  [btns sortUsingComparator:^NSComparisonResult(UIView *a, UIView *b) { return a.frame.origin.x < b.frame.origin.x ? NSOrderedAscending : (a.frame.origin.x > b.frame.origin.x ? NSOrderedDescending : NSOrderedSame); }];
-  NSUInteger n = [btns count], i, sel = tb.selectedItem ? [tb.items indexOfObject:tb.selectedItem] : NSNotFound;
-  if (!n) return;
-  CGFloat iw = floorf((capW - 8) / n), bh = MIN(49, capH);
-  for (i = 0; i < n; i++) {
-    UIView *b = [btns objectAtIndex:i];
-    b.frame = CGRectMake(16 + i * iw, capY + floorf((capH - bh) / 2), iw, bh);
-  }
-  for (UITabBarItem *it in tb.items) { if (it.imageInsets.top != 0 || it.imageInsets.bottom != 0) it.imageInsets = UIEdgeInsetsZero; if (it.titlePositionAdjustment.vertical != 0) it.titlePositionAdjustment = UIOffsetMake(0, 0); }
-  if (pill) {
-    pill.hidden = (sel == NSNotFound || sel >= n);
-    if (!pill.hidden) { pill.frame = CGRectMake(16 + sel * iw - 1, capY + 4, iw + 2, capH - 8); pill.layer.cornerRadius = (capH - 8) / 2; }
-    [tb insertSubview:pill aboveSubview:cap];
-  }
-  if (search) [tb bringSubviewToFront:search];
+
+@implementation WAFloatTabBar {
+  __weak UITabBarController *_tbc;
+  NSArray *_titles, *_icons;
+  UIView *_fade, *_cap, *_pill, *_search;
+  NSMutableArray *_items, *_iconViews, *_labels;
+  UILabel *_badge; NSUInteger _badgeIndex;
+  NSUInteger _shown;
 }
-@implementation WATabBar
-- (CGSize)sizeThatFits:(CGSize)s { CGSize r = [super sizeThatFits:s]; r.height += (kWACapH + 15) - 49; return r; }   // room for the taller capsule
-- (void)layoutSubviews { [super layoutSubviews]; WALayoutTabCapsule(self); }
-- (void)setSelectedItem:(UITabBarItem *)it {
-  [super setSelectedItem:it];
+- (id)initWithController:(UITabBarController *)tbc titles:(NSArray *)titles icons:(NSArray *)icons {
+  self = [super initWithFrame:CGRectZero];
+  if (!self) return nil;
+  _tbc = tbc; _titles = titles; _icons = icons; _shown = NSNotFound; _badgeIndex = NSNotFound;
+  self.tag = 7320; self.backgroundColor = [UIColor clearColor]; self.clipsToBounds = NO;
+  _fade = [[UIView alloc] init]; _fade.userInteractionEnabled = NO;                          // content fades to black behind the bar
+  CAGradientLayer *g = [CAGradientLayer layer];
+  g.colors = [NSArray arrayWithObjects:(id)[[UIColor colorWithWhite:0 alpha:0] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.7f] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.92f] CGColor], nil];
+  g.locations = [NSArray arrayWithObjects:[NSNumber numberWithFloat:0], [NSNumber numberWithFloat:0.5f], [NSNumber numberWithFloat:1], nil];
+  [_fade.layer addSublayer:g]; [self addSubview:_fade];
+  _cap = [self glass]; [self addSubview:_cap];
+  _pill = [[UIView alloc] init]; _pill.userInteractionEnabled = NO;
+  _pill.layer.backgroundColor = [[UIColor colorWithWhite:1 alpha:0.15f] CGColor];             // layer colour: the dark-mode colour mapping leaves it alone
+  _pill.layer.borderWidth = 0.5f; _pill.layer.borderColor = [[UIColor colorWithWhite:1 alpha:0.12f] CGColor];
+  [self addSubview:_pill];
+  _items = [NSMutableArray array]; _iconViews = [NSMutableArray array]; _labels = [NSMutableArray array];
+  NSUInteger i;
+  for (i = 0; i < [titles count]; i++) {
+    UIControl *c = [[UIControl alloc] init]; c.tag = i;
+    [c addTarget:self action:@selector(tap:) forControlEvents:UIControlEventTouchUpInside];
+    [c addTarget:self action:@selector(down:) forControlEvents:UIControlEventTouchDown];
+    [c addTarget:self action:@selector(up:) forControlEvents:UIControlEventTouchUpOutside | UIControlEventTouchCancel | UIControlEventTouchUpInside];
+    UIImageView *iv = [[UIImageView alloc] init]; iv.contentMode = UIViewContentModeScaleAspectFit; iv.userInteractionEnabled = NO;
+    UILabel *l = [[UILabel alloc] init]; l.text = [titles objectAtIndex:i]; l.textAlignment = NSTextAlignmentCenter; l.userInteractionEnabled = NO;
+    l.font = [UIFont systemFontOfSize:11.5f weight:UIFontWeightSemibold]; l.textColor = [UIColor whiteColor]; l.backgroundColor = [UIColor clearColor];
+    l.adjustsFontSizeToFitWidth = YES; l.minimumScaleFactor = 0.8f;
+    [c addSubview:iv]; [c addSubview:l]; [self addSubview:c];
+    [_items addObject:c]; [_iconViews addObject:iv]; [_labels addObject:l];
+  }
+  _badge = [[UILabel alloc] init]; _badge.hidden = YES; _badge.userInteractionEnabled = NO;
+  _badge.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold]; _badge.textColor = [UIColor blackColor]; _badge.textAlignment = NSTextAlignmentCenter;
+  _badge.backgroundColor = [UIColor clearColor]; _badge.layer.backgroundColor = [WABrandGreen() CGColor]; _badge.layer.cornerRadius = 10;
+  [self addSubview:_badge];
+  UIControl *sc = [[UIControl alloc] init];
+  [sc addTarget:self action:@selector(searchTap) forControlEvents:UIControlEventTouchUpInside];
+  [sc addTarget:self action:@selector(down:) forControlEvents:UIControlEventTouchDown];
+  [sc addTarget:self action:@selector(up:) forControlEvents:UIControlEventTouchUpOutside | UIControlEventTouchCancel | UIControlEventTouchUpInside];
+  UIView *sg = [self glass]; sg.tag = 1; [sc addSubview:sg];
+  UIImageView *si = [[UIImageView alloc] initWithImage:[[UIImage imageNamed:@"search"] imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal]];
+  si.tag = 2; si.userInteractionEnabled = NO; [sc addSubview:si];
+  _search = sc; [self addSubview:sc]; [self resizeSearch];
+  [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(unread:) name:@"WAChatsUnread" object:nil];
+  return self;
+}
+- (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; }
+- (void)resizeSearch {
+  UIView *sg = [_search viewWithTag:1], *si = [_search viewWithTag:2];
+  sg.frame = CGRectMake(0, 0, kWABarH, kWABarH); sg.layer.cornerRadius = kWABarH / 2;
+  si.frame = CGRectMake((kWABarH - 26) / 2, (kWABarH - 26) / 2, 26, 26);
+}
+// dark frosted glass with a hairline rim, a little lighter than the black page (WhatsApp's bar reads as #1c1c1e-ish)
+- (UIView *)glass {
+  UIVisualEffectView *v = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
+  UIView *tint = [[UIView alloc] init]; tint.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+  tint.layer.backgroundColor = [[UIColor colorWithRed:0.16f green:0.16f blue:0.17f alpha:0.55f] CGColor];
+  [v.contentView addSubview:tint];
+  v.clipsToBounds = YES; v.userInteractionEnabled = NO;
+  v.layer.borderWidth = 0.75f; v.layer.borderColor = [[UIColor colorWithWhite:1 alpha:0.13f] CGColor];
+  return v;
+}
+- (void)layoutInTabBar {
+  UITabBar *tb = (UITabBar *)self.superview; if (!tb) return;
+  CGFloat W = tb.bounds.size.width, H = tb.bounds.size.height, sb = 0;
+  if (@available(iOS 11.0, *)) sb = tb.safeAreaInsets.bottom;
+  BOOL small = W < 370; CGFloat bh = small ? 54 : 60, m = small ? 12 : 17;
+  if (bh != kWABarH) { kWABarH = bh; [self resizeSearch]; }
+  CGFloat gap = sb > 0 ? MAX(8, sb - 9) : 8;                                    // 25pt above the screen edge on Face ID phones, 8pt on Home button phones
+  CGFloat capY = 30, top = H - gap - kWABarH - capY;                              // 30pt of fade above the capsule
+  self.frame = CGRectMake(0, top, W, H - top);
+  CGFloat capW = W - m - m - kWABarH - 7;
+  _cap.frame = CGRectMake(m, capY, capW, kWABarH); _cap.layer.cornerRadius = kWABarH / 2;
+  _search.frame = CGRectMake(W - m - kWABarH, capY, kWABarH, kWABarH);
+  _fade.frame = CGRectMake(0, 0, W, self.bounds.size.height + 40);
+  CAGradientLayer *g = (CAGradientLayer *)[_fade.layer.sublayers firstObject];
+  [CATransaction begin]; [CATransaction setDisableActions:YES]; g.frame = _fade.bounds; [CATransaction commit];
+  NSUInteger n = [_items count], i; if (!n) return;
+  CGFloat slot = (capW - 8) / n, is = small ? 24 : 26;
+  for (i = 0; i < n; i++) {
+    UIControl *c = [_items objectAtIndex:i];
+    c.frame = CGRectMake(m + 4 + i * slot, capY, slot, kWABarH);
+    [[_iconViews objectAtIndex:i] setFrame:CGRectMake(floorf((slot - is) / 2), small ? 6 : 8, is, is)];
+    UILabel *l = [_labels objectAtIndex:i]; l.font = [UIFont systemFontOfSize:small ? 11 : 12 weight:UIFontWeightSemibold];
+    l.frame = CGRectMake(2, small ? 32 : 37, slot - 4, 15);
+  }
+  [self refresh];
+  [tb bringSubviewToFront:self];
+}
+- (void)refresh {
+  NSUInteger sel = _tbc ? _tbc.selectedIndex : 0, n = [_items count], i;
+  for (i = 0; i < n; i++) [[_iconViews objectAtIndex:i] setImage:WATabImage([_icons objectAtIndex:i], i == sel)];
+  if (sel < n) {
+    UIControl *c = [_items objectAtIndex:sel];
+    CGRect pf = CGRectMake(c.frame.origin.x, c.frame.origin.y + 3, c.frame.size.width, kWABarH - 6);
+    BOOL anim = (_shown != NSNotFound && _shown != sel && self.window);
+    _pill.hidden = NO; _pill.layer.cornerRadius = (kWABarH - 6) / 2;
+    if (anim) [UIView animateWithDuration:0.38 delay:0 usingSpringWithDamping:0.75f initialSpringVelocity:0.2f options:UIViewAnimationOptionBeginFromCurrentState animations:^{ self->_pill.frame = pf; } completion:nil];
+    else _pill.frame = pf;
+    _shown = sel;
+  } else _pill.hidden = YES;
+  [self placeBadge];
+}
+- (void)placeBadge {
+  if (_badgeIndex >= [_items count] || _badge.hidden) return;
+  UIControl *c = [_items objectAtIndex:_badgeIndex];
+  CGFloat bw = MAX(20, ceilf([_badge.text sizeWithAttributes:[NSDictionary dictionaryWithObject:_badge.font forKey:NSFontAttributeName]].width) + 11);
+  _badge.frame = CGRectMake(CGRectGetMidX(c.frame) + 6, c.frame.origin.y + 2, bw, 20);
+  [self bringSubviewToFront:_badge];
+}
+- (void)unread:(NSNotification *)n {
+  UIViewController *nav = [[n userInfo] objectForKey:@"nav"];
+  NSInteger cnt = [[[n userInfo] objectForKey:@"count"] integerValue];
+  NSUInteger idx = nav ? [_tbc.viewControllers indexOfObject:nav] : NSNotFound;
+  if (idx == NSNotFound) return;
+  _badgeIndex = idx; _badge.hidden = cnt <= 0;
+  _badge.text = cnt > 99 ? @"99+" : [NSString stringWithFormat:@"%ld", (long)cnt];
+  [self placeBadge];
+}
+- (void)down:(UIControl *)c { [UIView animateWithDuration:0.12 animations:^{ c.transform = CGAffineTransformMakeScale(0.92f, 0.92f); c.alpha = 0.8f; }]; }
+- (void)up:(UIControl *)c { [UIView animateWithDuration:0.25 delay:0 usingSpringWithDamping:0.6f initialSpringVelocity:0 options:0 animations:^{ c.transform = CGAffineTransformIdentity; c.alpha = 1; } completion:nil]; }
+- (void)tap:(UIControl *)c {
+  UITabBarController *t = _tbc; if (!t) return;
+  NSUInteger i = c.tag; if (i >= [t.viewControllers count]) return;
   if (@available(iOS 10.0, *)) { UISelectionFeedbackGenerator *fb = [[UISelectionFeedbackGenerator alloc] init]; [fb selectionChanged]; }
-  [UIView animateWithDuration:0.32 delay:0 usingSpringWithDamping:0.78f initialSpringVelocity:0 options:UIViewAnimationOptionBeginFromCurrentState animations:^{ WALayoutTabCapsule(self); } completion:nil];
+  if (t.selectedIndex == i) {                                                       // tapping the open tab: back to its first screen
+    UIViewController *v = [t.viewControllers objectAtIndex:i];
+    if ([v isKindOfClass:[UINavigationController class]]) [(UINavigationController *)v popToRootViewControllerAnimated:YES];
+    return;
+  }
+  t.selectedIndex = i;
+  [self refresh];
+}
+- (void)searchTap { [[NSNotificationCenter defaultCenter] postNotificationName:@"WATabSearch" object:nil]; }
+// Touches: only the capsule and the search button take them; the fade above lets them through to the list.
+- (UIView *)hitTest:(CGPoint)p withEvent:(UIEvent *)e {
+  if (self.hidden || self.alpha < 0.01f) return nil;
+  if (!CGRectContainsPoint(CGRectInset(_cap.frame, 0, -4), p) && !CGRectContainsPoint(CGRectInset(_search.frame, -4, -4), p)) return nil;
+  UIView *h = [super hitTest:p withEvent:e];
+  return h ? h : self;
+}
+@end
+
+@interface UITabBar (WAFloat)
+- (UIView *)wa_hitTest:(CGPoint)p withEvent:(UIEvent *)e;
+@end
+@implementation UITabBar (WAFloat)
+// Our capsule reaches above the system bar on Home-button phones: let it take touches there. The system bar's own
+// (invisible) buttons never get any.
+- (UIView *)wa_hitTest:(CGPoint)p withEvent:(UIEvent *)e {
+  UIView *fb = [self viewWithTag:7320];
+  if (![fb isKindOfClass:[WAFloatTabBar class]] || self.hidden || self.alpha < 0.01f) return [self wa_hitTest:p withEvent:e];
+  UIView *h = [fb hitTest:[self convertPoint:p toView:fb] withEvent:e];
+  if (h) return h;
+  return CGRectContainsPoint(self.bounds, p) ? self : nil;
 }
 @end
 
@@ -1344,7 +1471,6 @@ void WALayoutTabCapsule(UITabBar *tb) {
 @end
 @implementation UIViewController (WADark)
 // Bars are translucent glass: table screens scroll under them, screens laid out by hand start below them.
-- (void)wa_tabSearch { [[NSNotificationCenter defaultCenter] postNotificationName:@"WATabSearch" object:nil]; }   // the round search button beside the tabs
 - (void)wa_viewDidLoad {
   [self wa_viewDidLoad];
   if ([self isKindOfClass:[UINavigationController class]]) {
@@ -1357,23 +1483,6 @@ void WALayoutTabCapsule(UITabBar *tb) {
     UITabBar *tb = ((UITabBarController *)self).tabBar;
     UIGraphicsBeginImageContextWithOptions(CGSizeMake(1, 1), NO, 1); UIImage *clear = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
     tb.translucent = YES; tb.barTintColor = nil; tb.backgroundImage = clear; tb.shadowImage = clear;
-    if (![tb viewWithTag:7301]) {
-      UIView *fade = [[UIView alloc] initWithFrame:tb.bounds]; fade.tag = 7302; fade.userInteractionEnabled = NO;   // the same black fade as behind the chat input
-      CAGradientLayer *g = [CAGradientLayer layer];
-      g.colors = [NSArray arrayWithObjects:(id)[[UIColor colorWithWhite:0 alpha:0] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.75f] CGColor], (id)[[UIColor colorWithWhite:0 alpha:0.96f] CGColor], nil];
-      g.locations = [NSArray arrayWithObjects:[NSNumber numberWithFloat:0], [NSNumber numberWithFloat:0.45f], [NSNumber numberWithFloat:1], nil];
-      [fade.layer addSublayer:g];
-      [tb insertSubview:fade atIndex:0];
-      UIView *cap = WAGlassView(CGRectMake(12, 0, tb.bounds.size.width - 24, kWACapH), kWACapH / 2);
-      cap.tag = 7301;
-      [tb insertSubview:cap aboveSubview:fade];
-      UIView *pill = [[UIView alloc] initWithFrame:CGRectZero]; pill.tag = 7305; pill.userInteractionEnabled = NO;   // behind the chosen tab
-      pill.backgroundColor = [UIColor colorWithWhite:1 alpha:0.14f]; pill.layer.borderWidth = 0.5f; pill.layer.borderColor = [[UIColor colorWithWhite:1 alpha:0.10f] CGColor];
-      [tb insertSubview:pill aboveSubview:cap];
-      UIButton *search = WAGlassButton(CGRectMake(0, 0, kWACapH, kWACapH), WAGlyph(@"search", 26, [UIColor whiteColor]));
-      search.tag = 7304; [search addTarget:self action:@selector(wa_tabSearch) forControlEvents:UIControlEventTouchUpInside];
-      [tb addSubview:search];
-    }
     WALayoutTabCapsule(tb);
   }
   if ([self isKindOfClass:[UITableViewController class]]) {
@@ -1402,6 +1511,7 @@ void WAInstallClassicLook(void) {
   WASwapInstance([UIButton class], @selector(setTitleColor:forState:), @selector(wa_setTitleColor:forState:));
   WASwapInstance([UINavigationBar class], @selector(setTintColor:), @selector(wa_setTintColor:));
   WASwapInstance([UIViewController class], @selector(viewDidLoad), @selector(wa_viewDidLoad));
+  WASwapInstance([UITabBar class], @selector(hitTest:withEvent:), @selector(wa_hitTest:withEvent:));
 
   UIColor *green = WAGreen(), *white = [UIColor whiteColor];
   UINavigationBar *nb = [UINavigationBar appearance];
@@ -1431,12 +1541,12 @@ void WAInstallClassicLook(void) {
 // The list's big title as part of its header: it scrolls away with the rows, no small bar takes its place.
 // WhatsApp's tab header: a row of round glass buttons (⋯ on the left, actions on the right), then the big bold title.
 UIView *WATitleHeader(NSString *title, UIView *below, CGFloat width) {
-  CGFloat th = 52 + 50, bh = below ? below.bounds.size.height : 0;
+  CGFloat th = 112, bh = below ? below.bounds.size.height : 0;
   UIView *v = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, th + bh)];
   v.autoresizingMask = UIViewAutoresizingFlexibleWidth; v.backgroundColor = [UIColor clearColor];   // clear: the pull-to-refresh spinner behind it stays visible
-  UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(16, 54, width - 32, 44)];
+  UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(16, 66, width - 32, 40)];
   l.autoresizingMask = UIViewAutoresizingFlexibleWidth; l.tag = 7310;
-  l.text = title; l.font = [UIFont systemFontOfSize:34 weight:UIFontWeightBold]; l.textColor = [UIColor whiteColor]; l.backgroundColor = [UIColor clearColor];
+  l.text = title; l.font = [UIFont systemFontOfSize:31 weight:UIFontWeightBold]; l.textColor = [UIColor whiteColor]; l.backgroundColor = [UIColor clearColor];
   [v addSubview:l];
   if (below) { below.frame = CGRectMake(0, th, width, bh); below.autoresizingMask = UIViewAutoresizingFlexibleWidth; [v addSubview:below]; }
   return v;
@@ -1465,11 +1575,11 @@ void WATopShade(UIViewController *vc, BOOL show) {
 }
 
 UIButton *WAHeaderCircle(UIView *header, NSString *glyph, int slot, BOOL green, id target, SEL action) {
-  CGFloat d = 44, y = 6, x = slot < 0 ? 16 : header.bounds.size.width - 16 - d - slot * (d + 10);
+  CGFloat d = 44, y = 6, x = slot < 0 ? 16 : header.bounds.size.width - 16 - d - slot * (d + 13);
   UIButton *b;
   if (green) {
     b = [UIButton buttonWithType:UIButtonTypeCustom]; b.frame = CGRectMake(x, y, d, d);
-    UIGraphicsBeginImageContextWithOptions(CGSizeMake(d, d), NO, 0); [WAGreen() setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, d, d)] fill];
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(d, d), NO, 0); [WABrandGreen() setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, d, d)] fill];
     UIImage *disc = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
     [b setBackgroundImage:disc forState:UIControlStateNormal];
     [b setImage:WAGlyph(glyph, 24, [UIColor whiteColor]) forState:UIControlStateNormal];

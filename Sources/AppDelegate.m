@@ -100,15 +100,21 @@ void WACheckForUpdate(BOOL force) {
 }
 
 // Keeps the floating tab capsule in place whenever UIKit lays the tab bar out again.
+// The system tab bar stays (it hides when a chat is pushed, sets the lists' bottom inset) but draws nothing:
+// WhatsApp's floating capsule is our own view on top of it.
 @interface WATabBarController : UITabBarController
+@property (strong, nonatomic) NSArray *waTitles, *waIcons;
 @end
-@implementation WATabBarController
-- (id)init {
-  self = [super init];
-  if (self) { @try { [self setValue:[[WATabBar alloc] init] forKey:@"tabBar"]; } @catch (NSException *e) {} }   // our taller bar: capsule + search button
-  return self;
+@implementation WATabBarController { WAFloatTabBar *_bar; }
+- (void)viewDidLayoutSubviews {
+  [super viewDidLayoutSubviews];
+  if (!_bar && [self.waTitles count]) _bar = [[WAFloatTabBar alloc] initWithController:self titles:self.waTitles icons:self.waIcons];
+  if (!_bar) return;
+  if (_bar.superview != self.tabBar) [self.tabBar addSubview:_bar];
+  [_bar layoutInTabBar];
 }
-- (void)viewDidLayoutSubviews { [super viewDidLayoutSubviews]; WALayoutTabCapsule(self.tabBar); }
+- (void)setSelectedIndex:(NSUInteger)i { [super setSelectedIndex:i]; [_bar refresh]; }
+- (void)setSelectedViewController:(UIViewController *)v { [super setSelectedViewController:v]; [_bar refresh]; }
 @end
 
 @implementation AppDelegate {
@@ -181,7 +187,7 @@ void WACheckForUpdate(BOOL force) {
 
   UINavigationController *(^mk)(UIViewController *, NSString *, NSString *) = ^UINavigationController *(UIViewController *vc, NSString *t, NSString *icon) {
     UINavigationController *n = [[UINavigationController alloc] initWithRootViewController:vc];
-    n.tabBarItem = [[UITabBarItem alloc] initWithTitle:t image:WATabImage(icon, NO) selectedImage:WATabImage(icon, YES)];
+    n.tabBarItem = [[UITabBarItem alloc] initWithTitle:nil image:nil tag:0];       // invisible: the floating bar draws the tabs
     if (@available(iOS 11.0, *)) {                                                 // every tab: the big title, like Messages
       n.navigationBar.prefersLargeTitles = YES;
       vc.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
@@ -192,6 +198,8 @@ void WACheckForUpdate(BOOL force) {
   };
   // 4 tabs as in WhatsApp: Updates, Calls, Chats, Settings (search sits beside them); the app opens on Chats.
   self.tabs = [[WATabBarController alloc] init];
+  ((WATabBarController *)self.tabs).waTitles = [NSArray arrayWithObjects:WAT(@"Updates"), WAT(@"Calls"), WAT(@"Chats"), WAT(@"Settings"), nil];
+  ((WATabBarController *)self.tabs).waIcons = [NSArray arrayWithObjects:@"tab_updates", @"tab_calls", @"tab_chats", @"tab_settings", nil];
   self.tabs.viewControllers = [NSArray arrayWithObjects:
     mk([[StatusStoriesViewController alloc] init], WAT(@"Updates"), @"tab_updates"),
     mk([[CallsViewController alloc] init], WAT(@"Calls"), @"tab_calls"),
