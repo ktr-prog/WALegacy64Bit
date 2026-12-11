@@ -110,8 +110,15 @@ void WACheckForUpdate(BOOL force) {
   [super viewDidLayoutSubviews];
   if (!_bar && [self.waTitles count]) _bar = [[WAFloatTabBar alloc] initWithController:self titles:self.waTitles icons:self.waIcons];
   if (!_bar) return;
-  if (_bar.superview != self.tabBar) [self.tabBar addSubview:_bar];
+  if (_bar.superview != self.tabBar) { [self.tabBar addSubview:_bar]; [self updateAvatar]; [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(updateAvatar) name:WAStoreChanged object:nil]; }
   [_bar layoutInTabBar];
+}
+// The "You" tab shows your own picture (or your initials).
+- (void)updateAvatar {
+  UIImage *img = [WASettings profilePhoto];
+  if (!img) img = [WAStore personPhotoForPhone:[WASettings string:@"wa_myphone" def:@""]];
+  NSString *nm = [WASettings string:@"wa_myname" def:@"?"];
+  [_bar setAvatar:img ? [WAUI scaled:img max:90] : [WAUI avatarForName:nm size:27]];
 }
 - (void)setSelectedIndex:(NSUInteger)i { [super setSelectedIndex:i]; [_bar refresh]; }
 - (void)setSelectedViewController:(UIViewController *)v { [super setSelectedViewController:v]; [_bar refresh]; }
@@ -198,14 +205,15 @@ void WACheckForUpdate(BOOL force) {
   };
   // 4 tabs as in WhatsApp: Updates, Calls, Chats, Settings (search sits beside them); the app opens on Chats.
   self.tabs = [[WATabBarController alloc] init];
-  ((WATabBarController *)self.tabs).waTitles = [NSArray arrayWithObjects:WAT(@"Updates"), WAT(@"Calls"), WAT(@"Chats"), WAT(@"Settings"), nil];
-  ((WATabBarController *)self.tabs).waIcons = [NSArray arrayWithObjects:@"tab_updates", @"tab_calls", @"tab_chats", @"tab_settings", nil];
+  ((WATabBarController *)self.tabs).waTitles = [NSArray arrayWithObjects:WAT(@"Updates"), WAT(@"Calls"), WAT(@"Communities"), WAT(@"Chats"), WAT(@"You"), nil];
+  ((WATabBarController *)self.tabs).waIcons = [NSArray arrayWithObjects:@"tab_updates", @"tab_calls", @"tab_communities", @"tab_chats", @"@avatar", nil];
   self.tabs.viewControllers = [NSArray arrayWithObjects:
     mk([[StatusStoriesViewController alloc] init], WAT(@"Updates"), @"tab_updates"),
     mk([[CallsViewController alloc] init], WAT(@"Calls"), @"tab_calls"),
+    mk([[CommunitiesViewController alloc] init], WAT(@"Communities"), @"tab_communities"),   // placeholder, as in WhatsApp's layout
     mk([[ChatsViewController alloc] init], WAT(@"Chats"), @"tab_chats"),
-    mk([[SettingsViewController alloc] init], WAT(@"Settings"), @"tab_settings"), nil];   // the profile opens from the settings
-  self.tabs.selectedIndex = 2;
+    mk([[SettingsViewController alloc] init], WAT(@"You"), @"tab_settings"), nil];   // "You": profile card + settings
+  self.tabs.selectedIndex = 3;
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(tabSearch) name:@"WATabSearch" object:nil];
 
   WAStartLog("didFinishLaunching: tabs made");

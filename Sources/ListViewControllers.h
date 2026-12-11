@@ -28,3 +28,7 @@
 
 @interface WABroadcastViewController : UITableViewController <UIAlertViewDelegate> { NSArray *_people; NSMutableSet *_sel; }
 @end
+
+// The Communities tab: a placeholder (WALegacy does not support communities yet), laid out like WhatsApp's empty screen.
+@interface CommunitiesViewController : UITableViewController
+@end

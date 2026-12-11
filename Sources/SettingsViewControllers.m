@@ -747,7 +747,7 @@ NSArray *WALatestNewsSlide(void) {
 
 - (id)init {
   self = [super initWithStyle:UITableViewStyleGrouped];
-  if (self) self.title = WAT(@"Settings");
+  if (self) self.title = WAT(@"You");
   return self;
 }
 - (void)viewDidLoad {
@@ -756,7 +756,7 @@ NSArray *WALatestNewsSlide(void) {
   if (_header) [[NSNotificationCenter defaultCenter] removeObserver:_header];
   _header = [[WAMeHeader alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width, 96)];
   _header.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-  self.tableView.tableHeaderView = WATitleHeader(WAT(@"Settings"), _header, self.view.bounds.size.width);   // big title + the profile card, like WhatsApp
+  self.tableView.tableHeaderView = WATitleHeader(WAT(@"You"), _header, self.view.bounds.size.width);   // big title + the profile card, like WhatsApp
   if (@available(iOS 11.0, *)) { self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever; self.tableView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentAlways; }
   [WAUI darkOverscrollFor:self.tableView];
   [[NSNotificationCenter defaultCenter] addObserver:_header selector:@selector(reload) name:WAStoreChanged object:nil];

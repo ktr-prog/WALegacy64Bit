@@ -83,7 +83,10 @@ void WASetTabReserve(UITabBar *tb, CGFloat r);   // (unused now: the search butt
 - (id)initWithController:(UITabBarController *)tbc titles:(NSArray *)titles icons:(NSArray *)icons;
 - (void)layoutInTabBar;      // call from the tab bar controller's viewDidLayoutSubviews
 - (void)refresh;             // selection changed
+- (void)setAvatar:(UIImage *)img;   // the "You" tab shows your photo (icon name @"@avatar")
 @end
+// WhatsApp's long-press menu: an optional preview card (e.g. the chat) and under it a glass list with icons (image names).
+void WAShowContextMenu(UIView *host, UIView *preview, NSArray *titles, NSArray *icons, NSInteger destructive, void (^pick)(NSInteger index));
 UIImage *WATabImage(NSString *name, BOOL selected);   // white outline icon, filled when chosen (Resources/tab_*.png)
 // A round button in the top row of a tab's header: slot -1 = left, 0 = rightmost, 1 = next to it. green = filled green disc.
 UIButton *WAHeaderCircle(UIView *header, NSString *glyph, int slot, BOOL green, id target, SEL action);
