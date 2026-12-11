@@ -1391,7 +1391,10 @@ static const CGFloat kWACenters5[5] = {0.122f, 0.2896f, 0.510f, 0.7127f, 0.877f}
   CGFloat gap = sb > 0 ? MAX(8, sb - 18.5f) : 6;                                  // 15.5pt above the screen edge on Face ID phones
   CGFloat capY = 30, top = H - gap - bh - capY;                                   // 30pt of fade above the capsule
   self.frame = CGRectMake(0, top, W, H - top);
-  CGFloat capW = W - 2 * m;
+  // WhatsApp's capsule hugs its tabs: 69.8pt per tab (349pt for five, 5.7 x its height), centred on the screen
+  NSUInteger nt = MAX((NSUInteger)1, [_items count]);
+  CGFloat capW = MIN(W - 2 * m, 69.8f * nt);
+  m = floorf((W - capW) / 2);
   _cap.frame = CGRectMake(m, capY, capW, bh); _cap.layer.cornerRadius = bh / 2;
   [self layoutGlass:_cap];
   _fade.frame = CGRectMake(0, 0, W, self.bounds.size.height + 40);
