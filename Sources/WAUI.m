@@ -1358,22 +1358,26 @@ static const CGFloat kWACenters5[5] = {0.122f, 0.2896f, 0.510f, 0.7127f, 0.877f}
 // Sampled row by row from WhatsApp's bar: the fill is #252525, a touch lighter near the top and bottom edges; the rim is
 // a thin specular line that is bright along the top and bottom (#5B5B5B) and fades out towards the round ends.
 - (UIView *)glass {
-  UIView *v = [[UIView alloc] init]; v.userInteractionEnabled = NO; v.clipsToBounds = YES;
-  CAGradientLayer *g = [CAGradientLayer layer]; g.name = @"fill";
+  // frosted: the list blurs behind it, tinted with WhatsApp's sampled greys (78% so the frost shows)
+  UIVisualEffectView *v = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
+  v.userInteractionEnabled = NO; v.clipsToBounds = YES;
+  CAGradientLayer *g = [CAGradientLayer layer]; g.name = @"fill"; g.opacity = 0.78f;
   int lv[11] = {48, 45, 41, 39, 35, 37, 40, 41, 45, 49, 55}; float at[11] = {0, 0.03f, 0.045f, 0.07f, 0.13f, 0.5f, 0.92f, 0.95f, 0.97f, 0.985f, 1};
   NSMutableArray *cs = [NSMutableArray array], *ls = [NSMutableArray array]; int i;
   for (i = 0; i < 11; i++) { [cs addObject:(id)[WA_RGB(lv[i], lv[i], lv[i]) CGColor]]; [ls addObject:[NSNumber numberWithFloat:at[i]]]; }
-  g.colors = cs; g.locations = ls; [v.layer addSublayer:g];
+  g.colors = cs; g.locations = ls; [v.contentView.layer addSublayer:g];
   CAGradientLayer *rim = [CAGradientLayer layer]; rim.name = @"rim";
   rim.colors = [NSArray arrayWithObjects:(id)[[UIColor colorWithWhite:1 alpha:0.24f] CGColor], (id)[[UIColor colorWithWhite:1 alpha:0.03f] CGColor], (id)[[UIColor colorWithWhite:1 alpha:0.0f] CGColor], (id)[[UIColor colorWithWhite:1 alpha:0.03f] CGColor], (id)[[UIColor colorWithWhite:1 alpha:0.21f] CGColor], nil];
   rim.locations = [NSArray arrayWithObjects:[NSNumber numberWithFloat:0], [NSNumber numberWithFloat:0.25f], [NSNumber numberWithFloat:0.5f], [NSNumber numberWithFloat:0.75f], [NSNumber numberWithFloat:1], nil];
   CAShapeLayer *line = [CAShapeLayer layer]; line.fillColor = [[UIColor clearColor] CGColor]; line.strokeColor = [[UIColor whiteColor] CGColor]; line.lineWidth = 1.2f;
-  rim.mask = line; [v.layer addSublayer:rim];
+  rim.mask = line; [v.contentView.layer addSublayer:rim];
   return v;
 }
 - (void)layoutGlass:(UIView *)v {
   [CATransaction begin]; [CATransaction setDisableActions:YES];
-  for (CALayer *l in v.layer.sublayers) {
+  CALayer *host = [v isKindOfClass:[UIVisualEffectView class]] ? ((UIVisualEffectView *)v).contentView.layer : v.layer;
+  for (CALayer *l in host.sublayers) {
+    if (![l.name isEqualToString:@"fill"] && ![l.name isEqualToString:@"rim"]) continue;
     l.frame = v.bounds;
     if ([l.name isEqualToString:@"rim"]) {
       CAShapeLayer *line = (CAShapeLayer *)l.mask; line.frame = v.bounds;
@@ -1401,7 +1405,8 @@ static const CGFloat kWACenters5[5] = {0.122f, 0.2896f, 0.510f, 0.7127f, 0.877f}
   [CATransaction begin]; [CATransaction setDisableActions:YES]; g.frame = _fade.bounds; [CATransaction commit];
   NSUInteger n = [_items count], i; if (!n) return;
   CGFloat cx[8];
-  for (i = 0; i < n && i < 8; i++) cx[i] = m + capW * (n == 5 ? kWACenters5[i] : (i + 0.5f) / n);
+  // first and last tab sit as far in as WhatsApp's (12.2% and 87.7% of the capsule), the others evenly between
+  for (i = 0; i < n && i < 8; i++) cx[i] = m + capW * (n == 5 ? kWACenters5[i] : (n == 1 ? 0.5f : 0.122f + (0.877f - 0.122f) * i / (n - 1)));
   for (i = 0; i < n && i < 8; i++) {
     CGFloat l = i == 0 ? m : (cx[i - 1] + cx[i]) / 2, r = i == n - 1 ? m + capW : (cx[i] + cx[i + 1]) / 2;
     UIControl *c = [_items objectAtIndex:i];
