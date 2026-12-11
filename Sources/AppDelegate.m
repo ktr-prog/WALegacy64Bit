@@ -205,15 +205,14 @@ void WACheckForUpdate(BOOL force) {
   };
   // 4 tabs as in WhatsApp: Updates, Calls, Chats, Settings (search sits beside them); the app opens on Chats.
   self.tabs = [[WATabBarController alloc] init];
-  ((WATabBarController *)self.tabs).waTitles = [NSArray arrayWithObjects:WAT(@"Updates"), WAT(@"Calls"), WAT(@"Communities"), WAT(@"Chats"), WAT(@"You"), nil];
-  ((WATabBarController *)self.tabs).waIcons = [NSArray arrayWithObjects:@"tab_updates", @"tab_calls", @"tab_communities", @"tab_chats", @"@avatar", nil];
+  ((WATabBarController *)self.tabs).waTitles = [NSArray arrayWithObjects:WAT(@"Updates"), WAT(@"Calls"), WAT(@"Chats"), WAT(@"You"), nil];
+  ((WATabBarController *)self.tabs).waIcons = [NSArray arrayWithObjects:@"tab_updates", @"tab_calls", @"tab_chats", @"@avatar", nil];
   self.tabs.viewControllers = [NSArray arrayWithObjects:
     mk([[StatusStoriesViewController alloc] init], WAT(@"Updates"), @"tab_updates"),
     mk([[CallsViewController alloc] init], WAT(@"Calls"), @"tab_calls"),
-    mk([[CommunitiesViewController alloc] init], WAT(@"Communities"), @"tab_communities"),   // placeholder, as in WhatsApp's layout
     mk([[ChatsViewController alloc] init], WAT(@"Chats"), @"tab_chats"),
     mk([[SettingsViewController alloc] init], WAT(@"You"), @"tab_settings"), nil];   // "You": profile card + settings
-  self.tabs.selectedIndex = 3;
+  self.tabs.selectedIndex = 2;
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(tabSearch) name:@"WATabSearch" object:nil];
 
   WAStartLog("didFinishLaunching: tabs made");

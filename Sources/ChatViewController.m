@@ -1827,6 +1827,28 @@ static NSString *Snippet(WAMessage *m) {
     [self dismissViewControllerAnimated:YES completion:send];
   }
 }
+// The long-press preview in the chat list: the real chat, laid out off-screen at the given size and photographed
+// (drawViewHierarchy, so the glass header and input row look as they do on screen). Nothing is marked read.
++ (UIImage *)peekImageForChat:(WAChat *)chat size:(CGSize)sz inView:(UIView *)host {
+  if (!chat || !host || sz.width < 10 || sz.height < 10) return nil;
+  ChatViewController *vc = [[ChatViewController alloc] initWithChat:chat];
+  UIView *v = vc.view;
+  v.frame = CGRectMake(-sz.width - 40, 0, sz.width, sz.height);
+  [host addSubview:v];
+  UIImage *img = nil;
+  @try {
+    [vc rebuildItems]; [vc updateHeader]; [vc layoutChat];
+    [vc->_table reloadData]; [vc->_table layoutIfNeeded];
+    [vc scrollBottom:NO]; [vc->_table layoutIfNeeded];
+    UIGraphicsBeginImageContextWithOptions(sz, YES, 0);
+    [v drawViewHierarchyInRect:CGRectMake(0, 0, sz.width, sz.height) afterScreenUpdates:YES];
+    img = UIGraphicsGetImageFromCurrentImageContext();
+    UIGraphicsEndImageContext();
+  } @catch (NSException *e) { img = nil; }
+  [v removeFromSuperview];
+  [[NSNotificationCenter defaultCenter] removeObserver:vc];
+  return img;
+}
 // A photo taken with the Chats list's camera button, sent once the chat is open.
 - (void)sendImageNow:(UIImage *)raw {
   if (!raw) return;

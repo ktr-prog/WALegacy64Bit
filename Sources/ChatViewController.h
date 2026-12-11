@@ -3,5 +3,6 @@
 
 @interface ChatViewController : UIViewController
 - (id)initWithChat:(WAChat *)chat;
-- (void)sendImageNow:(UIImage *)img;    // send a photo into this chat (the list's camera button)
+- (void)sendImageNow:(UIImage *)img;
++ (UIImage *)peekImageForChat:(WAChat *)chat size:(CGSize)size inView:(UIView *)host;   // the long-press preview    // send a photo into this chat (the list's camera button)
 @end

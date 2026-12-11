@@ -575,10 +575,6 @@ static NSString *StatusAgo(NSDate *d);
   UILabel *st = [[UILabel alloc] initWithFrame:CGRectMake(16, 20, w - 120, 24)];
   st.text = WAT(@"Status"); st.font = [UIFont systemFontOfSize:18 weight:UIFontWeightSemibold]; st.textColor = [UIColor whiteColor]; st.backgroundColor = [UIColor clearColor];
   [box addSubview:st];
-  UIButton *cam = WASmallCircle(@"camera", CGRectMake(w - 16 - 30 - 12 - 30, 17, 30, 30), self, @selector(addFromCamera));
-  UIButton *pen = WASmallCircle(@"pencil", CGRectMake(w - 16 - 30, 17, 30, 30), self, @selector(addFromLibrary));
-  cam.autoresizingMask = pen.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
-  [box addSubview:cam]; [box addSubview:pen];
   UIControl *card = [[UIControl alloc] initWithFrame:CGRectMake(16, 56, w - 32, 64)];
   card.autoresizingMask = UIViewAutoresizingFlexibleWidth;
   card.layer.backgroundColor = [WA_RGB(30, 30, 32) CGColor]; card.layer.cornerRadius = 22;
@@ -700,7 +696,7 @@ static NSString *Ago(NSDate *d) {
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return 1; }
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return [_others count]; }
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s {
-  return ![_others count] ? WAT(@"Gli status dei tuoi contatti compariranno qui quando li pubblicano (24 ore).") : nil;
+  return nil;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {

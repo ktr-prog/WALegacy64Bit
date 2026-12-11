@@ -658,6 +658,10 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 }
 // The card above the menu: the chat's name, its last messages as small bubbles, and an input bar (like WhatsApp's peek).
 - (UIView *)peekForChat:(WAChat *)c {
+  { UIView *host = self.tabBarController.view ? self.tabBarController.view : self.view;      // the real chat, scaled down like WhatsApp's preview
+    CGFloat vw = host.bounds.size.width; CGSize vs = CGSizeMake(vw, roundf(vw * 343.0f / 237.0f));
+    UIImage *shot = [ChatViewController peekImageForChat:c size:vs inView:host];
+    if (shot) { UIImageView *iv = [[UIImageView alloc] initWithImage:shot]; iv.frame = CGRectMake(0, 0, 237, 343); iv.contentMode = UIViewContentModeScaleAspectFill; iv.clipsToBounds = YES; iv.backgroundColor = [UIColor blackColor]; return iv; } }
   CGFloat W = 237, H = 343;
   UIView *v = [[UIView alloc] initWithFrame:CGRectMake(0, 0, W, H)];
   v.layer.backgroundColor = [[UIColor blackColor] CGColor];

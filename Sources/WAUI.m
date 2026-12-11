@@ -1479,8 +1479,9 @@ void WAShowContextMenu(UIView *host, UIView *preview, NSArray *titles, NSArray *
   o.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight; o.pick = pick;
   [o addTarget:o action:@selector(close) forControlEvents:UIControlEventTouchUpInside];
   UIVisualEffectView *dim = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
-  dim.frame = o.bounds; dim.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight; dim.userInteractionEnabled = NO; dim.alpha = 0.85f;
+  dim.frame = o.bounds; dim.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight; dim.userInteractionEnabled = NO; dim.alpha = 0.45f;
   [o addSubview:dim];
+  { UIView *sh = [[UIView alloc] initWithFrame:o.bounds]; sh.autoresizingMask = dim.autoresizingMask; sh.userInteractionEnabled = NO; sh.layer.backgroundColor = [[UIColor colorWithWhite:0 alpha:0.45f] CGColor]; [o addSubview:sh]; }
   CGFloat mw = 237, rh = 40, pad = 8.8f, mh = pad * 2 + rh * [titles count];
   CGFloat top = 20, bot = 0;
   if (@available(iOS 11.0, *)) { top = MAX(20, host.safeAreaInsets.top); bot = host.safeAreaInsets.bottom; }
@@ -1510,6 +1511,7 @@ void WAShowContextMenu(UIView *host, UIView *preview, NSArray *titles, NSArray *
   if (preview && ph < 120) { preview = nil; my = MAX(top + 8, host.bounds.size.height - bot - 16 - mh); }
   if (preview) {
     preview.frame = CGRectMake(x, py, mw, ph); preview.layer.cornerRadius = 22; preview.clipsToBounds = YES; preview.userInteractionEnabled = NO;
+    preview.layer.borderWidth = 0.6f; preview.layer.borderColor = [[UIColor colorWithWhite:1 alpha:0.12f] CGColor];
     [o addSubview:preview];
   }
   menu.frame = CGRectMake(x, my, mw, mh);
@@ -1612,11 +1614,11 @@ void WAInstallClassicLook(void) {
 // WhatsApp's tab header: a row of round glass buttons (⋯ on the left, actions on the right), then the big bold title.
 UIView *WATitleHeader(NSString *title, UIView *below, CGFloat width) {
   // WhatsApp (iOS 26), measured: 42pt round buttons at the very top, the 30.5pt bold title on a baseline 86pt down
-  CGFloat th = 96, bh = below ? below.bounds.size.height : 0;
+  CGFloat th = 104, bh = below ? below.bounds.size.height : 0;          // (everything 8pt lower than measured: clear of the status bar fade)
   UIView *v = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, th + bh)];
   v.autoresizingMask = UIViewAutoresizingFlexibleWidth; v.backgroundColor = [UIColor clearColor];   // clear: the pull-to-refresh spinner behind it stays visible
   UIFont *tf = [UIFont systemFontOfSize:30.5f weight:UIFontWeightBold];
-  UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(18, roundf(86.3f - tf.ascender), width - 36, ceilf(tf.lineHeight))];
+  UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(18, roundf(94.3f - tf.ascender), width - 36, ceilf(tf.lineHeight))];
   l.autoresizingMask = UIViewAutoresizingFlexibleWidth; l.tag = 7310;
   l.text = title; l.font = tf; l.textColor = [UIColor whiteColor]; l.backgroundColor = [UIColor clearColor];
   [v addSubview:l];
@@ -1638,16 +1640,16 @@ void WATopShade(UIViewController *vc, BOOL show) {
     [host addSubview:s];
   }
   if (!s) return;
-  s.frame = CGRectMake(0, 0, host.bounds.size.width, top + 14);
+  s.frame = CGRectMake(0, 0, host.bounds.size.width, top + 6);                  // a short fade: the round buttons stay clear of it
   CAGradientLayer *g = (CAGradientLayer *)[s.layer.sublayers firstObject];
-  g.locations = [NSArray arrayWithObjects:[NSNumber numberWithFloat:0], [NSNumber numberWithFloat:top / (top + 14)], [NSNumber numberWithFloat:1], nil];
+  g.locations = [NSArray arrayWithObjects:[NSNumber numberWithFloat:0], [NSNumber numberWithFloat:top / (top + 6)], [NSNumber numberWithFloat:1], nil];
   [CATransaction begin]; [CATransaction setDisableActions:YES]; g.frame = s.bounds; [CATransaction commit];
   [host bringSubviewToFront:s];
   s.alpha = show ? 1 : 0;
 }
 
 UIButton *WAHeaderCircle(UIView *header, NSString *glyph, int slot, BOOL green, id target, SEL action) {
-  CGFloat d = 42, y = 0, x = slot < 0 ? 18 : header.bounds.size.width - 18 - d - slot * 53.5f;   // WhatsApp: 42pt, 18pt in, centres 53.5pt apart
+  CGFloat d = 42, y = 8, x = slot < 0 ? 18 : header.bounds.size.width - 18 - d - slot * 53.5f;   // WhatsApp: 42pt, 18pt in, centres 53.5pt apart
   UIButton *b;
   if (green) {
     b = [UIButton buttonWithType:UIButtonTypeCustom]; b.frame = CGRectMake(x, y, d, d);
