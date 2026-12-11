@@ -1355,13 +1355,33 @@ static const CGFloat kWACenters5[5] = {0.122f, 0.2896f, 0.510f, 0.7127f, 0.877f}
 - (void)setAvatar:(UIImage *)img { _avatar = img; [self refresh]; }
 // The bar as in WhatsApp's dark mode (sampled): a solid #252525 capsule, a little lighter at the bottom, with a 1.5pt
 // #333 rim; the chosen tab sits in a near-black (#0E0E0E) pill.
+// Sampled row by row from WhatsApp's bar: the fill is #252525, a touch lighter near the top and bottom edges; the rim is
+// a thin specular line that is bright along the top and bottom (#5B5B5B) and fades out towards the round ends.
 - (UIView *)glass {
   UIView *v = [[UIView alloc] init]; v.userInteractionEnabled = NO; v.clipsToBounds = YES;
-  CAGradientLayer *g = [CAGradientLayer layer];
-  g.colors = [NSArray arrayWithObjects:(id)[WA_RGB(36, 36, 36) CGColor], (id)[WA_RGB(40, 40, 40) CGColor], nil];
-  g.name = @"fill"; [v.layer addSublayer:g];
-  v.layer.borderWidth = 1.5f; v.layer.borderColor = [WA_RGB(51, 51, 51) CGColor];
+  CAGradientLayer *g = [CAGradientLayer layer]; g.name = @"fill";
+  int lv[11] = {48, 45, 41, 39, 35, 37, 40, 41, 45, 49, 55}; float at[11] = {0, 0.03f, 0.045f, 0.07f, 0.13f, 0.5f, 0.92f, 0.95f, 0.97f, 0.985f, 1};
+  NSMutableArray *cs = [NSMutableArray array], *ls = [NSMutableArray array]; int i;
+  for (i = 0; i < 11; i++) { [cs addObject:(id)[WA_RGB(lv[i], lv[i], lv[i]) CGColor]]; [ls addObject:[NSNumber numberWithFloat:at[i]]]; }
+  g.colors = cs; g.locations = ls; [v.layer addSublayer:g];
+  CAGradientLayer *rim = [CAGradientLayer layer]; rim.name = @"rim";
+  rim.colors = [NSArray arrayWithObjects:(id)[[UIColor colorWithWhite:1 alpha:0.36f] CGColor], (id)[[UIColor colorWithWhite:1 alpha:0.05f] CGColor], (id)[[UIColor colorWithWhite:1 alpha:0.0f] CGColor], (id)[[UIColor colorWithWhite:1 alpha:0.05f] CGColor], (id)[[UIColor colorWithWhite:1 alpha:0.32f] CGColor], nil];
+  rim.locations = [NSArray arrayWithObjects:[NSNumber numberWithFloat:0], [NSNumber numberWithFloat:0.25f], [NSNumber numberWithFloat:0.5f], [NSNumber numberWithFloat:0.75f], [NSNumber numberWithFloat:1], nil];
+  CAShapeLayer *line = [CAShapeLayer layer]; line.fillColor = [[UIColor clearColor] CGColor]; line.strokeColor = [[UIColor whiteColor] CGColor]; line.lineWidth = 1.2f;
+  rim.mask = line; [v.layer addSublayer:rim];
   return v;
+}
+- (void)layoutGlass:(UIView *)v {
+  [CATransaction begin]; [CATransaction setDisableActions:YES];
+  for (CALayer *l in v.layer.sublayers) {
+    l.frame = v.bounds;
+    if ([l.name isEqualToString:@"rim"]) {
+      CAShapeLayer *line = (CAShapeLayer *)l.mask; line.frame = v.bounds;
+      CGFloat r = v.bounds.size.height / 2;
+      line.path = [[UIBezierPath bezierPathWithRoundedRect:CGRectInset(v.bounds, 0.6f, 0.6f) cornerRadius:r - 0.6f] CGPath];
+    }
+  }
+  [CATransaction commit];
 }
 - (void)layoutInTabBar {
   UITabBar *tb = (UITabBar *)self.superview; if (!tb) return;
@@ -1373,7 +1393,7 @@ static const CGFloat kWACenters5[5] = {0.122f, 0.2896f, 0.510f, 0.7127f, 0.877f}
   self.frame = CGRectMake(0, top, W, H - top);
   CGFloat capW = W - 2 * m;
   _cap.frame = CGRectMake(m, capY, capW, bh); _cap.layer.cornerRadius = bh / 2;
-  for (CALayer *l in _cap.layer.sublayers) if ([l.name isEqualToString:@"fill"]) { [CATransaction begin]; [CATransaction setDisableActions:YES]; l.frame = _cap.bounds; [CATransaction commit]; }
+  [self layoutGlass:_cap];
   _fade.frame = CGRectMake(0, 0, W, self.bounds.size.height + 40);
   CAGradientLayer *g = (CAGradientLayer *)[_fade.layer.sublayers firstObject];
   [CATransaction begin]; [CATransaction setDisableActions:YES]; g.frame = _fade.bounds; [CATransaction commit];
