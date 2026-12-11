@@ -92,7 +92,12 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
       [pv appendAttributedString:[NSAttributedString attributedStringWithAttachment:ta]];
       [pv appendAttributedString:[[NSAttributedString alloc] initWithString:@" " attributes:[NSDictionary dictionaryWithObject:pf forKey:NSFontAttributeName]]];
     }
-    { NSString *pt = _preview.text ? _preview.text : @"";
+    if ([ch.draft length]) {                                                                         // WhatsApp: "Draft:" in green, then the typed text
+      pv = [[NSMutableAttributedString alloc] initWithString:WAT(@"Draft: ") attributes:[NSDictionary dictionaryWithObjectsAndKeys:[UIFont systemFontOfSize:pf.pointSize weight:UIFontWeightMedium], NSFontAttributeName, WABrandGreen(), NSForegroundColorAttributeName, nil]];
+      NSString *dt = [[ch.draft stringByReplacingOccurrencesOfString:@"\n" withString:@" "] stringByReplacingOccurrencesOfString:@"\r" withString:@" "];
+      NSAttributedString *ea = [WAUI emojiAttributed:dt font:pf color:WASecondaryText()];
+      [pv appendAttributedString:ea ? ea : [[NSAttributedString alloc] initWithString:dt attributes:[NSDictionary dictionaryWithObjectsAndKeys:pf, NSFontAttributeName, WASecondaryText(), NSForegroundColorAttributeName, nil]]];
+    } else { NSString *pt = _preview.text ? _preview.text : @"";
       NSAttributedString *ea = [WAUI emojiAttributed:pt font:pf color:WASecondaryText()];          // emoji newer than iOS 12: pictures here too
       [pv appendAttributedString:ea ? ea : [[NSAttributedString alloc] initWithString:pt attributes:[NSDictionary dictionaryWithObjectsAndKeys:pf, NSFontAttributeName, WASecondaryText(), NSForegroundColorAttributeName, nil]]]; }
     NSMutableParagraphStyle *ps = [[NSMutableParagraphStyle alloc] init]; ps.lineBreakMode = NSLineBreakByTruncatingTail; ps.lineSpacing = 1.7f;
@@ -277,8 +282,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   self.title = WAT(@"Chats");                                                  // big title over the list, like Messages
   if (@available(iOS 11.0, *)) { self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever; self.tableView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentAlways; }   // the title lives in the list itself
   self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;   // drag the list down: the search keyboard follows and closes
-  { UIRefreshControl *rc = [[UIRefreshControl alloc] init]; rc.tintColor = [UIColor whiteColor];   // pull down: reconnect and fetch what was missed, with a spinner
-    [rc addTarget:self action:@selector(pullRefresh:) forControlEvents:UIControlEventValueChanged]; self.refreshControl = rc; }
+  // no pull-to-refresh (removed on request): the connection catches up on its own
 
   UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(longPress:)];
   lp.minimumPressDuration = 0.6;

@@ -58,27 +58,6 @@ jobs:
         run: |
           export PATH="$THEOS/toolchain/linux/iphone/bin:$PATH"
           make clean stage FINALPACKAGE=1 messages=yes
-          # the deb by hand: Theos's packaging step wants plistutil, whose library this runner lacks
-          stage=.theos/_
-          version=$(grep '^Version:' control | cut -d' ' -f2)
-          rm -rf "$stage/DEBIAN" && mkdir -p "$stage/DEBIAN" packages
-          grep -v -i -E '^(version|architecture):' control > "$stage/DEBIAN/control"
-          printf 'Architecture: iphoneos-arm\nVersion: %s\n' "$version" >> "$stage/DEBIAN/control"
-          fakeroot dpkg-deb -Zxz -b "$stage" "packages/com.andylabs.walegacy_${version}_iphoneos-arm.deb"
-
-      - name: Build the background service (jailbreak)
-        run: |
-          export PATH="$THEOS/toolchain/linux/iphone/bin:$PATH"
-          cd Daemon
-          make clean stage FINALPACKAGE=1 messages=yes
-          stage=.theos/_
-          cp -R layout/. "$stage/"
-          chmod 755 "$stage/DEBIAN/postinst" "$stage/DEBIAN/prerm"
-          version=$(grep '^Version:' control | cut -d' ' -f2)
-          grep -v -i -E '^(version|architecture):' control > "$stage/DEBIAN/control"
-          printf 'Architecture: iphoneos-arm\nVersion: %s\n' "$version" >> "$stage/DEBIAN/control"
-          mkdir -p ../packages
-          fakeroot dpkg-deb -Zxz -b "$stage" "../packages/com.andylegacylabs.walegacyd_${version}_iphoneos-arm.deb"
 
       - name: Make the IPA
         run: |
@@ -87,14 +66,9 @@ jobs:
           version=$(grep '^Version:' control | cut -d' ' -f2)
           rm -rf ipa && mkdir -p ipa/Payload
           cp -R "$app" ipa/Payload/
-          # the IPA without the jailbreak entitlements of the deb (platform-application, no container): a sideloaded
-          # or AppSync install is an ordinary app in its own container
+          # a sideloaded or AppSync install is an ordinary app in its own container
           "$THEOS/toolchain/linux/iphone/bin/ldid" -S "ipa/Payload/WALegacy.app/WALegacy"
-          # the symbols, to read the backtraces of Documents/startup.log
-          dsym=$(find .theos/obj -name '*.dSYM' -type d | head -1)
-          [ -n "$dsym" ] && (cd "$(dirname "$dsym")" && zip -qr9 "$GITHUB_WORKSPACE/ipa/WALegacy.dSYM.zip" "$(basename "$dsym")")
           (cd ipa && zip -qr9 "WALegacy-$version-iOS12.ipa" Payload)
-          cp packages/*.deb ipa/ 2>/dev/null || true
           # what the binary is: arm64 only, minimum iOS 12
           "$THEOS/toolchain/linux/iphone/bin/otool" -l "ipa/Payload/WALegacy.app/WALegacy" | grep -A4 -E 'LC_BUILD_VERSION|LC_VERSION_MIN' || true
           file "ipa/Payload/WALegacy.app/WALegacy"
@@ -120,11 +94,9 @@ jobs:
           name: WALegacy-iOS12
           path: |
             ipa/*.ipa
-            ipa/*.deb
-            ipa/*.dSYM.zip
           if-no-files-found: error
 
-      # a published release gets the IPA and the deb; a pushed tag v... makes the release first
+      # a published release gets the IPA; a pushed tag v... makes the release first
       - name: Release
         if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/')
         env:
@@ -134,4 +106,4 @@ jobs:
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "WALegacy $GITHUB_REF_NAME" \
               --notes-file .github/release-notes.md
           fi
-          gh release upload "$GITHUB_REF_NAME" ipa/*.ipa ipa/*.deb --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$GITHUB_REF_NAME" ipa/*.ipa --repo "$GITHUB_REPOSITORY" --clobber

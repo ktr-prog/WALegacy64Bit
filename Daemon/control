@@ -1,9 +1,0 @@
-Package: com.andylegacylabs.walegacyd
-Name: WALegacy Background Service
-Version: 1.0.0
-Architecture: iphoneos-arm
-Description: Keeps WALegacy running in the background so message notifications arrive even after the app was closed. Jailbreak only.
-Maintainer: ktr-prog
-Author: AndyOldTech (original), ktr-prog (iOS 12 port)
-Section: System
-Depends: firmware (>= 12.0)

@@ -618,9 +618,9 @@ static NSString *StatusAgo(NSDate *d);
   UIView *host = self.tabBarController.view ? self.tabBarController.view : self.view;
   CGRect a = [host convertRect:sender.frame fromView:sender.superview];
   __weak StatusStoriesViewController *ws = self;
-  WAShowGlassMenu(host, a, [NSArray arrayWithObjects:WAT(@"Refresh"), WAT(@"Add status"), nil], ^(NSInteger i) {
+  WAShowGlassMenu(host, a, [NSArray arrayWithObjects:WAT(@"Add status"), WAT(@"Choose from library"), nil], ^(NSInteger i) {
     StatusStoriesViewController *ss = ws; if (!ss) return;
-    if (i == 0) { [ss.refreshControl beginRefreshing]; [ss pullRefresh:ss.refreshControl]; } else [ss addFromCamera];
+    if (i == 0) [ss addFromCamera]; else [ss addFromLibrary];
   });
 }
 - (void)addFromCamera { [self pickFrom:[UIImagePickerController isSourceTypeAvailable:UIImagePickerControllerSourceTypeCamera] ? UIImagePickerControllerSourceTypeCamera : UIImagePickerControllerSourceTypePhotoLibrary]; }
@@ -633,11 +633,7 @@ static NSString *StatusAgo(NSDate *d);
   self.tableView.tableFooterView = [[UIView alloc] init];
   [self buildHeader];                                                                       // the big title scrolls away: no bar
   if (@available(iOS 11.0, *)) { self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever; self.tableView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentAlways; }
-  if ([UIRefreshControl class]) {                               // pull down: reconnect, fetch what the server kept for us, refresh the list
-    UIRefreshControl *rc = [[UIRefreshControl alloc] init]; rc.tintColor = [UIColor whiteColor];   // white spinner: visible on black
-    [rc addTarget:self action:@selector(pullRefresh:) forControlEvents:UIControlEventValueChanged];
-    self.refreshControl = rc;
-  }
+  // no pull-to-refresh (removed on request)
 }
 - (void)pullRefresh:(UIRefreshControl *)rc {
   WAPairing *p = [WAPairing live];
@@ -707,6 +703,7 @@ static NSString *Ago(NSDate *d) {
   c.imageView.image = StatusRing(s.image, allSeen, NO);
   c.textLabel.text = [WAContacts decorate:s.name];
   c.textLabel.font = [UIFont systemFontOfSize:15.5f weight:UIFontWeightSemibold];
+  { NSAttributedString *na = [WAUI emojiAttributed:c.textLabel.text font:c.textLabel.font color:[UIColor whiteColor]]; if (na) c.textLabel.attributedText = na; }   // new emoji in names as pictures
   c.detailTextLabel.font = [UIFont systemFontOfSize:13.5f];
   c.textLabel.textColor = [UIColor whiteColor]; c.detailTextLabel.textColor = WASecondaryText(); c.backgroundColor = [UIColor blackColor];
   c.detailTextLabel.text = [grp count] > 1 ? [NSString stringWithFormat:WAT(@"%lu status • %@"), (unsigned long)[grp count], Ago(s.date)] : Ago(s.date);

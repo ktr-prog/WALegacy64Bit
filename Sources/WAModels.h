@@ -88,10 +88,12 @@ typedef enum { WAMsgSending = 0, WAMsgSent, WAMsgDelivered, WAMsgRead } WAMsgSta
 @property (nonatomic, assign) BOOL isGroup;
 @property (nonatomic, assign) BOOL archived;
 @property (nonatomic, assign) double pinned;
-@property (nonatomic, assign) BOOL favorite;             // in the Favourites filter of the chat list
+@property (nonatomic, assign) BOOL favorite;
+@property (nonatomic, copy) NSString *draft;              // text typed but not sent, kept when the chat is closed             // in the Favourites filter of the chat list
 @property (nonatomic, copy) NSString *reactPreview;    // "You reacted 😂 to: …" while it is the latest thing in the chat
 @property (nonatomic, strong) NSDate *reactDate;        // when it was pinned (0 = not pinned); pinned chats stay on top
 @property (nonatomic, assign) BOOL muted;
+- (BOOL)isSilenced;                                        // muted, also when muted under another copy of this chat
 @property (nonatomic, assign) NSInteger unread;
 @property (nonatomic, strong) NSMutableArray *members;
 @property (nonatomic, strong) NSMutableArray *memberPhones;   // digits, parallel to members ("" = me)

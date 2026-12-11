@@ -99,6 +99,28 @@ static UIImage *PhotoPlaceholder(NSString *fp) {          // flat grey image tha
 @end
 
 @implementation WAChat
+// Muting is also remembered by number / group id / name, so a second copy of the same chat (number vs. LID) stays silent too.
+static NSString *const kMutedKeys = @"wa_mutedKeys";
+- (NSArray *)muteKeys {
+  NSMutableArray *k = [NSMutableArray array];
+  if ([self.phone length]) [k addObject:[@"p:" stringByAppendingString:self.phone]];
+  if ([self.groupJid length]) [k addObject:[@"g:" stringByAppendingString:self.groupJid]];
+  if ([self.name length]) [k addObject:[@"n:" stringByAppendingString:self.name]];
+  return k;
+}
+- (void)setMuted:(BOOL)m {
+  _muted = m;
+  NSMutableSet *s = [NSMutableSet setWithArray:[[NSUserDefaults standardUserDefaults] arrayForKey:kMutedKeys] ? [[NSUserDefaults standardUserDefaults] arrayForKey:kMutedKeys] : [NSArray array]];
+  NSArray *k = [self muteKeys]; if (![k count]) return;
+  if (m) [s addObjectsFromArray:k]; else for (NSString *x in k) [s removeObject:x];
+  [[NSUserDefaults standardUserDefaults] setObject:[s allObjects] forKey:kMutedKeys];
+}
+- (BOOL)isSilenced {
+  if (_muted) return YES;
+  NSArray *all = [[NSUserDefaults standardUserDefaults] arrayForKey:kMutedKeys]; if (![all count]) return NO;
+  for (NSString *x in [self muteKeys]) if ([all containsObject:x]) return YES;
+  return NO;
+}
 - (WAMessage *)lastMessage { return [self.messages lastObject]; }
 - (NSDate *)lastDate { WAMessage *m = [self lastMessage]; return m ? m.date : [NSDate distantPast]; }
 - (NSString *)preview {
@@ -168,9 +190,9 @@ static NSString *ChatsPath(void) { return [[WASettings documentsPath] stringByAp
     if (![d isKindOfClass:[NSDictionary class]]) continue;
     WAChat *c = [[WAChat alloc] init];
     c.chatId = [d objectForKey:@"id"]; c.name = [d objectForKey:@"name"]; if ([[d objectForKey:@"phone"] length]) c.phone = [d objectForKey:@"phone"];
-    c.isGroup = [[d objectForKey:@"group"] boolValue]; if ([[d objectForKey:@"gjid"] length]) c.groupJid = [d objectForKey:@"gjid"]; if ([[d objectForKey:@"members"] count]) c.members = [NSMutableArray arrayWithArray:[d objectForKey:@"members"]]; if ([[d objectForKey:@"mphones"] count]) c.memberPhones = [NSMutableArray arrayWithArray:[d objectForKey:@"mphones"]]; c.archived = [[d objectForKey:@"arch"] boolValue]; c.pinned = [[d objectForKey:@"pin"] doubleValue]; c.favorite = [[d objectForKey:@"fav"] boolValue];
+    c.isGroup = [[d objectForKey:@"group"] boolValue]; if ([[d objectForKey:@"gjid"] length]) c.groupJid = [d objectForKey:@"gjid"]; if ([[d objectForKey:@"members"] count]) c.members = [NSMutableArray arrayWithArray:[d objectForKey:@"members"]]; if ([[d objectForKey:@"mphones"] count]) c.memberPhones = [NSMutableArray arrayWithArray:[d objectForKey:@"mphones"]]; c.archived = [[d objectForKey:@"arch"] boolValue]; c.pinned = [[d objectForKey:@"pin"] doubleValue]; c.favorite = [[d objectForKey:@"fav"] boolValue]; if ([[d objectForKey:@"draft"] isKindOfClass:[NSString class]] && [[d objectForKey:@"draft"] length]) c.draft = [d objectForKey:@"draft"];
     c.reactPreview = [d objectForKey:@"rxp"]; { NSNumber *rd = [d objectForKey:@"rxd"]; if (rd) c.reactDate = [NSDate dateWithTimeIntervalSince1970:[rd doubleValue]]; }
-    c.muted = [[d objectForKey:@"muted"] boolValue]; c.unread = [[d objectForKey:@"unread"] integerValue];
+    if ([[d objectForKey:@"muted"] boolValue]) c.muted = YES; c.unread = [[d objectForKey:@"unread"] integerValue];
     c.messages = [NSMutableArray array];
     for (NSDictionary *md in [d objectForKey:@"msgs"]) {
       WAMessage *m = [md objectForKey:@"sys"] ? [WAMessage system:[md objectForKey:@"text"]] : [WAMessage text:[md objectForKey:@"text"] outgoing:[[md objectForKey:@"out"] boolValue]];
@@ -294,7 +316,7 @@ static NSString *ChatsPath(void) { return [[WASettings documentsPath] stringByAp
       if (isMedia) { [md setObject:[NSNumber numberWithInt:(int)m.kind] forKey:@"kind"]; [md setObject:m.mediaFile forKey:@"file"]; [md setObject:[NSNumber numberWithDouble:m.duration] forKey:@"dur"]; if (m.senderName) [md setObject:m.senderName forKey:@"from"]; }
       [ms addObject:md];
     }
-    return [NSDictionary dictionaryWithObjectsAndKeys:(c.phone ? c.phone : @""), @"phone", (c.chatId ? c.chatId : @""), @"id", (c.name ? c.name : @""), @"name", [NSNumber numberWithBool:c.isGroup], @"group", (c.groupJid ? c.groupJid : @""), @"gjid", (c.members ? [NSArray arrayWithArray:c.members] : [NSArray array]), @"members", (c.memberPhones ? [NSArray arrayWithArray:c.memberPhones] : [NSArray array]), @"mphones", [NSNumber numberWithBool:c.archived], @"arch", [NSNumber numberWithDouble:c.pinned], @"pin", [NSNumber numberWithBool:c.favorite], @"fav", (c.reactPreview ? c.reactPreview : @""), @"rxp", [NSNumber numberWithDouble:c.reactDate ? [c.reactDate timeIntervalSince1970] : 0], @"rxd", [NSNumber numberWithBool:c.muted], @"muted", [NSNumber numberWithInteger:c.unread], @"unread", ms, @"msgs", nil];
+    return [NSDictionary dictionaryWithObjectsAndKeys:(c.phone ? c.phone : @""), @"phone", (c.chatId ? c.chatId : @""), @"id", (c.name ? c.name : @""), @"name", [NSNumber numberWithBool:c.isGroup], @"group", (c.groupJid ? c.groupJid : @""), @"gjid", (c.members ? [NSArray arrayWithArray:c.members] : [NSArray array]), @"members", (c.memberPhones ? [NSArray arrayWithArray:c.memberPhones] : [NSArray array]), @"mphones", [NSNumber numberWithBool:c.archived], @"arch", [NSNumber numberWithDouble:c.pinned], @"pin", [NSNumber numberWithBool:c.favorite], @"fav", (c.draft ? c.draft : @""), @"draft", (c.reactPreview ? c.reactPreview : @""), @"rxp", [NSNumber numberWithDouble:c.reactDate ? [c.reactDate timeIntervalSince1970] : 0], @"rxd", [NSNumber numberWithBool:c.muted], @"muted", [NSNumber numberWithInteger:c.unread], @"unread", ms, @"msgs", nil];
 }
 - (void)finishSave:(NSMutableArray *)out {
   NSString *path = ChatsPath();
@@ -614,7 +636,7 @@ static NSString *PersonPath(NSString *d) { return [WAPicDir() stringByAppendingP
       c.reactDate = [NSDate date];
     }
     // someone reacted to one of my messages: tell me, like WhatsApp ("Max reacted 😂 to: …")
-    if ([emoji length] && m.outgoing && ![who isEqualToString:WAT(@"You")] && !c.muted) {
+    if ([emoji length] && m.outgoing && ![who isEqualToString:WAT(@"You")] && ![c isSilenced]) {
       NSString *what = [m.text length] ? m.text : (m.kind == WAKindImage ? ([m.videoPath length] ? WAT(@"Video") : WAT(@"Foto")) : (m.kind == WAKindAudio ? WAT(@"Messaggio vocale") : WAT(@"Messaggio")));
       if ([what length] > 60) what = [[what substringToIndex:60] stringByAppendingString:@"\u2026"];
       NSString *nm = [WAContacts decorate:who];
@@ -1260,7 +1282,7 @@ static NSString *WASentRel(WAChat *c, NSString *kind, NSString *file) {
     UIAlertView *a = [[UIAlertView alloc] initWithTitle:nil message:WAT(@"This message is not compatible with this WhatsApp version.") delegate:nil cancelButtonTitle:@"OK" otherButtonTitles:nil];
     [a show];
   }
-  if (c.muted) return;                                  // muted chats: no sound, no notification
+  if ([c isSilenced]) return;                           // muted chats: no sound, no notification, no banner
   UIApplication *app = [UIApplication sharedApplication];
   if (app.applicationState != UIApplicationStateActive) {
     // Many messages at once (phone idle for hours, offline backlog): collect them and show ONE summary instead of hundreds of alerts.

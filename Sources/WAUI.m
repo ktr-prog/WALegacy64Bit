@@ -867,10 +867,12 @@ static void WAFetchTwemoji(NSString *cluster) {
     NSData *d = nil;
     NSString *full = WATwemojiName(cluster, YES);
     NSArray *urls = [NSArray arrayWithObjects:                                      // the iOS look first (emoji-data's Apple set), Twemoji if it has none
-      [NSString stringWithFormat:@"https://cdn.jsdelivr.net/npm/emoji-datasource-apple@15.1.2/img/apple/64/%@.png", full],
-      [NSString stringWithFormat:@"https://cdn.jsdelivr.net/npm/emoji-datasource-apple@15.1.2/img/apple/64/%@.png", alt],
-      [NSString stringWithFormat:@"https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.1.0/assets/72x72/%@.png", name],
-      [NSString stringWithFormat:@"https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.1.0/assets/72x72/%@.png", alt], nil];
+      [NSString stringWithFormat:@"https://cdn.jsdelivr.net/npm/emoji-datasource-apple@16.0.0/img/apple/64/%@.png", full],
+      [NSString stringWithFormat:@"https://cdn.jsdelivr.net/npm/emoji-datasource-apple@16.0.0/img/apple/64/%@.png", alt],
+      [NSString stringWithFormat:@"https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/72x72/%@.png", name],
+      [NSString stringWithFormat:@"https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/72x72/%@.png", alt],
+      // Emoji 17 (e.g. distorted face) is only drawn by Google so far: Noto Color Emoji as the last source
+      [NSString stringWithFormat:@"https://cdn.jsdelivr.net/gh/googlefonts/noto-emoji@main/png/72/emoji_u%@.png", [alt stringByReplacingOccurrencesOfString:@"-" withString:@"_"]], nil];
     for (NSString *us in urls) {
       NSURL *u = [NSURL URLWithString:us];
       NSHTTPURLResponse *r = nil; NSData *got = [NSURLConnection sendSynchronousRequest:[NSURLRequest requestWithURL:u cachePolicy:NSURLRequestUseProtocolCachePolicy timeoutInterval:20] returningResponse:&r error:NULL];
@@ -913,15 +915,15 @@ static NSDictionary *WAEmojiNames(void);
 // Names of the emoji (from emoji-datasource's emoji.json, fetched once and kept as a small table).
 static NSDictionary *WAEmojiNames(void) {
   static NSDictionary *names; static BOOL busy, checked;
-  NSString *p = [[[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) objectAtIndex:0] stringByAppendingPathComponent:@"Emoji"] stringByAppendingPathComponent:@"names.plist"];
-  BOOL haveList = [[NSFileManager defaultManager] fileExistsAtPath:[[p stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"new.plist"]];
+  NSString *p = [[[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) objectAtIndex:0] stringByAppendingPathComponent:@"Emoji"] stringByAppendingPathComponent:@"names16.plist"];
+  BOOL haveList = [[NSFileManager defaultManager] fileExistsAtPath:[[p stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"new16.plist"]];
   if (names && (haveList || checked)) return names;
   if (!names) names = [NSDictionary dictionaryWithContentsOfFile:p];
   if ((names && haveList) || busy) return names;
   checked = YES;                                                                    // names there but not the list of new emoji (older version): fetched once more
   busy = YES;
   dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_LOW, 0), ^{
-    NSData *d = [NSData dataWithContentsOfURL:[NSURL URLWithString:@"https://cdn.jsdelivr.net/npm/emoji-datasource@15.1.2/emoji.json"]];
+    NSData *d = [NSData dataWithContentsOfURL:[NSURL URLWithString:@"https://cdn.jsdelivr.net/npm/emoji-datasource@16.0.0/emoji.json"]];
     NSArray *all = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:NULL] : nil;
     NSMutableDictionary *m = [NSMutableDictionary dictionary];
     NSMutableArray *fresh = [NSMutableArray array];                                 // emoji newer than iOS 12 (Unicode 12+), for our own picker
@@ -946,7 +948,7 @@ static NSDictionary *WAEmojiNames(void) {
     if ([fresh count]) {
       [fresh sortUsingComparator:^NSComparisonResult(NSArray *a, NSArray *b) { return [[a objectAtIndex:1] compare:[b objectAtIndex:1]]; }];
       NSMutableArray *codes = [NSMutableArray array]; for (NSArray *x in fresh) [codes addObject:[x objectAtIndex:0]];
-      [codes writeToFile:[[p stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"new.plist"] atomically:YES];
+      [codes writeToFile:[[p stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"new16.plist"] atomically:YES];
     }
     dispatch_async(dispatch_get_main_queue(), ^{ if ([m count]) names = m; busy = NO; });
   });
@@ -1361,7 +1363,7 @@ static const CGFloat kWACenters5[5] = {0.122f, 0.2896f, 0.510f, 0.7127f, 0.877f}
   // frosted: the list blurs behind it, tinted with WhatsApp's sampled greys (78% so the frost shows)
   UIVisualEffectView *v = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
   v.userInteractionEnabled = NO; v.clipsToBounds = YES;
-  CAGradientLayer *g = [CAGradientLayer layer]; g.name = @"fill"; g.opacity = 0.78f;
+  CAGradientLayer *g = [CAGradientLayer layer]; g.name = @"fill"; g.opacity = 0.55f;
   int lv[11] = {48, 45, 41, 39, 35, 37, 40, 41, 45, 49, 55}; float at[11] = {0, 0.03f, 0.045f, 0.07f, 0.13f, 0.5f, 0.92f, 0.95f, 0.97f, 0.985f, 1};
   NSMutableArray *cs = [NSMutableArray array], *ls = [NSMutableArray array]; int i;
   for (i = 0; i < 11; i++) { [cs addObject:(id)[WA_RGB(lv[i], lv[i], lv[i]) CGColor]]; [ls addObject:[NSNumber numberWithFloat:at[i]]]; }
@@ -1392,7 +1394,7 @@ static const CGFloat kWACenters5[5] = {0.122f, 0.2896f, 0.510f, 0.7127f, 0.877f}
   CGFloat W = tb.bounds.size.width, H = tb.bounds.size.height, sb = 0;
   if (@available(iOS 11.0, *)) sb = tb.safeAreaInsets.bottom;
   CGFloat bh = 61, m = 12;
-  CGFloat gap = sb > 0 ? MAX(8, sb - 18.5f) : 6;                                  // 15.5pt above the screen edge on Face ID phones
+  CGFloat gap = sb > 0 ? MAX(12, sb - 14.5f) : 10;                                // a touch higher than measured (19.5pt above the edge on Face ID phones)
   CGFloat capY = 30, top = H - gap - bh - capY;                                   // 30pt of fade above the capsule
   self.frame = CGRectMake(0, top, W, H - top);
   // WhatsApp (402pt-wide iPhone): the capsule is 349pt long, the same 26.5pt from both screen edges (6.6% of the width)
@@ -1406,7 +1408,7 @@ static const CGFloat kWACenters5[5] = {0.122f, 0.2896f, 0.510f, 0.7127f, 0.877f}
   NSUInteger n = [_items count], i; if (!n) return;
   CGFloat cx[8];
   // first and last tab sit as far in as WhatsApp's (12.2% and 87.7% of the capsule), the others evenly between
-  for (i = 0; i < n && i < 8; i++) cx[i] = m + capW * (n == 5 ? kWACenters5[i] : (n == 1 ? 0.5f : 0.122f + (0.877f - 0.122f) * i / (n - 1)));
+  for (i = 0; i < n && i < 8; i++) cx[i] = m + capW * (n == 5 ? kWACenters5[i] : (n == 1 ? 0.5f : 0.145f + (0.855f - 0.145f) * i / (n - 1)));
   for (i = 0; i < n && i < 8; i++) {
     CGFloat l = i == 0 ? m : (cx[i - 1] + cx[i]) / 2, r = i == n - 1 ? m + capW : (cx[i] + cx[i + 1]) / 2;
     UIControl *c = [_items objectAtIndex:i];
@@ -1769,8 +1771,9 @@ void WAShowGlassMenu(UIView *host, CGRect anchor, NSArray *titles, void (^pick)(
 // The emoji that iOS 12 lacks (Unicode 12 and later), as strings, in the usual order. Empty until the list was fetched once.
 NSArray *WANewEmoji(void) {
   (void)WAEmojiNames();
-  NSString *p = [[[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) objectAtIndex:0] stringByAppendingPathComponent:@"Emoji"] stringByAppendingPathComponent:@"new.plist"];
+  NSString *p = [[[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) objectAtIndex:0] stringByAppendingPathComponent:@"Emoji"] stringByAppendingPathComponent:@"new16.plist"];
   NSArray *codes = [NSArray arrayWithContentsOfFile:p];
+  if ([codes count] && ![codes containsObject:@"1faea"]) codes = [codes arrayByAddingObject:@"1faea"];   // Emoji 17's distorted face (not in emoji-data yet)
   NSMutableArray *out = [NSMutableArray array];
   for (NSString *u in codes) {
     NSMutableString *s = [NSMutableString string];

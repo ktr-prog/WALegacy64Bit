@@ -916,6 +916,7 @@ static UIImage *SearchGlyph(void) {
     else { [_table layoutIfNeeded]; CGFloat maxY = MAX(-_table.contentInset.top, _table.contentSize.height + _table.contentInset.bottom - _table.bounds.size.height); keep.y = MIN(keep.y, maxY); _table.contentOffset = keep; }
     _shownOnce = YES; }
   if (self.navigationController.interactivePopGestureRecognizer && _replyPan) [_replyPan requireGestureRecognizerToFail:self.navigationController.interactivePopGestureRecognizer];   // the edge swipe always means back
+  if ([_chat.draft length] && ![_field.text length]) { _field.text = _chat.draft; [self fieldChanged]; }   // the draft comes back
   [self checkUnknownContact];
   [self updateBlockedBar];
   [[NSNotificationCenter defaultCenter] removeObserver:self name:WAPresenceChanged object:nil];
@@ -938,6 +939,9 @@ static UIImage *SearchGlyph(void) {
   if (self.isMovingFromParentViewController) dispatch_async(dispatch_get_main_queue(), ^{ [[WAStore shared] trimMemory]; });
 }
 - (void)viewWillDisappear:(BOOL)animated {
+  { NSString *dr = [_field.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];   // keep what was typed as a draft
+    NSString *keep = (_editTarget || ![dr length]) ? nil : _field.text;
+    if (!((keep == nil && _chat.draft == nil) || [keep isEqualToString:_chat.draft])) { _chat.draft = keep; [[WAStore shared] scheduleSave]; [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:nil]; } }
   [self hidePopup];
   [self.view endEditing:YES];                                                  // the keyboard leaves with the chat (no keyboard sliding over the list)
   [_field resignFirstResponder];
@@ -1552,6 +1556,8 @@ static NSString *Snippet(WAMessage *m) {
   [self fieldChanged];
   if (_editTarget) { [self finishEdit:t]; return; }                               // the field was editing a sent message
   [self deliver:[WAMessage text:t outgoing:YES]];
+  _chat.draft = nil;
+  if (@available(iOS 10.0, *)) { UIImpactFeedbackGenerator *fb = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight]; [fb impactOccurred]; }   // a little tap when it goes out
   [WASounds playSent];
 }
 - (void)textViewDidChange:(UITextView *)tv { if (tv == _field) [self fieldChanged]; }

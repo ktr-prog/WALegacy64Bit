@@ -22,6 +22,8 @@
 	<string>%lu Teilnehmer</string>
 	<key>%lu status • %@</key>
 	<string>%lu Status • %@</string>
+	<key>%lu updates</key>
+	<string>%lu Aktualisierungen</string>
 	<key>(nessun evento)</key>
 	<string>(keine Ereignisse)</string>
 	<key>1   Open WhatsApp on your phone
@@ -30,10 +32,14 @@
 	<string>1   Öffne WhatsApp auf deinem iPhone
 2   Einstellungen › Verknüpfte Geräte
 3   Gerät verknüpfen und den Code scannen</string>
+	<key>1 update</key>
+	<string>1 Aktualisierung</string>
 	<key>1 voto</key>
 	<string>1 Stimme</string>
 	<key>8 lingue: italiano, inglese, spagnolo, francese, tedesco, portoghese, russo, turco</key>
 	<string>8 Sprachen: Italienisch, Englisch, Spanisch, Französisch, Deutsch, Portugiesisch, Russisch, Türkisch</string>
+	<key>@ Hai ricevuto una menzione.</key>
+	<string>@ Du wurdest erwähnt.</string>
 	<key>A scuola</key>
 	<string>In der Schule</string>
 	<key>About</key>
@@ -44,10 +50,20 @@
 	<string>Info und Lizenzen</string>
 	<key>Accesso in corso…</key>
 	<string>Anmelden…</string>
+	<key>Accesso: il collegamento non viene più cancellato al primo rifiuto del server, solo se si ripete</key>
+	<string>Anmeldung: die Verknüpfung wird nicht mehr bei der ersten Ablehnung gelöscht, nur wenn sie sich wiederholt</string>
+	<key>Accesso: il registro annota se le credenziali vengono salvate, per risolvere il problema su alcuni iPhone</key>
+	<string>Anmeldung: das Protokoll vermerkt, ob die Zugangsdaten gespeichert wurden, um das Problem auf manchen iPhones zu beheben</string>
 	<key>Accetto</key>
 	<string>Akzeptieren</string>
 	<key>Acquisisci foto o video</key>
 	<string>Foto oder Video aufnehmen</string>
+	<key>Add status</key>
+	<string>Status hinzufügen</string>
+	<key>Add to Favorites</key>
+	<string>Zu Favoriten hinzufügen</string>
+	<key>Add to list</key>
+	<string>Zu Liste hinzufügen</string>
 	<key>Adesso</key>
 	<string>Jetzt</string>
 	<key>Aggiorna</key>
@@ -98,6 +114,8 @@
 	<string>Link-Vorschau: Titel, Beschreibung und Bild der Seite erscheinen unter der Nachricht.</string>
 	<key>App non ufficiale, non affiliata a WhatsApp o Meta. Usala a tuo rischio.</key>
 	<string>Inoffizielle App, nicht mit WhatsApp oder Meta verbunden. Nutzung auf eigene Gefahr.</string>
+	<key>App più veloce e leggera: meno memoria con tante foto e liste più scorrevoli</key>
+	<string>Schnellere, leichtere App: weniger Speicher bei vielen Fotos und flüssigere Listen</string>
 	<key>Applica</key>
 	<string>Anwenden</string>
 	<key>Apri</key>
@@ -304,6 +322,12 @@
 	<string>Chats und Gruppen, Archiv, Stummschalten und Blockieren</string>
 	<key>Chat e messaggi</key>
 	<string>Chats und Nachrichten</string>
+	<key>Chat: corretta la sovrapposizione tra video, foto e messaggi vocali</key>
+	<string>Chat: Überlappung von Videos, Fotos und Sprachnachrichten behoben</string>
+	<key>Chat: il titolo resta sempre "Chats", la sincronizzazione avviene comunque</key>
+	<string>Chats: der Titel bleibt immer "Chats"; die Synchronisierung läuft trotzdem</string>
+	<key>Chats</key>
+	<string>Chats</string>
 	<key>Chi ha disattivato le conferme di lettura non compare tra chi ha letto.</key>
 	<string>Personen, die Lesebestätigungen deaktiviert haben, erscheinen nicht unter den Lesern.</string>
 	<key>Chi non è in rubrica ma ha un nome WhatsApp viene mostrato come ~Nome.</key>
@@ -334,6 +358,8 @@
 	<string>Anrufe: Das Angebot wird entschlüsselt und im Log gespeichert (erster Schritt zu echten Anrufen).</string>
 	<key>Chiamate: tolto il test dei relay (rispondono sempre allo stesso modo, non servono).</key>
 	<string>Anrufe: Relay-Test entfernt (sie antworten immer gleich, bringt nichts).</string>
+	<key>Choose from library</key>
+	<string>Aus Mediathek wählen</string>
 	<key>Ciao! Come va?</key>
 	<string>Hi! Wie geht's?</string>
 	<key>Ciao! Hai visto WALegacy?</key>
@@ -344,6 +370,8 @@
 	<string>Klassisch</string>
 	<key>Clear</key>
 	<string>Leeren</string>
+	<key>Clear chat</key>
+	<string>Chat leeren</string>
 	<key>Cloud e media</key>
 	<string>Cloud und Medien</string>
 	<key>Codice scaduto.</key>
@@ -370,6 +398,10 @@
 1  Öffne WhatsApp auf deinem iPhone
 2  Einstellungen › Verknüpfte Geräte
 3  Gerät verknüpfen und den Code scannen</string>
+	<key>Communities</key>
+	<string>Communitys</string>
+	<key>Communities aren't available in WALegacy yet.</key>
+	<string>Communitys gibt es in WALegacy noch nicht.</string>
 	<key>Connected</key>
 	<string>Verbunden</string>
 	<key>Connessione TCP non riuscita (rete assente o bloccata).</key>
@@ -422,6 +454,8 @@
 	<string>Kontakt</string>
 	<key>Contatto: </key>
 	<string>Kontakt: </string>
+	<key>Continua a leggere</key>
+	<string>Weiterlesen</string>
 	<key>Controllo aggiornamenti: l'app ti avvisa quando esce una nuova versione</key>
 	<string>Update-Prüfung: Die App meldet, wenn eine neue Version erscheint</string>
 	<key>Controllo della connessione...</key>
@@ -434,6 +468,10 @@
 	<string>In Zwischenablage kopieren</string>
 	<key>Copy</key>
 	<string>Kopieren</string>
+	<key>Corretti i rallentamenti dopo la sincronizzazione e i blocchi casuali dell'app</key>
+	<string>Verzögerungen nach der Synchronisierung und zufällige Hänger der App behoben</string>
+	<key>Corretti l'arresto e il blocco dopo la sincronizzazione con molte chat, gruppi e messaggi: ora usa molta meno memoria</key>
+	<string>Absturz und Einfrieren nach der Synchronisierung mit vielen Chats, Gruppen und Nachrichten behoben: Es wird jetzt viel weniger Speicher belegt</string>
 	<key>Corretto errore di compilazione (metodo dealloc duplicato).</key>
 	<string>Einen Build-Fehler behoben (doppelte dealloc-Methode).</string>
 	<key>Corretto errore di compilazione del broadcast.</key>
@@ -442,6 +480,8 @@
 	<string>Fehler 400 beim Veröffentlichen eines Status behoben (iPad).</string>
 	<key>Corretto l’errore 479 nell’invio dei messaggi (soprattutto su iPad): ora il contatto viene indirizzato col suo LID fin dal primo tentativo.</key>
 	<string>Fehler 479 beim Senden behoben (vor allem iPad): der Kontakt wird gleich beim ersten Versuch über seine LID adressiert.</string>
+	<key>Corretto un arresto improvviso durante la prima sincronizzazione</key>
+	<string>Absturz bei der ersten Synchronisierung behoben</string>
 	<key>Corretto un crash alla fine di una chiamata in arrivo.</key>
 	<string>Absturz am Ende eines eingehenden Anrufs behoben.</string>
 	<key>Corretto: la schermata di benvenuto su iPad era storta (layout non calcolato), ora è centrata.</key>
@@ -460,6 +500,8 @@
 	<string>Erstellen</string>
 	<key>Crea un sondaggio con fino a 8 opzioni: gli altri votano toccando e vedi le barre dei voti in tempo reale.</key>
 	<string>Erstelle eine Umfrage mit bis zu 8 Optionen: Andere stimmen per Tippen ab und du siehst die Stimmenbalken in Echtzeit.</string>
+	<key>Cronologia più lunga: le chat recenti mostrano più messaggi dopo la sincronizzazione</key>
+	<string>Längerer Verlauf: aktuelle Chats zeigen nach der Synchronisierung mehr Nachrichten</string>
 	<key>DNS non risolto: controlla la connessione.</key>
 	<string>DNS nicht aufgelöst: Prüfe deine Verbindung.</string>
 	<key>Decline</key>
@@ -468,8 +510,18 @@
 	<string>Löschen</string>
 	<key>Delete Chat</key>
 	<string>Chat löschen</string>
+	<key>Delete all messages in this chat on this iPhone?</key>
+	<string>Alle Nachrichten dieses Chats auf diesem iPhone löschen?</string>
+	<key>Delete chat</key>
+	<string>Chat löschen</string>
+	<key>Delete my status</key>
+	<string>Meinen Status löschen</string>
+	<key>Delete this chat on this iPhone?</key>
+	<string>Diesen Chat auf diesem iPhone löschen?</string>
 	<key>Diagnostica rete</key>
 	<string>Netzwerkdiagnose</string>
+	<key>Disappears after 24 hours</key>
+	<string>Verschwindet nach 24 Stunden</string>
 	<key>Disconnect</key>
 	<string>Trennen</string>
 	<key>Disconnected</key>
@@ -488,6 +540,8 @@
 	<string>Verknüpftes Gerät %d</string>
 	<key>Dispositivo scollegato dal telefono. Rifai il collegamento.</key>
 	<string>Gerät vom iPhone getrennt. Verknüpfe es erneut.</string>
+	<key>Document</key>
+	<string>Dokument</string>
 	<key>Documenti dell’app</key>
 	<string>App-Dokumente</string>
 	<key>Documento</key>
@@ -514,6 +568,8 @@
 	<string>Wird geladen...</string>
 	<key>Download ottimizzati</key>
 	<string>Optimierte Downloads</string>
+	<key>Draft: </key>
+	<string>Entwurf: </string>
 	<key>Due persone con lo stesso nome (es. due “~Omar”) non vengono più unite nella stessa chat: i messaggi arrivano e partono verso quella giusta.</key>
 	<string>Zwei Personen mit gleichem Namen (z. B. zwei „~Omar“) werden nicht mehr in einem Chat zusammengelegt: Nachrichten gehen an den richtigen.</string>
 	<key>Durante la configurazione dell’account (iPad) compare anche l’ultima novità dell’aggiornamento.</key>
@@ -522,6 +578,8 @@
 	<string>Das kannst du tun</string>
 	<key>Edit</key>
 	<string>Bearbeiten</string>
+	<key>Elenchi delle Impostazioni: i titoli ora si leggono per intero (niente più "A…")</key>
+	<string>Einstellungslisten: Titel werden wieder vollständig angezeigt (kein „A…“ mehr)</string>
 	<key>Elimina</key>
 	<string>Löschen</string>
 	<key>Elimina per me</key>
@@ -554,6 +612,8 @@
 	<string>Eine Frage stellen</string>
 	<key>Fatto</key>
 	<string>Fertig</string>
+	<key>Favorites</key>
+	<string>Favoriten</string>
 	<key>File</key>
 	<string>Datei</string>
 	<key>File troppo grande (massimo 25 MB per ora).</key>
@@ -594,6 +654,8 @@
 	<string>Gruppe</string>
 	<key>Groups</key>
 	<string>Gruppen</string>
+	<key>Gruppi e stati: corretto il caso in cui i messaggi dei gruppi e gli stati dei contatti smettevano di arrivare (la chiave del mittente non veniva ritrovata)</key>
+	<string>Gruppen und Status: Gruppennachrichten und Status von Kontakten, die nicht mehr ankamen, behoben (der Schlüssel des Absenders wurde nicht wiedergefunden)</string>
 	<key>Gruppo</key>
 	<string>Gruppe</string>
 	<key>Guarda foto e video degli stati dei tuoi amici e pubblica i tuoi: ogni foto è in formato 3:4, uguale per tutti.</key>
@@ -614,12 +676,16 @@
 	<string>Optimierte Downloads verringern die Medienqualität bei langsamen Netzwerken.</string>
 	<key>I link nei messaggi sono evidenziati in blu, come con un evidenziatore.</key>
 	<string>Links in Nachrichten sind blau hervorgehoben, wie mit einem Textmarker.</string>
+	<key>I messaggi molto lunghi si accorciano con “Continua a leggere” e si espandono con un tocco</key>
+	<string>Sehr lange Nachrichten werden mit „Weiterlesen“ gekürzt und per Tippen erweitert</string>
 	<key>I messaggi ricevuti in background vengono salvati subito: quando apri l’app sono già pronti.</key>
 	<string>Im Hintergrund empfangene Nachrichten werden sofort gespeichert: Beim Öffnen der App sind sie schon bereit.</string>
 	<key>I sondaggi più vecchi, importati con la cronologia, ora sono veri sondaggi con i loro voti.</key>
 	<string>Ältere Umfragen, die mit dem Verlauf importiert werden, sind jetzt echte Umfragen mit ihren Stimmen.</string>
 	<key>I tuoi stati (24 ore)</key>
 	<string>Deine Status (24 Stunden)</string>
+	<key>Icona dell'app con gli angoli arrotondati e schermata di avvio identica all'interfaccia reale</key>
+	<string>App-Symbol mit abgerundeten Ecken und ein Startbildschirm, der der echten Oberfläche entspricht</string>
 	<key>Icona dell’app: tolto il doppio effetto lucido/ombra di iOS 6.</key>
 	<string>App-Symbol: doppelter Glanz-/Schatteneffekt von iOS 6 entfernt.</string>
 	<key>Icone delle Impostazioni ridisegnate (Info, Chat, Aspetto, Sincronizza, Dispositivi collegati, Cloud).</key>
@@ -648,12 +714,16 @@
 	<string>Der Server hat den Zugriff verweigert (Code %@).</string>
 	<key>Il server ha rifiutato l'accesso (codice 405): WhatsApp ha cambiato la versione richiesta. Controllo se esiste un aggiornamento di WALegacy; intanto tocca il riquadro per riprovare.</key>
 	<string>Der Server hat den Zugriff verweigert (Code 405): WhatsApp hat die erforderliche Version geändert. Ich suche nach einem WALegacy-Update; tippe inzwischen auf das Feld, um es erneut zu versuchen.</string>
+	<key>Il server ha rifiutato l'accesso: riprovo tra poco.</key>
+	<string>Der Server hat die Anmeldung abgelehnt: neuer Versuch in Kürze.</string>
 	<key>Il server ha rifiutato la richiesta.</key>
 	<string>Der Server hat die Anfrage abgelehnt.</string>
 	<key>Il server non ha accettato la richiesta.</key>
 	<string>Der Server hat die Anfrage nicht akzeptiert.</string>
 	<key>Il server non ha risposto all'handshake (ServerHello).</key>
 	<string>Der Server hat den Handshake nicht beantwortet (ServerHello).</string>
+	<key>Il server non risponde</key>
+	<string>Der Server antwortet nicht</string>
 	<key>Il telefono ha scollegato questo dispositivo. Rifai il collegamento.</key>
 	<string>Das iPhone hat dieses Gerät getrennt. Verknüpfe es erneut.</string>
 	<key>Il tuo nome</key>
@@ -724,6 +794,10 @@
 	<string>Gruppeninfo</string>
 	<key>Info messaggio</key>
 	<string>Nachrichteninfo</string>
+	<key>Info messaggio: foto profilo quadrate e centrate, e il nome del contatto al posto del numero</key>
+	<string>Nachrichten-Info: quadratische, zentrierte Profilfotos und der Kontaktname statt der Nummer</string>
+	<key>Info messaggio: per i messaggi vecchi appare "Non disponibile" invece di 0</key>
+	<string>Nachrichten-Info: alte Nachrichten zeigen „Nicht verfügbar“ statt 0</string>
 	<key>Inoltra a…</key>
 	<string>Weiterleiten an…</string>
 	<key>Inoltra ora mostra le tue chat (con ricerca), non più la rubrica.</key>
@@ -742,6 +816,8 @@
 	<string>Senden von ClientHello fehlgeschlagen.</string>
 	<key>Invio non riuscito: %@</key>
 	<string>Senden fehlgeschlagen: %@</string>
+	<key>L'app si apre subito, senza schermata con il logo</key>
+	<string>Die App öffnet sich sofort, ohne Logo-Bildschirm</string>
 	<key>La nuova cornetta è usata anche in alto nella chat e nel profilo del contatto.</key>
 	<string>Der neue Hörer wird auch oben im Chat und im Kontaktprofil verwendet.</string>
 	<key>La ricerca nella lista chat ora trova anche le parole scritte dentro i messaggi, non solo i nomi.</key>
@@ -780,12 +856,18 @@
 	<string>Fotomediathek</string>
 	<key>Libreria foto non disponibile.</key>
 	<string>Fotomediathek nicht verfügbar.</string>
+	<key>Lo stato non è più disponibile (dura 24 ore).</key>
+	<string>Der Status ist nicht mehr verfügbar (er dauert 24 Stunden).</string>
 	<key>Lo stato viene salvato sul dispositivo; la sincronizzazione richiede un backend.</key>
 	<string>Der Status wird auf dem Gerät gespeichert; für die Synchronisierung ist ein Backend nötig.</string>
+	<key>Loading the list of new emoji… open this again in a moment.</key>
+	<string>Die Liste der neuen Emojis wird geladen … öffne das gleich noch einmal.</string>
 	<key>Localizzazione non attiva.</key>
 	<string>Ortungsdienste sind deaktiviert.</string>
 	<key>Location</key>
 	<string>Standort</string>
+	<key>Lock chat</key>
+	<string>Chat sperren</string>
 	<key>Look classico iOS 6, iPad a due colonne, sfondi e colori delle bolle per ogni chat</key>
 	<string>Klassischer iOS-6-Look, iPad mit zwei Spalten, Hintergründe und Blasenfarben pro Chat</string>
 	<key>L’app avviata in background non inizia più un nuovo collegamento per errore.</key>
@@ -804,6 +886,16 @@ Client WhatsApp nativo per iOS 6.</key>
 Nativer WhatsApp-Client für iOS 6.</string>
 	<key>Mai più un salvataggio vuoto sopra le chat esistenti, con copia di backup automatica.</key>
 	<string>Ein leeres Speichern überschreibt bestehende Chats nicht mehr, mit automatischer Sicherungskopie.</string>
+	<key>Manage Unread</key>
+	<string>Ungelesene verwalten</string>
+	<key>Mantiene l’app collegata per ricevere messaggi e chiamate anche con lo schermo spento o dopo aver premuto Home. Usa un po’ più di batteria.</key>
+	<string>Hält die App verbunden, damit Nachrichten und Anrufe auch bei ausgeschaltetem Bildschirm oder nach dem Drücken von Home ankommen. Verbraucht etwas mehr Akku.</string>
+	<key>Mark all as read</key>
+	<string>Alle als gelesen markieren</string>
+	<key>Mark as read</key>
+	<string>Als gelesen markieren</string>
+	<key>Mark as unread</key>
+	<string>Als ungelesen markieren</string>
 	<key>Me</key>
 	<string>Io</string>
 	<key>Media condivisi</key>
@@ -820,6 +912,10 @@ Nativer WhatsApp-Client für iOS 6.</string>
 	<string>Während du wartest…</string>
 	<key>Mentre sei in una chat, se ti scrive un altro contatto compare un popup in alto: toccalo per aprire quella chat.</key>
 	<string>Schreibt dir in einem Chat ein anderer Kontakt, erscheint oben ein Pop-up: antippen, um diesen Chat zu öffnen.</string>
+	<key>Menzione in uno stato: appare come scheda con anteprima e toccandola si apre lo stato</key>
+	<string>Erwähnung in einem Status: als Karte mit Vorschau, antippen öffnet den Status</string>
+	<key>Menzione in uno stato: ora vedi "Ti ha menzionato in uno stato" invece di messaggio incompatibile</key>
+	<string>Erwähnungen in Status: Du siehst jetzt „Hat dich in einem Status erwähnt“ statt einer inkompatiblen Nachricht</string>
 	<key>Message</key>
 	<string>Nachricht</string>
 	<key>Messaggi</key>
@@ -832,6 +928,12 @@ Nativer WhatsApp-Client für iOS 6.</string>
 	<string>Markierte Nachrichten</string>
 	<key>Messaggi con stella: tieni premuto un messaggio e scegli Stella; l’elenco è in Impostazioni.</key>
 	<string>Markierte Nachrichten: Nachricht lange drücken und Stern wählen; die Liste ist in den Einstellungen.</string>
+	<key>Messaggi e chiamate in background: l'app resta collegata per ore (interruttore in Impostazioni › Chats)</key>
+	<string>Nachrichten und Anrufe im Hintergrund: Die App bleibt stundenlang verbunden (Schalter unter Einstellungen › Chats)</string>
+	<key>Messaggi in coda: dopo una pausa o una notte l'app scarica tutti i messaggi arrivati nel frattempo</key>
+	<string>Wartende Nachrichten: nach einer Pause oder einer Nacht lädt die App alle zwischenzeitlich eingegangenen Nachrichten</string>
+	<key>Messaggi modificati da un amico: ora vedi il testo modificato invece di "messaggio non compatibile"</key>
+	<string>Von Freunden bearbeitete Nachrichten: Du siehst jetzt den bearbeiteten Text statt „Nachricht nicht kompatibel“</string>
 	<key>Messaggi non supportati (es. sticker con audio) mostrati come tali</key>
 	<string>Nicht unterstützte Nachrichten (z. B. Sticker mit Ton) werden entsprechend angezeigt</string>
 	<key>Messaggi, risposte, modifiche, reazioni e link. Nei gruppi vedi chi ha letto ogni messaggio. Scorri a destra per rispondere, a sinistra per eliminare.</key>
@@ -860,10 +962,14 @@ Nativer WhatsApp-Client für iOS 6.</string>
 	<string>Nachricht bearbeiten</string>
 	<key>Modificato </key>
 	<string>Bearbeitet </string>
+	<key>More</key>
+	<string>Mehr</string>
 	<key>Mostra anteprima</key>
 	<string>Vorschau zeigen</string>
 	<key>Mute</key>
 	<string>Stumm</string>
+	<key>My status</key>
+	<string>Mein Status</string>
 	<key>Nero</key>
 	<string>Schwarz</string>
 	<key>Nessun contatto</key>
@@ -902,6 +1008,10 @@ Nativer WhatsApp-Client für iOS 6.</string>
 	<string>Neue Gruppe</string>
 	<key>New app identifier, new welcome text and an About and licenses screen. After this update you must scan the QR code again.</key>
 	<string>Neue App-Kennung, neuer Willkommenstext und Bildschirm Info und Lizenzen. Nach diesem Update musst du den QR-Code erneut scannen.</string>
+	<key>New emoji</key>
+	<string>Neue Emojis</string>
+	<key>Niente più forme grigie di caricamento a ogni apertura; schermate di avvio corrette su iPad</key>
+	<string>Keine grauen Lade-Formen mehr bei jedem Start; korrekte Startbildschirme auf dem iPad</string>
 	<key>No recent calls.
 Start one from the phone or video buttons at the top of a chat.</key>
 	<string>Keine letzten Anrufe.
@@ -916,6 +1026,8 @@ Starte einen über die Telefon- oder Videosymbole oben in einem Chat.</string>
 	<string>Nicht verbunden: Änderung nicht gesendet.</string>
 	<key>Non disponibile in questa chiamata.</key>
 	<string>In diesem Anruf nicht verfügbar.</string>
+	<key>Non disponibile per i messaggi vecchi</key>
+	<string>Für alte Nachrichten nicht verfügbar</string>
 	<key>Non disponibile su questo dispositivo.</key>
 	<string>Auf diesem Gerät nicht verfügbar.</string>
 	<key>Non posso parlare</key>
@@ -944,6 +1056,8 @@ Starte einen über die Telefon- oder Videosymbole oben in einem Chat.</string>
 	<string>Mitteilungen im Hintergrund und Schnellantwort aus dem Banner</string>
 	<key>Notifiche raggruppate: se ne arrivano tante, vedi un riepilogo invece di una per messaggio.</key>
 	<string>Gruppierte Mitteilungen: Wenn viele eintreffen, siehst du eine Zusammenfassung statt einer pro Nachricht.</string>
+	<key>Notifiche su iOS 8 e successivi: l'app ora chiede il permesso per mostrarle</key>
+	<string>Mitteilungen ab iOS 8: Die App fragt jetzt nach der Erlaubnis, sie anzuzeigen</string>
 	<key>Notte</key>
 	<string>Nacht</string>
 	<key>Novità e correzioni</key>
@@ -974,6 +1088,8 @@ Starte einen über die Telefon- oder Videosymbole oben in einem Chat.</string>
 	<string>Neuer Eintrag „Neuigkeiten und Fehlerbehebungen“ in den Einstellungen mit dem Versionsverlauf.</string>
 	<key>Nuove icone della barra in basso, schermata di sincronizzazione con iPhone 4S, nessun suono mentre registri un vocale.</key>
 	<string>Neue Symbole der unteren Leiste, iPhone-4S-Synchronisierungsbildschirm, kein Ton während einer Sprachaufnahme.</string>
+	<key>Nuovi messaggi: %lu</key>
+	<string>Neue Nachrichten: %lu</string>
 	<key>Nuovo broadcast</key>
 	<string>Neuer Broadcast</string>
 	<key>Nuovo broadcast dal tasto in alto a destra e colore delle bolle diverso per ogni chat (dal profilo del contatto).</key>
@@ -1026,12 +1142,16 @@ Starte einen über die Telefon- oder Videosymbole oben in einem Chat.</string>
 	<string>Stift</string>
 	<key>Personalizza</key>
 	<string>Anpassen</string>
+	<key>Personalizza durante la sincronizzazione è più fluido e il telefono è disegnato a contorno</key>
+	<string>Anpassen während der Synchronisierung ist flüssiger und das Telefon wird als Umriss gezeichnet</string>
 	<key>Personalizza intanto i colori ›</key>
 	<string>Passe inzwischen deine Farben an ›</string>
 	<key>Personalizzato</key>
 	<string>Eigener</string>
 	<key>Photo</key>
 	<string>Foto</string>
+	<key>Pin</key>
+	<string>Anheften</string>
 	<key>Più fluida: avatar, badge e reazioni in cache durante lo scorrimento, salvataggio meno frequente, animazione di sync più leggera.</key>
 	<string>Flüssiger: Avatare, Badges und Reaktionen werden beim Scrollen zwischengespeichert, seltener gespeichert, leichtere Sync-Animation.</string>
 	<key>Più foto insieme: ora vengono inviate tutte, non solo una.</key>
@@ -1058,10 +1178,14 @@ Starte einen über die Telefon- oder Videosymbole oben in einem Chat.</string>
 	<string>Posten</string>
 	<key>Pubblica uno stato dalla scheda Status</key>
 	<string>Poste einen Status im Tab „Status“</string>
+	<key>Pulsante Sincronizza ora davvero efficace: ti ricollega subito e scarica tutti i messaggi mancanti</key>
+	<string>Die Sync-Taste funktioniert jetzt wirklich: Sie verbindet sofort neu und lädt alle verpassten Nachrichten</string>
 	<key>Puoi scaricare i documenti ricevuti (PDF, zip, rar, Word, Excel…): tocca la bolla, il file viene salvato in Documents/WALegacy Downloads e si apre con l’anteprima o con “Apri in”.</key>
 	<string>Empfangene Dokumente (PDF, zip, rar, Word, Excel…) lassen sich laden: Blase antippen, die Datei wird in Documents/WALegacy Downloads gespeichert und in der Vorschau oder mit „Öffnen in“ geöffnet.</string>
 	<key>Puoi selezionare al massimo %d elementi.</key>
 	<string>Du kannst höchstens %d Objekte auswählen.</string>
+	<key>Quando torna il Wi-Fi o la rete l'app si ricollega e sincronizza da sola i messaggi mancanti</key>
+	<string>Wenn WLAN oder Netz zurückkehren, verbindet sich die App neu und holt verpasste Nachrichten selbst</string>
 	<key>Quando torni nell’app controllo subito che la connessione risponda e, se non risponde, mi ricollego: niente più messaggi che non si aggiornano.</key>
 	<string>Beim Zurückkehren in die App prüfe ich sofort, ob die Verbindung antwortet, und verbinde mich bei Bedarf neu: keine Nachrichten mehr, die sich nicht aktualisieren.</string>
 	<key>Questo dispositivo</key>
@@ -1076,6 +1200,10 @@ Starte einen über die Telefon- oder Videosymbole oben in einem Chat.</string>
 	<string>Dieses Video kann nicht in der Galerie gesichert werden.</string>
 	<key>React...</key>
 	<string>Reagieren...</string>
+	<key>Read</key>
+	<string>Gelesen</string>
+	<key>Read all</key>
+	<string>Alle als gelesen markieren</string>
 	<key>Reazione</key>
 	<string>Reaktion</string>
 	<key>Reazioni</key>
@@ -1088,20 +1216,32 @@ Starte einen über die Telefon- oder Videosymbole oben in einem Chat.</string>
 	<string>Reaktionen und Umfrage-Stimmen: Senden für Kontakte mit LID-Adressierung korrigiert, detaillierteres Verbindungsprotokoll.</string>
 	<key>Reazioni, sondaggi (crea e vota) e messaggi con stella</key>
 	<string>Reaktionen, Umfragen (erstellen und abstimmen) und markierte Nachrichten</string>
+	<key>Reazioni, voti dei sondaggi e modifiche inviati con gli stessi attributi dei client ufficiali</key>
+	<string>Reaktionen, Umfrage-Stimmen und Bearbeitungen werden mit denselben Attributen wie von den offiziellen Clients gesendet</string>
 	<key>Reazioni: il doppio tocco non fa più scorrere la chat verso l’alto; ricezione delle reazioni corretta.</key>
 	<string>Reaktionen: Doppeltippen scrollt den Chat nicht mehr nach oben; Empfang von Reaktionen behoben.</string>
+	<key>Recent updates</key>
+	<string>Neueste Aktualisierungen</string>
 	<key>Registrazione... rilascia per inviare</key>
 	<string>Aufnahme... zum Senden loslassen</string>
 	<key>Registro connessione</key>
 	<string>Verbindungsprotokoll</string>
+	<key>Registro connessione sempre visibile in Impostazioni: serve per segnalare i problemi</key>
+	<string>Das Verbindungsprotokoll ist immer in den Einstellungen sichtbar: nützlich, um Probleme zu melden</string>
 	<key>Registro copiato negli appunti.</key>
 	<string>Protokoll in die Zwischenablage kopiert.</string>
+	<key>Remove from Favorites</key>
+	<string>Aus Favoriten entfernen</string>
 	<key>Reply</key>
 	<string>Antworten</string>
+	<key>Resta attiva in background</key>
+	<string>Im Hintergrund aktiv bleiben</string>
 	<key>Rete cambiata</key>
 	<string>Netzwerk gewechselt</string>
 	<key>Rete: %@. Canale cifrato end-to-end.</key>
 	<string>Netzwerk: %@. Ende-zu-Ende-verschlüsselter Kanal.</string>
+	<key>Ricevo i messaggi in sospeso...</key>
+	<string>Ausstehende Nachrichten werden empfangen...</string>
 	<key>Richiesta inviata. L’elenco si aggiorna a breve.</key>
 	<string>Anfrage gesendet. Die Liste wird in Kürze aktualisiert.</string>
 	<key>Riconnessione tra %d s…</key>
@@ -1114,6 +1254,8 @@ Starte einen über die Telefon- oder Videosymbole oben in einem Chat.</string>
 	<string>Standardhintergrund wiederherstellen</string>
 	<key>Riprova</key>
 	<string>Erneut versuchen</string>
+	<key>Riprova tra poco: l'app continuerà a ricollegarsi da sola.</key>
+	<string>Versuche es gleich noch einmal: die App verbindet sich weiter von selbst.</string>
 	<key>Rispondi</key>
 	<string>Antworten</string>
 	<key>Rispondi a %@</key>
@@ -1128,6 +1270,8 @@ Starte einen über die Telefon- oder Videosymbole oben in einem Chat.</string>
 	<string>Antwort gesendet ✓</string>
 	<key>Risposta rapida: il banner di un’altra chat ha il pulsante Rispondi (iOS 6 non permette di rispondere dalla notifica).</key>
 	<string>Schnellantwort: Das Banner eines anderen Chats hat eine Antworten-Taste (iOS 6 erlaubt keine Antwort aus der Mitteilung).</string>
+	<key>Risposte e citazioni restano anche dopo aver chiuso l'app</key>
+	<string>Antworten und Zitate bleiben nach dem Schließen der App erhalten</string>
 	<key>Rosso</key>
 	<string>Rot</string>
 	<key>Rotonde</key>
@@ -1266,6 +1410,8 @@ Starte einen über die Telefon- oder Videosymbole oben in einem Chat.</string>
 	<string>Server wird synchronisiert...</string>
 	<key>Sincronizzazione server…</key>
 	<string>Serversynchronisierung…</string>
+	<key>Sincronizzazione: le chat vengono salvate man mano, anche se l'app si blocca non le perdi</key>
+	<string>Synchronisierung: Chats werden laufend gespeichert und gehen auch bei einem Absturz nicht verloren</string>
 	<key>Sincronizzazione…</key>
 	<string>Synchronisiere…</string>
 	<key>Sincronizzo i contatti…</key>
@@ -1296,16 +1442,30 @@ Starte einen über die Telefon- oder Videosymbole oben in einem Chat.</string>
 	<string>Status</string>
 	<key>Stati con foto e video, dispositivi collegati</key>
 	<string>Status mit Fotos und Videos, verknüpfte Geräte</string>
+	<key>Stati dei contatti: vengono importati anche quelli già pubblicati e la schermata si aggiorna da sola</key>
+	<string>Kontakt-Status: bereits veröffentlichte werden ebenfalls importiert, der Bildschirm aktualisiert sich selbst</string>
 	<key>Stati video: ora si guardano, con tasto play.</key>
 	<string>Videostatus: Du kannst sie jetzt ansehen, mit einer Wiedergabetaste.</string>
+	<key>Stati: al posto di numeri casuali ora vedi il nome del contatto</key>
+	<string>Status: Du siehst jetzt den Namen des Kontakts statt zufälliger Nummern</string>
 	<key>Stati: corretta la pubblicazione (chiavi inviate a tutti i dispositivi dei destinatari) e l’app non si blocca più durante l’invio.</key>
 	<string>Status: Veröffentlichen behoben (Schlüssel an alle Geräte der Empfänger gesendet) und die App friert beim Senden nicht mehr ein.</string>
 	<key>Stati: foto in formato 3:4 senza deformazioni, uguali per tutti.</key>
 	<string>Status: Fotos im 3:4-Format ohne Verzerrung, für alle gleich.</string>
+	<key>Stati: i nuovi stati dei contatti arrivano di nuovo (il server li invia in un formato nuovo)</key>
+	<string>Status: neue Status deiner Kontakte kommen wieder an (der Server sendet sie in einem neuen Format)</string>
+	<key>Stati: le miniature hanno tutte la stessa dimensione</key>
+	<string>Status: alle Vorschaubilder haben jetzt dieselbe Größe</string>
+	<key>Stati: trascina verso il basso per aggiornare e scaricare quelli nuovi</key>
+	<string>Status: nach unten ziehen, um neue Status zu laden</string>
 	<key>Stato</key>
 	<string>Status</string>
+	<key>Stato di %@</key>
+	<string>Status von %@</string>
 	<key>Stato pubblicato: lo vedranno i tuoi contatti per 24 ore.</key>
 	<string>Status gepostet: Deine Kontakte sehen ihn 24 Stunden lang.</string>
+	<key>Status</key>
+	<string>Status</string>
 	<key>Status (24 ore)</key>
 	<string>Status (24 Stunden)</string>
 	<key>Stella</key>
@@ -1330,6 +1490,12 @@ Starte einen über die Telefon- oder Videosymbole oben in einem Chat.</string>
 	<string>Entwicklerwerkzeuge aktiviert.</string>
 	<key>Strumenti sviluppatore nascosti.</key>
 	<string>Entwicklerwerkzeuge ausgeblendet.</string>
+	<key>Su iOS 7 e successivi i testi hanno la stessa grandezza di iOS 6 e restano dentro i riquadri</key>
+	<string>Unter iOS 7 und neuer haben Texte dieselbe Größe wie unter iOS 6 und bleiben in ihren Feldern</string>
+	<key>Su iOS 7 e successivi l'app mantiene il look classico iOS 6 con testi leggibili</key>
+	<string>Unter iOS 7 und neuer behält die App den klassischen iOS-6-Look mit gut lesbaren Texten</string>
+	<key>Su iOS 7 e successivi sistemati gli spazi tra icone, testi e frecce nelle impostazioni</key>
+	<string>Ab iOS 7 wurden die Abstände zwischen Symbolen, Texten und Pfeilen in den Einstellungen korrigiert</string>
 	<key>Suoni in-app</key>
 	<string>Töne in der App</string>
 	<key>Suono nuovo per i messaggi in arrivo mentre usi l’app: un “pop” morbido nella chat aperta e un doppio din-don per le altre chat.</key>
@@ -1382,6 +1548,8 @@ Mit „Akzeptieren“ erklärst du, diese Bedingungen gelesen und akzeptiert zu 
 	<string>Telefon</string>
 	<key>Telefono principale</key>
 	<string>Hauptgerät</string>
+	<key>Tema classic: tolti i riquadri quadrati dietro le bolle</key>
+	<string>Klassisches Design: quadratische Rahmen hinter den Blasen entfernt</string>
 	<key>Termina</key>
 	<string>Beenden</string>
 	<key>Termini di licenza</key>
@@ -1390,6 +1558,8 @@ Mit „Akzeptieren“ erklärst du, diese Bedingungen gelesen und akzeptiert zu 
 	<string>Text</string>
 	<key>The author of this app, AndyOldTech, is not responsible for anything: you use WALegacy entirely at your own risk. It is provided "as is", without warranty of any kind, and the author is not liable for any damage, data loss, account restriction or ban, or any other consequence arising from its use.</key>
 	<string>Der Autor dieser App, AndyOldTech, ist für nichts verantwortlich: Du nutzt WALegacy vollständig auf eigenes Risiko. Sie wird „wie besehen“ und ohne jegliche Gewährleistung bereitgestellt; der Autor haftet nicht für Schäden, Datenverlust, Einschränkungen oder Sperrung des Kontos oder sonstige Folgen der Nutzung.</string>
+	<key>This isn't available in WALegacy yet.</key>
+	<string>Das gibt es in WALegacy noch nicht.</string>
 	<key>This message is not compatible with this WhatsApp version.</key>
 	<string>Diese Nachricht ist mit dieser WhatsApp-Version nicht kompatibel.</string>
 	<key>This number is not in your contacts.</key>
@@ -1436,18 +1606,36 @@ Mit „Akzeptieren“ erklärst du, diese Bedingungen gelesen und akzeptiert zu 
 	<string>Letzte Synchronisierung: %@</string>
 	<key>Unarchive</key>
 	<string>Aus Archiv holen</string>
+	<key>Unblock</key>
+	<string>Freigeben</string>
 	<key>Unmute</key>
 	<string>Ton an</string>
 	<key>Uno sticker in arrivo non appare più per un attimo come foto prima di diventare sticker.</key>
 	<string>Ein eingehender Sticker erscheint nicht mehr kurz als Foto.</string>
+	<key>Unpin</key>
+	<string>Loslösen</string>
 	<key>Unread</key>
 	<string>Ungelesen</string>
 	<key>Unsupported message</key>
 	<string>Nicht unterstützte Nachricht</string>
+	<key>Updates</key>
+	<string>Aktuelles</string>
 	<key>Verde</key>
 	<string>Grün</string>
 	<key>Verifico che il dispositivo sia online.</key>
 	<string>Es wird sichergestellt, dass das Gerät online ist.</string>
+	<key>Versione 1.0.1</key>
+	<string>Version 1.0.1</string>
+	<key>Versione 1.0.2</key>
+	<string>Version 1.0.2</string>
+	<key>Versione 1.0.3</key>
+	<string>Version 1.0.3</string>
+	<key>Versione 1.0.4</key>
+	<string>Version 1.0.4</string>
+	<key>Versione 1.0.5</key>
+	<string>Version 1.0.5</string>
+	<key>Video</key>
+	<string>Video</string>
 	<key>Video call</key>
 	<string>Videoanruf</string>
 	<key>Video non disponibile.</key>
@@ -1486,6 +1674,8 @@ Mit „Akzeptieren“ erklärst du, diese Bedingungen gelesen und akzeptiert zu 
 	<string>Du</string>
 	<key>Your messages and encryption keys stay on this device and are sent only to WhatsApp’s servers. The connection log never leaves the device unless you copy and share it yourself.</key>
 	<string>Deine Nachrichten und Verschlüsselungsschlüssel bleiben auf diesem Gerät und werden nur an die Server von WhatsApp gesendet. Das Verbindungsprotokoll verlässt das Gerät nie, es sei denn, du kopierst und teilst es selbst.</string>
+	<key>Your personal messages are </key>
+	<string>Deine privaten Nachrichten sind </string>
 	<key>[Contatto]</key>
 	<string>[Kontakt]</string>
 	<key>[Documento]</key>
@@ -1514,6 +1704,8 @@ Mit „Akzeptieren“ erklärst du, diese Bedingungen gelesen und akzeptiert zu 
 	<string>Mobilfunk</string>
 	<key>elenco dispositivi</key>
 	<string>Geräteliste</string>
+	<key>end-to-end encrypted</key>
+	<string>Ende-zu-Ende-verschlüsselt</string>
 	<key>errore del server %@ (%@)</key>
 	<string>Serverfehler %@ (%@)</string>
 	<key>gira</key>
@@ -1570,6 +1762,8 @@ Mit „Akzeptieren“ erklärst du, diese Bedingungen gelesen und akzeptiert zu 
 	<string>zuletzt online gestern %@</string>
 	<key>È disponibile una nuova versione di WALegacy (%@, build %d). Aggiornala per continuare a usare WhatsApp senza problemi.</key>
 	<string>Eine neue Version von WALegacy ist verfügbar (%@, Build %d). Aktualisiere sie, um WhatsApp weiter problemlos zu nutzen.</string>
+	<key>“Continua a leggere” è ora in grassetto e sottolineato</key>
+	<string>„Weiterlesen“ ist jetzt fett und unterstrichen</string>
 	<key>①  Vocale ascoltato</key>
 	<string>①  Sprachnachricht abgespielt</string>
 	<key>◀  Scorri a sinistra per annullare</key>
@@ -1578,127 +1772,13 @@ Mit „Akzeptieren“ erklärst du, diese Bedingungen gelesen und akzeptiert zu 
 	<string>★ Nachricht markiert</string>
 	<key>⚠ Messaggio non decifrato: chiedi di rinviarlo.</key>
 	<string>⚠ Nachricht nicht entschlüsselt: bitte erneut senden lassen.</string>
+	<key>📣 Ti ha menzionato in uno stato</key>
+	<string>📣 Hat dich in einem Status erwähnt</string>
 	<key>🗑  Rilascia per eliminare</key>
 	<string>🗑  Zum Löschen loslassen</string>
 	<key>🚫 Hai eliminato questo messaggio</key>
 	<string>🚫 Du hast diese Nachricht gelöscht</string>
 	<key>🚫 Questo messaggio è stato eliminato</key>
 	<string>🚫 Diese Nachricht wurde gelöscht</string>
-	<key>Su iOS 7 e successivi l'app mantiene il look classico iOS 6 con testi leggibili</key>
-	<string>Unter iOS 7 und neuer behält die App den klassischen iOS-6-Look mit gut lesbaren Texten</string>
-	<key>Versione 1.0.1</key>
-	<string>Version 1.0.1</string>
-	<key>Su iOS 7 e successivi i testi hanno la stessa grandezza di iOS 6 e restano dentro i riquadri</key>
-	<string>Unter iOS 7 und neuer haben Texte dieselbe Größe wie unter iOS 6 und bleiben in ihren Feldern</string>
-	<key>Continua a leggere</key>
-	<string>Weiterlesen</string>
-	<key>Versione 1.0.2</key>
-	<string>Version 1.0.2</string>
-	<key>Corretto un arresto improvviso durante la prima sincronizzazione</key>
-	<string>Absturz bei der ersten Synchronisierung behoben</string>
-	<key>L'app si apre subito, senza schermata con il logo</key>
-	<string>Die App öffnet sich sofort, ohne Logo-Bildschirm</string>
-	<key>I messaggi molto lunghi si accorciano con “Continua a leggere” e si espandono con un tocco</key>
-	<string>Sehr lange Nachrichten werden mit „Weiterlesen“ gekürzt und per Tippen erweitert</string>
-	<key>Sincronizzazione: le chat vengono salvate man mano, anche se l'app si blocca non le perdi</key>
-	<string>Synchronisierung: Chats werden laufend gespeichert und gehen auch bei einem Absturz nicht verloren</string>
-	<key>Resta attiva in background</key>
-	<string>Im Hintergrund aktiv bleiben</string>
-	<key>Mantiene l’app collegata per ricevere messaggi e chiamate anche con lo schermo spento o dopo aver premuto Home. Usa un po’ più di batteria.</key>
-	<string>Hält die App verbunden, damit Nachrichten und Anrufe auch bei ausgeschaltetem Bildschirm oder nach dem Drücken von Home ankommen. Verbraucht etwas mehr Akku.</string>
-	<key>Messaggi e chiamate in background: l'app resta collegata per ore (interruttore in Impostazioni › Chats)</key>
-	<string>Nachrichten und Anrufe im Hintergrund: Die App bleibt stundenlang verbunden (Schalter unter Einstellungen › Chats)</string>
-	<key>Corretti l'arresto e il blocco dopo la sincronizzazione con molte chat, gruppi e messaggi: ora usa molta meno memoria</key>
-	<string>Absturz und Einfrieren nach der Synchronisierung mit vielen Chats, Gruppen und Nachrichten behoben: Es wird jetzt viel weniger Speicher belegt</string>
-	<key>Niente più forme grigie di caricamento a ogni apertura; schermate di avvio corrette su iPad</key>
-	<string>Keine grauen Lade-Formen mehr bei jedem Start; korrekte Startbildschirme auf dem iPad</string>
-	<key>“Continua a leggere” è ora in grassetto e sottolineato</key>
-	<string>„Weiterlesen“ ist jetzt fett und unterstrichen</string>
-	<key>Su iOS 7 e successivi sistemati gli spazi tra icone, testi e frecce nelle impostazioni</key>
-	<string>Ab iOS 7 wurden die Abstände zwischen Symbolen, Texten und Pfeilen in den Einstellungen korrigiert</string>
-	<key>Personalizza durante la sincronizzazione è più fluido e il telefono è disegnato a contorno</key>
-	<string>Anpassen während der Synchronisierung ist flüssiger und das Telefon wird als Umriss gezeichnet</string>
-	<key>App più veloce e leggera: meno memoria con tante foto e liste più scorrevoli</key>
-	<string>Schnellere, leichtere App: weniger Speicher bei vielen Fotos und flüssigere Listen</string>
-	<key>Notifiche su iOS 8 e successivi: l'app ora chiede il permesso per mostrarle</key>
-	<string>Mitteilungen ab iOS 8: Die App fragt jetzt nach der Erlaubnis, sie anzuzeigen</string>
-	<key>Gruppi e stati: corretto il caso in cui i messaggi dei gruppi e gli stati dei contatti smettevano di arrivare (la chiave del mittente non veniva ritrovata)</key>
-	<string>Gruppen und Status: Gruppennachrichten und Status von Kontakten, die nicht mehr ankamen, behoben (der Schlüssel des Absenders wurde nicht wiedergefunden)</string>
-	<key>Elenchi delle Impostazioni: i titoli ora si leggono per intero (niente più "A…")</key>
-	<string>Einstellungslisten: Titel werden wieder vollständig angezeigt (kein „A…“ mehr)</string>
-	<key>Chat: corretta la sovrapposizione tra video, foto e messaggi vocali</key>
-	<string>Chat: Überlappung von Videos, Fotos und Sprachnachrichten behoben</string>
-	<key>Messaggi modificati da un amico: ora vedi il testo modificato invece di "messaggio non compatibile"</key>
-	<string>Von Freunden bearbeitete Nachrichten: Du siehst jetzt den bearbeiteten Text statt „Nachricht nicht kompatibel“</string>
-	<key>Stati dei contatti: vengono importati anche quelli già pubblicati e la schermata si aggiorna da sola</key>
-	<string>Kontakt-Status: bereits veröffentlichte werden ebenfalls importiert, der Bildschirm aktualisiert sich selbst</string>
-	<key>Info messaggio: foto profilo quadrate e centrate, e il nome del contatto al posto del numero</key>
-	<string>Nachrichten-Info: quadratische, zentrierte Profilfotos und der Kontaktname statt der Nummer</string>
-	<key>Pulsante Sincronizza ora davvero efficace: ti ricollega subito e scarica tutti i messaggi mancanti</key>
-	<string>Die Sync-Taste funktioniert jetzt wirklich: Sie verbindet sofort neu und lädt alle verpassten Nachrichten</string>
-	<key>Ricevo i messaggi in sospeso...</key>
-	<string>Ausstehende Nachrichten werden empfangen...</string>
-	<key>Nuovi messaggi: %lu</key>
-	<string>Neue Nachrichten: %lu</string>
-	<key>Il server non risponde</key>
-	<string>Der Server antwortet nicht</string>
-	<key>Riprova tra poco: l'app continuerà a ricollegarsi da sola.</key>
-	<string>Versuche es gleich noch einmal: die App verbindet sich weiter von selbst.</string>
-	<key>Stati: al posto di numeri casuali ora vedi il nome del contatto</key>
-	<string>Status: Du siehst jetzt den Namen des Kontakts statt zufälliger Nummern</string>
-	<key>Corretti i rallentamenti dopo la sincronizzazione e i blocchi casuali dell'app</key>
-	<string>Verzögerungen nach der Synchronisierung und zufällige Hänger der App behoben</string>
-	<key>Icona dell'app con gli angoli arrotondati e schermata di avvio identica all'interfaccia reale</key>
-	<string>App-Symbol mit abgerundeten Ecken und ein Startbildschirm, der der echten Oberfläche entspricht</string>
-	<key>Cronologia più lunga: le chat recenti mostrano più messaggi dopo la sincronizzazione</key>
-	<string>Längerer Verlauf: aktuelle Chats zeigen nach der Synchronisierung mehr Nachrichten</string>
-	<key>Info messaggio: per i messaggi vecchi appare "Non disponibile" invece di 0</key>
-	<string>Nachrichten-Info: alte Nachrichten zeigen „Nicht verfügbar“ statt 0</string>
-	<key>Accesso: il collegamento non viene più cancellato al primo rifiuto del server, solo se si ripete</key>
-	<string>Anmeldung: die Verknüpfung wird nicht mehr bei der ersten Ablehnung gelöscht, nur wenn sie sich wiederholt</string>
-	<key>Reazioni, voti dei sondaggi e modifiche inviati con gli stessi attributi dei client ufficiali</key>
-	<string>Reaktionen, Umfrage-Stimmen und Bearbeitungen werden mit denselben Attributen wie von den offiziellen Clients gesendet</string>
-	<key>Non disponibile per i messaggi vecchi</key>
-	<string>Für alte Nachrichten nicht verfügbar</string>
-	<key>Il server ha rifiutato l'accesso: riprovo tra poco.</key>
-	<string>Der Server hat die Anmeldung abgelehnt: neuer Versuch in Kürze.</string>
-	<key>Quando torna il Wi-Fi o la rete l'app si ricollega e sincronizza da sola i messaggi mancanti</key>
-	<string>Wenn WLAN oder Netz zurückkehren, verbindet sich die App neu und holt verpasste Nachrichten selbst</string>
-	<key>Menzione in uno stato: ora vedi "Ti ha menzionato in uno stato" invece di messaggio incompatibile</key>
-	<string>Erwähnungen in Status: Du siehst jetzt „Hat dich in einem Status erwähnt“ statt einer inkompatiblen Nachricht</string>
-	<key>Stati: le miniature hanno tutte la stessa dimensione</key>
-	<string>Status: alle Vorschaubilder haben jetzt dieselbe Größe</string>
-	<key>📣 Ti ha menzionato in uno stato</key>
-	<string>📣 Hat dich in einem Status erwähnt</string>
-	<key>Versione 1.0.3</key>
-	<string>Version 1.0.3</string>
-	<key>Versione 1.0.4</key>
-	<string>Version 1.0.4</string>
-	<key>Versione 1.0.5</key>
-	<string>Version 1.0.5</string>
-	<key>Registro connessione sempre visibile in Impostazioni: serve per segnalare i problemi</key>
-	<string>Das Verbindungsprotokoll ist immer in den Einstellungen sichtbar: nützlich, um Probleme zu melden</string>
-	<key>Stati: trascina verso il basso per aggiornare e scaricare quelli nuovi</key>
-	<string>Status: nach unten ziehen, um neue Status zu laden</string>
-	<key>Menzione in uno stato: appare come scheda con anteprima e toccandola si apre lo stato</key>
-	<string>Erwähnung in einem Status: als Karte mit Vorschau, antippen öffnet den Status</string>
-	<key>Risposte e citazioni restano anche dopo aver chiuso l'app</key>
-	<string>Antworten und Zitate bleiben nach dem Schließen der App erhalten</string>
-	<key>Chat: il titolo resta sempre "Chats", la sincronizzazione avviene comunque</key>
-	<string>Chats: der Titel bleibt immer "Chats"; die Synchronisierung läuft trotzdem</string>
-	<key>Tema classic: tolti i riquadri quadrati dietro le bolle</key>
-	<string>Klassisches Design: quadratische Rahmen hinter den Blasen entfernt</string>
-	<key>Accesso: il registro annota se le credenziali vengono salvate, per risolvere il problema su alcuni iPhone</key>
-	<string>Anmeldung: das Protokoll vermerkt, ob die Zugangsdaten gespeichert wurden, um das Problem auf manchen iPhones zu beheben</string>
-	<key>Stato di %@</key>
-	<string>Status von %@</string>
-	<key>@ Hai ricevuto una menzione.</key>
-	<string>@ Du wurdest erwähnt.</string>
-	<key>Lo stato non è più disponibile (dura 24 ore).</key>
-	<string>Der Status ist nicht mehr verfügbar (er dauert 24 Stunden).</string>
-	<key>Messaggi in coda: dopo una pausa o una notte l'app scarica tutti i messaggi arrivati nel frattempo</key>
-	<string>Wartende Nachrichten: nach einer Pause oder einer Nacht lädt die App alle zwischenzeitlich eingegangenen Nachrichten</string>
-	<key>Stati: i nuovi stati dei contatti arrivano di nuovo (il server li invia in un formato nuovo)</key>
-	<string>Status: neue Status deiner Kontakte kommen wieder an (der Server sendet sie in einem neuen Format)</string>
 </dict>
 </plist>
