@@ -33,10 +33,12 @@ static void LiveLog(NSString *s);
 static volatile CFAbsoluteTime sTick;           // last time the connection loop made progress (read by the watchdog)
 static BOOL sWatchOn;
 static int kWAVer[3] = {2, 3000, 1056658690};
-static const int kWARevs[3] = {1056658690, 1056653580, 1043857760};
+// Fallbacks only (the live revision is read from web.whatsapp.com/sw.js at start). Since 2026-12-01 the server refuses
+// 2.3000.1043857760 and older with 405, so nothing below 1.0566e9 is kept.
+static const int kWARevs[3] = {1056658690, 1056616254, 1056653580};
 static void WALoadRevision(void) {
   NSInteger r = [[NSUserDefaults standardUserDefaults] integerForKey:@"WAVerRev"];
-  if (r > 1000000000) kWAVer[2] = (int)r;            // the revision last announced by the site / found live wins
+  if (r >= 1056000000) kWAVer[2] = (int)r;            // a remembered revision older than the December 2026 cutoff is ignored            // the revision last announced by the site / found live wins
 }
 static void WARefreshRevision(void) {
   dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
@@ -561,7 +563,7 @@ static PBW *UserAgent(void) {
   [h uint:3 value:10240]; [h bool:4 value:YES];        // exactly Baileys' historySyncConfig: storage quota only, no full-sync day/size limits [h bool:6 value:NO]; [h bool:7 value:YES]; [h bool:8 value:YES];
   [h bool:9 value:YES]; [h bool:10 value:YES]; [h bool:11 value:YES]; [h bool:12 value:YES]; [h bool:14 value:YES]; [h bool:15 value:NO];
   PBW *p = [PBW new];
-  [p string:1 value:@"Mac OS"]; /* shows up in Linked devices like an ordinary desktop browser */ [p message:2 msg:ver]; [p uint:3 value:7 /* DESKTOP: phone sends the full history */]; [p bool:4 value:YES /* requireFullSync */]; [p message:5 msg:h];
+  [p string:1 value:@"Mac OS"]; /* shows up in Linked devices like an ordinary desktop browser */ [p message:2 msg:ver]; [p uint:3 value:7 /* DESKTOP: phone sends the full history */]; [p bool:4 value:NO /* requireFullSync off, like Baileys syncFullHistory:false (the configuration that gets a QR) */]; [p message:5 msg:h];
   return p->d;
 }
 static NSData *BE(uint32_t v, int n) { uint8_t b[4]; int i; for (i = 0; i < n; i++) b[i] = (uint8_t)(v >> (8 * (n - 1 - i))); return [NSData dataWithBytes:b length:n]; }
@@ -574,7 +576,7 @@ static NSData *BE(uint32_t v, int n) { uint8_t b[4]; int i; for (i = 0; i < n; i
   [dp bytes:1 data:BE(_regId, 4)]; [dp bytes:2 data:[NSData dataWithBytes:&kt length:1]]; [dp bytes:3 data:[NSData dataWithBytes:_idPub length:32]];
   [dp bytes:4 data:BE(1, 3)]; [dp bytes:5 data:[NSData dataWithBytes:_spkPub length:32]]; [dp bytes:6 data:[NSData dataWithBytes:_spkSig length:64]];
   [dp bytes:7 data:[NSData dataWithBytes:md length:16]]; [dp bytes:8 data:[self deviceProps]];
-  PBW *web = [PBW new]; [web uint:4 value:3];   // WebSubPlatform.DARWIN: what Baileys sends for a "Mac OS" + "Desktop" identity with full history (the Mac desktop app)
+  PBW *web = [PBW new]; [web uint:4 value:0];   // WebSubPlatform.WEB_BROWSER: Baileys with syncFullHistory off. (DARWIN + full sync = Baileys' syncFullHistory:true, which the server has been closing before the QR since Dec 2026)
   PBW *cp = [PBW new];
   [cp bool:3 value:NO];                       // passive
   [cp message:5 msg:UserAgent()];
@@ -589,7 +591,7 @@ static NSData *BE(uint32_t v, int n) { uint8_t b[4]; int i; for (i = 0; i < n; i
   // jid looks like  <user>:<device>@s.whatsapp.net
   NSString *u = _jid; NSRange at = [u rangeOfString:@"@"]; if (at.location != NSNotFound) u = [u substringToIndex:at.location];
   NSString *dev = @"0"; NSRange co = [u rangeOfString:@":"]; if (co.location != NSNotFound) { dev = [u substringFromIndex:co.location + 1]; u = [u substringToIndex:co.location]; }
-  PBW *web = [PBW new]; [web uint:4 value:3];   // WebSubPlatform.DARWIN: what Baileys sends for a "Mac OS" + "Desktop" identity with full history (the Mac desktop app)
+  PBW *web = [PBW new]; [web uint:4 value:0];   // WebSubPlatform.WEB_BROWSER: Baileys with syncFullHistory off. (DARWIN + full sync = Baileys' syncFullHistory:true, which the server has been closing before the QR since Dec 2026)
   PBW *cp = [PBW new];
   [cp uint:1 value:strtoull([u UTF8String], NULL, 10)];
   [cp bool:3 value:YES];
