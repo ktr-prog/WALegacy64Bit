@@ -781,7 +781,7 @@ NSArray *WALatestNewsSlide(void) {
 
 // Rows: 0 About, Chats, Sync, Cloud | 1 Feedback, About WA for Legacy iOS | 2 Diagnostica, Disconnetti
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return 4; }
-- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { static const int n[3] = {5, 2, 4};   // (no "What's new and fixes" row) if (s == 3) return 2; return s == 2 ? ([WASettings flag:@"devMode" def:NO] ? 4 : 2) : n[s]; }
+- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { static const int n[3] = {5, 2, 4};   /* no "What's new and fixes" row */ if (s == 3) return 2; return s == 2 ? ([WASettings flag:@"devMode" def:NO] ? 4 : 2) : n[s]; }
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s {
   return s == 3 ? WAT(@"A backup file survives deleting the app. Keep it in Files or iCloud Drive and restore it after a reinstall. Photos, videos and voice notes are included, so the file can be large.") : nil;
 }
