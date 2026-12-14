@@ -397,6 +397,7 @@ static NSString *UserOfDigits(NSString *s) {                                    
 }
 
 @implementation ChatViewController {
+  BOOL _typingOn; CFAbsoluteTime _typingSent; NSTimer *_typingStop;   // "typing…" state sent to the chat
   BOOL _shownOnce;
   NSDate *_openedAt;
   UIPanGestureRecognizer *_replyPan;                                              // back from a photo / profile: keep the reading position
@@ -939,6 +940,7 @@ static UIImage *SearchGlyph(void) {
   if (self.isMovingFromParentViewController) dispatch_async(dispatch_get_main_queue(), ^{ [[WAStore shared] trimMemory]; });
 }
 - (void)viewWillDisappear:(BOOL)animated {
+  [_typingStop invalidate]; _typingStop = nil; [self typingPaused];
   { NSString *dr = [_field.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];   // keep what was typed as a draft
     NSString *keep = (_editTarget || ![dr length]) ? nil : _field.text;
     if (!((keep == nil && _chat.draft == nil) || [keep isEqualToString:_chat.draft])) { _chat.draft = keep; [[WAStore shared] scheduleSave]; [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:nil]; } }
@@ -1242,7 +1244,17 @@ static BOOL sSwipeDeleting;
 }
 - (void)emojiPanelDidDelete:(id)panel { [_field deleteBackward]; [self fieldChanged]; }
 
+- (void)typingTick {
+  BOOL has = [[_field.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] length] > 0 && [_field isFirstResponder] && !_editTarget;
+  CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+  if (has && (!_typingOn || now - _typingSent > 10)) { _typingOn = YES; _typingSent = now; [[WAPairing live] sendChatState:YES toChat:_chat]; }
+  else if (!has && _typingOn) { _typingOn = NO; [[WAPairing live] sendChatState:NO toChat:_chat]; }
+  [_typingStop invalidate]; _typingStop = nil;
+  if (_typingOn) _typingStop = [NSTimer scheduledTimerWithTimeInterval:5 target:self selector:@selector(typingPaused) userInfo:nil repeats:NO];   // stopped typing for 5 s: "paused", like WhatsApp Web
+}
+- (void)typingPaused { _typingStop = nil; if (_typingOn) { _typingOn = NO; [[WAPairing live] sendChatState:NO toChat:_chat]; } }
 - (void)fieldChanged {
+  [self typingTick];
   CGFloat lh = _field.font.lineHeight, fh = MIN(ceilf([_field sizeThatFits:CGSizeMake(_field.bounds.size.width, 1000)].height), ceilf(lh * 5 + 16));
   fh = MAX(36, fh);
   _field.scrollEnabled = fh >= ceilf(lh * 5 + 16);
@@ -1555,6 +1567,7 @@ static NSString *Snippet(WAMessage *m) {
   _field.text = @"";
   [self fieldChanged];
   if (_editTarget) { [self finishEdit:t]; return; }                               // the field was editing a sent message
+  _typingOn = NO; [_typingStop invalidate]; _typingStop = nil;          // the message itself ends "typing…"
   [self deliver:[WAMessage text:t outgoing:YES]];
   _chat.draft = nil;
   if (@available(iOS 10.0, *)) { UIImpactFeedbackGenerator *fb = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight]; [fb impactOccurred]; }   // a little tap when it goes out

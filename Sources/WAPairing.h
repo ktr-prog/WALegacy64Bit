@@ -68,6 +68,7 @@
 + (BOOL)hasStoredLogin;
 + (void)logLoginState;
 + (void)clearStoredLogin;
+- (void)sendChatState:(BOOL)typing toChat:(WAChat *)c;   // typing… / stopped
 + (void)appBecameActive:(BOOL)active;   // presence: available only while the app is on screen
 - (void)sendPresenceForState;
 @end

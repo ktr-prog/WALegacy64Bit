@@ -70,6 +70,20 @@ static BOOL sAppActive = YES;                    // the app is on screen (presen
 static NSMutableArray *sLoginTimes;              // when the last logins were attempted (at most kMaxLoginsPerHour per hour)
 static NSTimeInterval sHoldUntil = 0;            // no login before this moment (after refusals / a 403)
 static const int kMaxLoginsPerHour = 8;
+// Device lists, like Baileys' userDevicesCache / whatsmeow's device cache: the usync answer for a chat is reused for
+// 10 minutes instead of asking the server again for every single message (and for every member of a group).
+static NSMutableDictionary *sDevCache;           // "u:<user>" or "g:<group jid>" -> {node, t}
+static NSDictionary *WADevCached(NSString *k) {
+  NSDictionary *e = [sDevCache objectForKey:k]; if (!e) return nil;
+  if ([[NSDate date] timeIntervalSince1970] - [[e objectForKey:@"t"] doubleValue] > 600) { [sDevCache removeObjectForKey:k]; return nil; }
+  return [e objectForKey:@"node"];
+}
+static void WADevStore(NSString *k, NSDictionary *node) {
+  if (![k length] || !node) return;
+  if (!sDevCache) sDevCache = [NSMutableDictionary dictionary];
+  if ([sDevCache count] > 300) [sDevCache removeAllObjects];
+  [sDevCache setObject:[NSDictionary dictionaryWithObjectsAndKeys:node, @"node", [NSNumber numberWithDouble:[[NSDate date] timeIntervalSince1970]], @"t", nil] forKey:k];
+}
 static BOOL WAOnceEvery(NSString *key, NSTimeInterval secs) {       // YES at most once per secs (remembered across launches)
   NSUserDefaults *u = [NSUserDefaults standardUserDefaults]; NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
   if (now - [u doubleForKey:key] < secs) return NO;
@@ -414,6 +428,17 @@ static NSString *sCurIid;     // id of the stanza being processed (stamped on th
   return [[a subarrayWithRange:NSMakeRange(from, [a count] - from)] componentsJoinedByString:@"\n"];
 }
 - (BOOL)isConnected { return _loggedIn; }
+// "typing…" like WhatsApp Web / Baileys' sendPresenceUpdate: <chatstate from=me to=chat><composing/></chatstate>, <paused/> when it stops.
+- (void)sendChatState:(BOOL)typing toChat:(WAChat *)c {
+  if (!c || !_loggedIn || !sAppActive || !_jid) return;
+  NSString *to = nil;
+  if (c.isGroup) { to = c.groupJid; if ([to length] && [to rangeOfString:@"@"].location == NSNotFound) to = [to stringByAppendingString:@"@g.us"]; }
+  else if ([c.phone length]) to = [UserOf(c.phone) stringByAppendingString:@"@s.whatsapp.net"];
+  if (![to length]) return;
+  NSDictionary *n = [WABinary node:@"chatstate" attrs:[NSDictionary dictionaryWithObjectsAndKeys:_jid, @"from", to, @"to", nil]
+                           content:[NSArray arrayWithObject:[WABinary node:(typing ? @"composing" : @"paused") attrs:nil content:nil]]];
+  [self onConn:^{ [self sendNode:n]; }];
+}
 // Read receipts: one <receipt type="read"> per sender (groups: per participant), the first id on the node, the rest in a list.
 - (void)sendReadFor:(WAChat *)c messages:(NSArray *)msgs {
   if (!c || ![msgs count] || ![WASettings flag:@"sendReadReceipts" def:YES]) return;
@@ -908,7 +933,8 @@ static void SeedPreview(NSData *pt) {
   dispatch_async(dispatch_get_main_queue(), ^{ WASeedLinkPreview(u, t, d, j); });
 }
 
-- (NSString *)newId { return [NSString stringWithFormat:@"%x-%u", _bootTag & 0xffff, ++_iqCounter]; }
+// Request ids like Baileys / whatsmeow: "<16-bit number>.<16-bit number>-<counter>", e.g. "40712.5213-7".
+- (NSString *)newId { return [NSString stringWithFormat:@"%u.%u-%u", (unsigned)((_bootTag >> 16) & 0xffff), (unsigned)(_bootTag & 0xffff), ++_iqCounter]; }
 
 - (void)sendPing {
   [self sendNode:[WABinary node:@"iq" attrs:[NSDictionary dictionaryWithObjectsAndKeys:[self newId], @"id", @"s.whatsapp.net", @"to", @"get", @"type", @"w:p", @"xmlns", nil]
@@ -1062,8 +1088,11 @@ static void SeedPreview(NSData *pt) {
   NSMutableDictionary *at = [NSMutableDictionary dictionaryWithObjectsAndKeys:iid, @"id", from, @"to", tag, @"class", nil];
   if (Attr(node, @"participant")) [at setObject:Attr(node, @"participant") forKey:@"participant"];
   if (Attr(node, @"recipient")) [at setObject:Attr(node, @"recipient") forKey:@"recipient"];
-  if (Attr(node, @"type")) [at setObject:Attr(node, @"type") forKey:@"type"];
-  if ([tag isEqualToString:@"message"] && _jid) [at setObject:_jid forKey:@"from"];
+  // Like Baileys and whatsmeow: a message ack carries no "type" and no "from" (only for an <unavailable> placeholder);
+  // receipts / notifications / calls keep their type.
+  BOOL isMsg = [tag isEqualToString:@"message"], unavail = isMsg && [WABinary child:node tag:@"unavailable"] != nil;
+  if (Attr(node, @"type") && (!isMsg || unavail)) [at setObject:Attr(node, @"type") forKey:@"type"];
+  if (unavail && _jid) [at setObject:_jid forKey:@"from"];
   [self sendNode:[WABinary node:@"ack" attrs:at content:nil]];
 }
 
@@ -1150,7 +1179,8 @@ static void ProbeRelays(NSArray *eps) {
   if ([tag isEqualToString:@"presence"]) { [self handlePresence:node]; return; }
   if ([tag isEqualToString:@"receipt"]) [self handleReceipt:node];
   if ([tag isEqualToString:@"call"]) [self handleCall:node];
-  if ([tag isEqualToString:@"notification"] && [Attr(node, @"type") isEqualToString:@"w:gp2"] && [Attr(node, @"from") rangeOfString:@"@g.us"].location != NSNotFound) [self fetchGroupInfo:Attr(node, @"from") for:nil];
+  if ([tag isEqualToString:@"notification"] && [Attr(node, @"type") isEqualToString:@"w:gp2"] && [Attr(node, @"from") rangeOfString:@"@g.us"].location != NSNotFound) { [sDevCache removeObjectForKey:[@"g:" stringByAppendingString:Attr(node, @"from")]]; [self fetchGroupInfo:Attr(node, @"from") for:nil]; }
+  if ([tag isEqualToString:@"notification"] && [Attr(node, @"type") isEqualToString:@"devices"]) { [sDevCache removeObjectForKey:[@"u:" stringByAppendingString:UserOf(Attr(node, @"from"))]]; [sDevCache removeObjectForKey:[@"u:" stringByAppendingString:UserOf(Attr(node, @"from") ? Attr(node, @"from") : @"")]]; }   // someone linked / removed a device
   if ([tag isEqualToString:@"receipt"] || [tag isEqualToString:@"notification"] || [tag isEqualToString:@"call"]) {
     LiveLog([NSString stringWithFormat:@"%@ %@", tag, Attr(node, @"type") ? Attr(node, @"type") : @""]);
     if ([tag isEqualToString:@"notification"] && [Attr(node, @"type") isEqualToString:@"encrypt"]) [self uploadPreKeys:50];
@@ -1966,7 +1996,7 @@ static NSData *UnwrapMsg(NSData *pt) {
   NSString *mid = [job objectForKey:@"mid"]; if (!mid || !plain) return;
   if (TechOn()) LiveLog([NSString stringWithFormat:@"tx plain %@ %@ fields[%@] %@", [job objectForKey:@"stype"] ? [job objectForKey:@"stype"] : @"text", mid, TopFields(plain), HexHead(plain, 220)]);
   NSMutableDictionary *r = [NSMutableDictionary dictionaryWithObjectsAndKeys:plain, @"plain", mid, @"mid", [NSNumber numberWithInt:[[job objectForKey:@"tries"] intValue]], @"tries", nil];
-  for (NSString *k in [NSArray arrayWithObjects:@"user", @"group", @"stype", @"polltype", @"mediatype", @"usedDevs", @"edit", @"toLid", nil]) if ([job objectForKey:k]) [r setObject:[job objectForKey:k] forKey:k];
+  for (NSString *k in [NSArray arrayWithObjects:@"user", @"group", @"stype", @"polltype", @"mediatype", @"usedDevs", @"edit", @"toLid", @"devKey", nil]) if ([job objectForKey:k]) [r setObject:[job objectForKey:k] forKey:k];
   [_sent setObject:r forKey:mid];
   while ([_sent count] > 60) [_sent removeObjectForKey:[[_sent allKeys] objectAtIndex:0]];
 }
@@ -2487,7 +2517,7 @@ static NSData *Inflate(NSData *in) {
 }
 - (void)handleGroupLeft:(NSDictionary *)node group:(NSString *)gjid {
   if ([Attr(node, @"type") isEqualToString:@"error"]) { dispatch_async(dispatch_get_main_queue(), ^{ [WAUI alert:WAT(@"Impossibile uscire dal gruppo.")]; }); return; }
-  [_groupParts removeObjectForKey:gjid];
+  [_groupParts removeObjectForKey:gjid]; [sDevCache removeObjectForKey:[@"g:" stringByAppendingString:gjid]];
   dispatch_async(dispatch_get_main_queue(), ^{ WAChat *c = [[WAStore shared] chatForGroupJid:gjid create:NO]; if (c) [[WAStore shared] removeChat:c]; });
   LiveLog(@"left the group");
 }
@@ -2595,9 +2625,19 @@ static NSData *Inflate(NSData *in) {
 
 #pragma mark sending (1:1 text)
 
+// Message ids exactly like WhatsApp Web / whatsmeow's GenerateMessageID (V2): "3EB0" + the first 9 bytes (18 hex digits)
+// of SHA-256(8-byte big-endian unix time | own number + "@c.us" | 16 random bytes). 22 characters, as every web client sends.
 + (NSString *)newMessageId {
-  uint8_t r[16]; RandBytes(r, 16); NSMutableString *s = [NSMutableString stringWithString:@"3EB0"]; int i;
-  for (i = 0; i < 16; i++) [s appendFormat:@"%02X", r[i]];
+  NSMutableData *d = [NSMutableData data];
+  uint64_t t = (uint64_t)[[NSDate date] timeIntervalSince1970]; uint8_t tb[8]; int i;
+  for (i = 0; i < 8; i++) tb[i] = (uint8_t)(t >> (8 * (7 - i)));
+  [d appendBytes:tb length:8];
+  NSString *me = [[NSUserDefaults standardUserDefaults] stringForKey:@"wa_myphone"];
+  if ([me length]) [d appendData:[[me stringByAppendingString:@"@c.us"] dataUsingEncoding:NSUTF8StringEncoding]];
+  uint8_t r[16]; RandBytes(r, 16); [d appendBytes:r length:16];
+  uint8_t h[CC_SHA256_DIGEST_LENGTH]; CC_SHA256([d bytes], (CC_LONG)[d length], h);
+  NSMutableString *s = [NSMutableString stringWithString:@"3EB0"];
+  for (i = 0; i < 9; i++) [s appendFormat:@"%02X", h[i]];
   return s;
 }
 
@@ -2893,6 +2933,7 @@ static NSDictionary *EncAttrsJ(NSString *type, NSString *mediatype, NSDictionary
     [rec setObject:[NSNumber numberWithBool:YES] forKey:@"wd"];
     LiveLog([NSString stringWithFormat:@"%@: no delivery receipt after 25 s (phone off or message not decrypted); resetting the sessions", sk]);
     if (![rec objectForKey:@"group"]) for (NSString *dj in [rec objectForKey:@"usedDevs"]) [[WASignal shared] forgetSession:dj];
+    if ([rec objectForKey:@"devKey"]) [sDevCache removeObjectForKey:[rec objectForKey:@"devKey"]];
   }
   for (NSString *k in [_jobs allKeys]) {
     NSMutableDictionary *job = [_jobs objectForKey:k]; if (!job) continue;
@@ -2927,6 +2968,15 @@ static NSString *DevJid(NSString *user, int dev, NSString *server) {
   NSString *gj = [job objectForKey:@"group"];
   if ([gj isEqualToString:@"status@broadcast"]) { [_outLock lock]; NSArray *sp = sStatusParts; [_outLock unlock]; if ([sp count]) [_groupParts setObject:sp forKey:gj]; }
   if (gj && ![_groupParts objectForKey:gj]) { [self fetchGroupInfo:gj for:[job objectForKey:@"mid"]]; [job setObject:[NSNumber numberWithInt:1] forKey:@"stage"]; LiveLog(@"group: fetching the participants"); return; }
+  { NSString *ck = gj ? [@"g:" stringByAppendingString:gj] : [@"u:" stringByAppendingString:(peer ? peer : @"")];
+    NSDictionary *cached = [job objectForKey:@"fresh"] ? nil : WADevCached(ck);           // a resend with fresh keys always asks again
+    if (cached) {
+      LiveLog(@"devices: from the cache (no new query)");
+      [job setObject:ck forKey:@"devKey"];
+      if (gj) [self jobGotGroupDevices:cached job:job]; else [self jobGotDevices:cached job:job];
+      return;
+    }
+    [job setObject:ck forKey:@"devKey"]; }
   NSString *iid = [self newId], *tag = [NSString stringWithFormat:@"usync:%@", [job objectForKey:@"mid"]];
   NSMutableArray *users = gj ? [NSMutableArray array] : [NSMutableArray arrayWithObject:[WABinary node:@"user" attrs:[NSDictionary dictionaryWithObject:DevJid(peer, 0, @"s.whatsapp.net") forKey:@"jid"] content:nil]];
   if (gj) {
@@ -2960,7 +3010,7 @@ static NSString *DevJid(NSString *user, int dev, NSString *server) {
   }
   if ([kind hasPrefix:@"gjob:"]) { [self handleGroupInfo:node]; if ([_groupParts objectForKey:[job objectForKey:@"group"]]) [self startJob:job]; else [self failJob:job why:WAT(@"impossibile leggere i partecipanti del gruppo")]; return; }
   if ([kind hasPrefix:@"mc:"]) { [self jobGotMediaConn:node job:job]; return; }
-  if ([kind hasPrefix:@"usync:"]) { if ([job objectForKey:@"group"]) [self jobGotGroupDevices:node job:job]; else [self jobGotDevices:node job:job]; } else [self jobGotKeys:node job:job];
+  if ([kind hasPrefix:@"usync:"]) { WADevStore([job objectForKey:@"devKey"], node); if ([job objectForKey:@"group"]) [self jobGotGroupDevices:node job:job]; else [self jobGotDevices:node job:job]; } else [self jobGotKeys:node job:job];
 }
 
 - (void)jobGotGroupDevices:(NSDictionary *)node job:(NSMutableDictionary *)job {
