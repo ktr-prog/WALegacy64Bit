@@ -405,9 +405,14 @@ static NSString *sCurIid;     // id of the stanza being processed (stamped on th
 - (void)subscribePresenceOf:(NSString *)d {
   if (![d length]) return;
   [self onConn:^{
-    [self sendNode:[WABinary node:@"presence" attrs:[NSDictionary dictionaryWithObjectsAndKeys:@"subscribe", @"type", [d stringByAppendingString:@"@s.whatsapp.net"], @"to", nil] content:nil]];
-    NSString *lid = [[WASignal shared] lidAliasForUser:d];                     // contacts on the new addresses answer only there
-    if ([lid length]) [self sendNode:[WABinary node:@"presence" attrs:[NSDictionary dictionaryWithObjectsAndKeys:@"subscribe", @"type", [lid stringByAppendingString:@"@lid"], @"to", nil] content:nil]];
+    // one subscription per chat, like WhatsApp Web / Baileys' presenceSubscribe: the LID address when known, else the number
+    static NSMutableDictionary *last; if (!last) last = [NSMutableDictionary dictionary];
+    NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+    if (now - [[last objectForKey:d] doubleValue] < 60) return;           // re-opening the same chat within a minute: already subscribed
+    [last setObject:[NSNumber numberWithDouble:now] forKey:d];
+    NSString *lid = [[WASignal shared] lidAliasForUser:d];
+    NSString *to = [lid length] ? [lid stringByAppendingString:@"@lid"] : [d stringByAppendingString:@"@s.whatsapp.net"];
+    [self sendNode:[WABinary node:@"presence" attrs:[NSDictionary dictionaryWithObjectsAndKeys:@"subscribe", @"type", to, @"to", nil] content:nil]];
   }];
 }
 - (void)fetchAboutOf:(NSString *)d {
@@ -553,7 +558,7 @@ static PBW *UserAgent(void) {
 - (NSData *)deviceProps {
   PBW *ver = [PBW new]; [ver uint:1 value:10]; [ver uint:2 value:15]; [ver uint:3 value:7];
   PBW *h = [PBW new];
-  [h uint:1 value:365]; [h uint:2 value:10240]; [h uint:3 value:10240]; [h bool:4 value:YES]; [h bool:6 value:NO]; [h bool:7 value:YES]; [h bool:8 value:YES];
+  [h uint:3 value:10240]; [h bool:4 value:YES];        // exactly Baileys' historySyncConfig: storage quota only, no full-sync day/size limits [h bool:6 value:NO]; [h bool:7 value:YES]; [h bool:8 value:YES];
   [h bool:9 value:YES]; [h bool:10 value:YES]; [h bool:11 value:YES]; [h bool:12 value:YES]; [h bool:14 value:YES]; [h bool:15 value:NO];
   PBW *p = [PBW new];
   [p string:1 value:@"Mac OS"]; /* shows up in Linked devices like an ordinary desktop browser */ [p message:2 msg:ver]; [p uint:3 value:7 /* DESKTOP: phone sends the full history */]; [p bool:4 value:YES /* requireFullSync */]; [p message:5 msg:h];
@@ -569,7 +574,7 @@ static NSData *BE(uint32_t v, int n) { uint8_t b[4]; int i; for (i = 0; i < n; i
   [dp bytes:1 data:BE(_regId, 4)]; [dp bytes:2 data:[NSData dataWithBytes:&kt length:1]]; [dp bytes:3 data:[NSData dataWithBytes:_idPub length:32]];
   [dp bytes:4 data:BE(1, 3)]; [dp bytes:5 data:[NSData dataWithBytes:_spkPub length:32]]; [dp bytes:6 data:[NSData dataWithBytes:_spkSig length:64]];
   [dp bytes:7 data:[NSData dataWithBytes:md length:16]]; [dp bytes:8 data:[self deviceProps]];
-  PBW *web = [PBW new]; [web uint:4 value:0];
+  PBW *web = [PBW new]; [web uint:4 value:3];   // WebSubPlatform.DARWIN: what Baileys sends for a "Mac OS" + "Desktop" identity with full history (the Mac desktop app)
   PBW *cp = [PBW new];
   [cp bool:3 value:NO];                       // passive
   [cp message:5 msg:UserAgent()];
@@ -584,7 +589,7 @@ static NSData *BE(uint32_t v, int n) { uint8_t b[4]; int i; for (i = 0; i < n; i
   // jid looks like  <user>:<device>@s.whatsapp.net
   NSString *u = _jid; NSRange at = [u rangeOfString:@"@"]; if (at.location != NSNotFound) u = [u substringToIndex:at.location];
   NSString *dev = @"0"; NSRange co = [u rangeOfString:@":"]; if (co.location != NSNotFound) { dev = [u substringFromIndex:co.location + 1]; u = [u substringToIndex:co.location]; }
-  PBW *web = [PBW new]; [web uint:4 value:0];
+  PBW *web = [PBW new]; [web uint:4 value:3];   // WebSubPlatform.DARWIN: what Baileys sends for a "Mac OS" + "Desktop" identity with full history (the Mac desktop app)
   PBW *cp = [PBW new];
   [cp uint:1 value:strtoull([u UTF8String], NULL, 10)];
   [cp bool:3 value:YES];
@@ -993,7 +998,15 @@ static void SeedPreview(NSData *pt) {
   LiveLog(@"sent: active + prekey count request");
   if (WAOnceEvery(@"wa_t_groups", 6 * 3600) || ![[WAStore shared].chats count]) [self fetchAllGroups];   // the group list changes through notifications anyway
   if (WAOnceEvery(@"wa_t_pics", 12 * 3600)) [self queueMissingPictures];
-  if (WAOnceEvery(@"wa_t_block", 12 * 3600)) [self fetchBlocklist];
+  // Baileys' executeInitQueries, on every connect: server properties, block list, privacy settings
+  { NSString *pid = [self newId]; [_pending setObject:@"props" forKey:pid];
+    NSString *ph = [[NSUserDefaults standardUserDefaults] stringForKey:@"wa_propHash"];
+    [self sendNode:[WABinary node:@"iq" attrs:[NSDictionary dictionaryWithObjectsAndKeys:pid, @"id", @"s.whatsapp.net", @"to", @"w", @"xmlns", @"get", @"type", nil]
+                         content:[NSArray arrayWithObject:[WABinary node:@"props" attrs:[NSDictionary dictionaryWithObjectsAndKeys:@"2", @"protocol", (ph ? ph : @""), @"hash", nil] content:nil]]]]; }
+  [self fetchBlocklist];
+  { NSString *vid = [self newId]; [_pending setObject:@"privacy" forKey:vid];
+    [self sendNode:[WABinary node:@"iq" attrs:[NSDictionary dictionaryWithObjectsAndKeys:vid, @"id", @"s.whatsapp.net", @"to", @"privacy", @"xmlns", @"get", @"type", nil]
+                         content:[NSArray arrayWithObject:[WABinary node:@"privacy" attrs:nil content:nil]]]]; }
 }
 // Presence like WhatsApp Web: online while the app is in front, unavailable as soon as it is not.
 - (void)sendPresenceForState {
@@ -1045,6 +1058,11 @@ static void SeedPreview(NSData *pt) {
     return;
   }
   if ([kind isEqualToString:@"ldev"] || [kind isEqualToString:@"ldrm"]) { [self handleLinkedReply:node kind:kind]; return; }
+  if ([kind isEqualToString:@"props"]) {                                // remember the props hash, so the next login asks "only what changed" like Baileys
+    NSString *h = Attr([WABinary child:node tag:@"props"], @"hash"); if ([h length]) [[NSUserDefaults standardUserDefaults] setObject:h forKey:@"wa_propHash"];
+    return;
+  }
+  if ([kind isEqualToString:@"privacy"]) return;
   if ([kind hasPrefix:@"usync:"] || [kind hasPrefix:@"keys:"] || [kind hasPrefix:@"gjob:"] || [kind hasPrefix:@"mc:"]) { [self jobReply:node kind:kind]; return; }
   if ([kind isEqualToString:@"gmeta"] || [kind isEqualToString:@"gall"]) { [self handleGroupInfo:node]; return; }
   if ([kind hasPrefix:@"gcreate:"]) { [self handleGroupCreated:node chatId:[kind substringFromIndex:8]]; return; }
@@ -1071,7 +1089,7 @@ static void SeedPreview(NSData *pt) {
   if ([kind isEqualToString:@"count"]) {
     int server = [Attr([WABinary child:node tag:@"count"], @"value") intValue], local = [[WASignal shared] preKeyCount];
     LiveLog([NSString stringWithFormat:@"prekeys: server %d, local %d", server, local]);
-    if (server < 20 || local < 20) [self uploadPreKeys:100];
+    if (server < 5 || local == 0) [self uploadPreKeys:50];          // whatsmeow: MinPreKeyCount 5, WantedPreKeyCount 50
   } else if ([kind isEqualToString:@"upload"]) LiveLog(@"prekeys accepted by the server");
   else if ([kind isEqualToString:@"active"]) LiveLog(@"active mode confirmed");
   else if ([kind isEqualToString:@"block"]) LiveLog(@"block: confirmed by the server");
@@ -1179,11 +1197,15 @@ static void ProbeRelays(NSArray *eps) {
   if ([tag isEqualToString:@"presence"]) { [self handlePresence:node]; return; }
   if ([tag isEqualToString:@"receipt"]) [self handleReceipt:node];
   if ([tag isEqualToString:@"call"]) [self handleCall:node];
-  if ([tag isEqualToString:@"notification"] && [Attr(node, @"type") isEqualToString:@"w:gp2"] && [Attr(node, @"from") rangeOfString:@"@g.us"].location != NSNotFound) { [sDevCache removeObjectForKey:[@"g:" stringByAppendingString:Attr(node, @"from")]]; [self fetchGroupInfo:Attr(node, @"from") for:nil]; }
+  if ([tag isEqualToString:@"notification"] && [Attr(node, @"type") isEqualToString:@"w:gp2"] && [Attr(node, @"from") rangeOfString:@"@g.us"].location != NSNotFound) { [sDevCache removeObjectForKey:[@"g:" stringByAppendingString:Attr(node, @"from")]]; [_groupParts removeObjectForKey:Attr(node, @"from")];   // the next message asks for the members again
+    if (WAOnceEvery([@"wa_t_g_" stringByAppendingString:Attr(node, @"from")], 120)) [self fetchGroupInfo:Attr(node, @"from") for:nil]; }   // a burst of group changes: one refresh
   if ([tag isEqualToString:@"notification"] && [Attr(node, @"type") isEqualToString:@"devices"]) { [sDevCache removeObjectForKey:[@"u:" stringByAppendingString:UserOf(Attr(node, @"from"))]]; [sDevCache removeObjectForKey:[@"u:" stringByAppendingString:UserOf(Attr(node, @"from") ? Attr(node, @"from") : @"")]]; }   // someone linked / removed a device
   if ([tag isEqualToString:@"receipt"] || [tag isEqualToString:@"notification"] || [tag isEqualToString:@"call"]) {
     LiveLog([NSString stringWithFormat:@"%@ %@", tag, Attr(node, @"type") ? Attr(node, @"type") : @""]);
-    if ([tag isEqualToString:@"notification"] && [Attr(node, @"type") isEqualToString:@"encrypt"]) [self uploadPreKeys:50];
+    if ([tag isEqualToString:@"notification"] && [Attr(node, @"type") isEqualToString:@"encrypt"]) {   // like whatsmeow: top up only when the server says it is running low
+      NSDictionary *cn = [WABinary child:node tag:@"count"];
+      if (cn && [Attr(cn, @"value") intValue] < 5) [self uploadPreKeys:50];
+    }
     if ([tag isEqualToString:@"notification"] && [Attr(node, @"type") isEqualToString:@"blocklist"]) [self fetchBlocklist];   // blocked / unblocked on the main phone
     [self sendAckFor:node];
     return;
@@ -1337,9 +1359,22 @@ static NSString *ErrHint(NSString *e) {
     sCurQuote = nil; sCurUnsupported = NO;
   }
   if (got && iid && from) {
-    NSMutableDictionary *ra = [NSMutableDictionary dictionaryWithObjectsAndKeys:iid, @"id", from, @"to", nil];
-    if (part) [ra setObject:part forKey:@"participant"];
-    if (!mine) [self sendNode:[WABinary node:@"receipt" attrs:ra content:nil]];
+    // Delivery receipts exactly like Baileys (messages-recv sendReceipt):
+    //  · from one of my own devices, category "peer" (keys, app state): type "peer_msg"
+    //  · my own message sent from the phone: type "sender" (1:1: to = the sending device, recipient = the chat)
+    //  · anyone else: plain delivery while the app is in front, "inactive" while it is not (like an unfocused WhatsApp Web tab)
+    NSMutableDictionary *ra = [NSMutableDictionary dictionaryWithObject:iid forKey:@"id"];
+    NSString *rcp = Attr(node, @"recipient");
+    if ([Attr(node, @"category") isEqualToString:@"peer"]) { [ra setObject:from forKey:@"to"]; [ra setObject:@"peer_msg" forKey:@"type"]; }
+    else if (mine) {
+      if (!isGroup && !isStatus && [rcp length]) { [ra setObject:addr forKey:@"to"]; [ra setObject:rcp forKey:@"recipient"]; }
+      else { [ra setObject:from forKey:@"to"]; if (part) [ra setObject:part forKey:@"participant"]; }
+      [ra setObject:@"sender" forKey:@"type"];
+    } else {
+      [ra setObject:from forKey:@"to"]; if (part) [ra setObject:part forKey:@"participant"];
+      if (!sAppActive) [ra setObject:@"inactive" forKey:@"type"];
+    }
+    if ([ra objectForKey:@"to"]) [self sendNode:[WABinary node:@"receipt" attrs:ra content:nil]];
   } else if (failed && !got) {
     if ([self sendRetryFor:node] && !mine && !isStatus && !isGroup && [peer length]) {          // gave up: at least show that something arrived
       NSString *pc = peer; NSString *push2 = Attr(node, @"notify");
