@@ -941,10 +941,18 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   if (i == a.cancelButtonIndex) return;
   NSString *t = [[a textFieldAtIndex:0].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
   if (![t length]) return;
-  for (NSString *nm in _sel) {
-    WAChat *ch = [[WAStore shared] chatNamed:nm create:YES]; if (!ch) continue;
-    ch.archived = NO; [[WAConnection shared] sendMessage:[WAMessage text:t outgoing:YES] inChat:ch];
+  // The same text to many people at once is the clearest spam signal there is. So: at most 10 people per broadcast,
+  // and one message every 20 s, never a burst.
+  NSArray *who = [[_sel allObjects] subarrayWithRange:NSMakeRange(0, MIN((NSUInteger)10, [_sel count]))];
+  NSUInteger k;
+  for (k = 0; k < [who count]; k++) {
+    NSString *nm = [who objectAtIndex:k];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(k * 20 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+      WAChat *ch = [[WAStore shared] chatNamed:nm create:YES]; if (!ch) return;
+      ch.archived = NO; [[WAConnection shared] sendMessage:[WAMessage text:t outgoing:YES] inChat:ch];
+    });
   }
+  if ([_sel count] > 10) [WAUI alert:WAT(@"Per proteggere il tuo account, un broadcast va al massimo a 10 persone (un messaggio ogni 20 secondi).")];
   [self dismissViewControllerAnimated:YES completion:nil];
 }
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return [_people count]; }

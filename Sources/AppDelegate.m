@@ -259,6 +259,7 @@ void WACheckForUpdate(BOOL force) {
   // Keep the connection alive: (1) silent audio keeps the app running for hours (Settings > Chats > "Resta attiva in background");
   // (2) in any case ask iOS to wake the app every 10 minutes (VoIP keep-alive), so it reconnects and fetches what is waiting.
   [[WAStore shared] trimMemory];
+  [WAPairing appBecameActive:NO];                                                    // tell WhatsApp we are not looking any more (like closing the tab)
   [WAKeepAlive start];
   __block UIBackgroundTaskIdentifier bg = [app beginBackgroundTaskWithExpirationHandler:^{ [app endBackgroundTask:bg]; bg = UIBackgroundTaskInvalid; }];
   [self armKeepAlive];
@@ -347,6 +348,7 @@ void WACheckForUpdate(BOOL force) {
 }
 
 - (void)applicationDidBecomeActive:(UIApplication *)app {
+  [WAPairing appBecameActive:YES];                                                   // "online" only while the app is on screen
   WACheckForUpdate(NO);
   app.applicationIconBadgeNumber = 0; [[WAPairing live] kick]; [self presentPairingIfNeeded];
   [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:nil];         // show what arrived in the background right away

@@ -61,6 +61,20 @@ static void WANextRevision(void) {              // after a 405: try the next kno
   kWAVer[2] = idx >= 0 ? kWARevs[(idx + 1) % 3] : kWARevs[0];
   [[NSUserDefaults standardUserDefaults] setInteger:(NSInteger)kWAVer[2] forKey:@"WAVerRev"];
 }
+// ---- Connection discipline ----------------------------------------------------------------------------------------
+// WhatsApp's own advice: temporary bans come from unofficial apps and from "harvesting information" (scraping). We cannot
+// change that this is an unofficial client, but we can make sure it never behaves like a scraper or a bot: few logins,
+// no reconnect storms, no mass queries, receipts spaced out, not "online" while the phone is in the pocket.
+static BOOL sAuthRefusedNow = NO;               // the last session ended with a refused login
+static BOOL sAppActive = YES;                    // the app is on screen (presence "available" only then, like WhatsApp Web with a focused tab)
+static NSMutableArray *sLoginTimes;              // when the last logins were attempted (at most kMaxLoginsPerHour per hour)
+static NSTimeInterval sHoldUntil = 0;            // no login before this moment (after refusals / a 403)
+static const int kMaxLoginsPerHour = 8;
+static BOOL WAOnceEvery(NSString *key, NSTimeInterval secs) {       // YES at most once per secs (remembered across launches)
+  NSUserDefaults *u = [NSUserDefaults standardUserDefaults]; NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+  if (now - [u doubleForKey:key] < secs) return NO;
+  [u setDouble:now forKey:key]; return YES;
+}
 static NSString *const kKCService = @"WALegacy.md";
 static NSString *const kKCAccount = @"creds";
 
@@ -383,7 +397,7 @@ static NSString *sCurIid;     // id of the stanza being processed (stamped on th
   }];
 }
 - (void)fetchAboutOf:(NSString *)d {
-  if (![d length]) return;
+  if (![d length] || !WAOnceEvery([@"wa_t_about_" stringByAppendingString:d], 86400)) return;
   [self onConn:^{
     NSString *iid = [self newId];
     [_pending setObject:[@"about:" stringByAppendingString:d] forKey:iid];
@@ -410,12 +424,14 @@ static NSString *sCurIid;     // id of the stanza being processed (stamped on th
   NSMutableDictionary *bySender = [NSMutableDictionary dictionary];
   for (WAMessage *m in msgs) {
     if (m.outgoing || ![m.msgId length]) continue;
+    if (m.date && [m.date timeIntervalSinceNow] < -3 * 86400) continue;      // old history: the sender does not need it, and bursts of receipts make the server drop us
     NSString *k = c.isGroup ? ([m.senderPhone length] ? [UserOf(m.senderPhone) stringByAppendingString:@"@s.whatsapp.net"] : nil) : @"";
     if (!k) continue;
     NSMutableArray *a = [bySender objectForKey:k]; if (!a) { a = [NSMutableArray array]; [bySender setObject:a forKey:k]; }
     [a addObject:m.msgId];
   }
   NSString *t = [NSString stringWithFormat:@"%.0f", [[NSDate date] timeIntervalSince1970]];
+  NSUInteger slot = 0;
   for (NSString *k in bySender) {
     NSArray *ids = [bySender objectForKey:k];
     NSMutableDictionary *ra = [NSMutableDictionary dictionaryWithObjectsAndKeys:[ids objectAtIndex:0], @"id", to, @"to", @"read", @"type", t, @"t", nil];
@@ -423,7 +439,9 @@ static NSString *sCurIid;     // id of the stanza being processed (stamped on th
     NSMutableArray *items = [NSMutableArray array]; NSUInteger i;
     for (i = 1; i < [ids count]; i++) [items addObject:[WABinary node:@"item" attrs:[NSDictionary dictionaryWithObject:[ids objectAtIndex:i] forKey:@"id"] content:nil]];
     NSDictionary *n = [WABinary node:@"receipt" attrs:ra content:[items count] ? [NSArray arrayWithObject:[WABinary node:@"list" attrs:nil content:items]] : nil];
-    [self onConn:^{ [self sendNode:n]; }];
+    if (slot == 0) [self onConn:^{ [self sendNode:n]; }];                    // one receipt node every 0.8 s, never a burst
+    else dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(slot * 800) * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ [self onConn:^{ [self sendNode:n]; }]; });
+    slot++;
   }
   LiveLog([NSString stringWithFormat:@"read receipts sent: %lu messages in %@", (unsigned long)[msgs count], c.isGroup ? @"a group" : @"a chat"]);
 }
@@ -502,7 +520,9 @@ static PBW *UserAgent(void) {
   [ua string:3 value:@"000"]; [ua string:4 value:@"000"];
   [ua string:5 value:@"0.1"]; [ua string:7 value:@"Desktop"]; [ua string:8 value:@"0.1"];
   [ua uint:10 value:0];                       // ReleaseChannel.RELEASE
-  [ua string:11 value:@"en"]; [ua string:12 value:@"US"];
+  { NSString *lang = [[[NSLocale preferredLanguages] firstObject] substringToIndex:MIN((NSUInteger)2, [[[NSLocale preferredLanguages] firstObject] length])];   // the phone's real language and region
+    NSString *cc = [[NSLocale currentLocale] objectForKey:NSLocaleCountryCode];
+    [ua string:11 value:[lang length] == 2 ? [lang lowercaseString] : @"en"]; [ua string:12 value:[cc length] == 2 ? [cc uppercaseString] : @"US"]; }
   return ua;
 }
 - (NSData *)deviceProps {
@@ -699,24 +719,42 @@ static int TLSReadExact(SSLContextRef ctx, uint8_t *d, size_t n, volatile BOOL *
   { BOOL hs = [WAPairing hasStoredLogin]; if (hs && !([self loadCreds] && _jid)) { LiveLog(@"credentials not readable on the first try, retrying"); [NSThread sleepForTimeInterval:1.5]; hs = [WAPairing hasStoredLogin]; if (hs) [self loadCreds]; } }
   if ([WAPairing hasStoredLogin] && [self loadCreds] && _jid) _loginMode = YES; else { [self generateCreds]; [[WASignal shared] wipe]; }   // new identity: old Signal sessions would be undecryptable
   if (_loginMode) [[WASignal shared] setIdentityPriv:_idPriv pub:_idPub signedPreKeyPriv:_spkPriv pub:_spkPub registrationId:_regId];
-  int backoff = 2;
+  int backoff = 5, fails = 0;
   while (!_stop) {
     _loggedIn = NO;
+    { // never more than kMaxLoginsPerHour logins in an hour, never before a hold ends
+      if (!sLoginTimes) sLoginTimes = [NSMutableArray array];
+      NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
+      while ([sLoginTimes count] && now - [[sLoginTimes objectAtIndex:0] doubleValue] > 3600) [sLoginTimes removeObjectAtIndex:0];
+      NSTimeInterval waitTo = sHoldUntil;
+      if ((int)[sLoginTimes count] >= kMaxLoginsPerHour) waitTo = MAX(waitTo, [[sLoginTimes objectAtIndex:0] doubleValue] + 3600);
+      if (waitTo > now) {
+        LiveLog([NSString stringWithFormat:@"login paused for %d min (calm connection: no reconnect storms)", (int)((waitTo - now) / 60) + 1]);
+        [self say:[NSString stringWithFormat:WAT(@"Pausa di sicurezza: riprovo tra %d min."), (int)((waitTo - now) / 60) + 1]];
+        while (!_stop && [[NSDate date] timeIntervalSince1970] < waitTo) usleep(1000000);
+        if (_stop) return;
+      }
+      [sLoginTimes addObject:[NSNumber numberWithDouble:[[NSDate date] timeIntervalSince1970]]];
+    }
+    NSDate *sessStart = [NSDate date];
     NSString *why = [self sessionOnce];
     BOOL wasIn = _loggedIn; _loggedIn = NO;
     [self closeSocket];
     if (_stop) return;
     if (why == nil) return;                           // finished normally
-    if ([why isEqualToString:@"RESYNC"]) { LiveLog(@"reconnect requested by the user"); backoff = 2; continue; }
-    if ([why isEqualToString:@"RESTART"]) { _loginMode = YES; LiveLog(@"reconnecting after pairing"); [self say:@"Account collegato. Riconnessione in corso…"]; backoff = 2; continue; }
+    if ([why isEqualToString:@"RESYNC"]) { LiveLog(@"reconnect requested by the user"); continue; }
+    if ([why isEqualToString:@"RESTART"]) { _loginMode = YES; LiveLog(@"reconnecting after pairing"); [self say:@"Account collegato. Riconnessione in corso…"]; continue; }
     LiveLog([NSString stringWithFormat:@"session ended: %@", why]);
     if (!_loginMode || _authRejected) { [self fail:why]; return; }
-    if (wasIn) backoff = 2;
+    BOOL longSession = wasIn && -[sessStart timeIntervalSinceNow] > 120;
+    if (longSession) { backoff = 5; fails = 0; } else fails++;
+    if (sAuthRefusedNow) { sAuthRefusedNow = NO; backoff = MAX(backoff, 120); }        // a refused login is never retried quickly
     [self say:[NSString stringWithFormat:WAT(@"Riconnessione tra %d s…"), backoff]];
     int i; _kick = NO;
-    for (i = 0; i < backoff * 2 && !_stop && !_kick; i++) usleep(500000);
+    // a kick (app opened, iOS wake-up) may shorten the wait only while things are healthy; after repeated failures we wait it out
+    for (i = 0; i < backoff * 2 && !_stop && !(_kick && fails < 2 && sHoldUntil < [[NSDate date] timeIntervalSince1970]); i++) usleep(500000);
     _kick = NO;
-    if (backoff < 60) backoff *= 2;
+    backoff = MIN(backoff * 2, 300);
   }
 }
 
@@ -794,7 +832,11 @@ static int TLSReadExact(SSLContextRef ctx, uint8_t *d, size_t n, volatile BOOL *
       NSString *reason = [attrs objectForKey:@"reason"] ? [attrs objectForKey:@"reason"] : @"?";
       LiveLog([NSString stringWithFormat:@"failure %@", reason]);
       if ([reason isEqualToString:@"405"]) { WANextRevision(); WACheckForUpdate(YES); return WAT(@"Il server ha rifiutato l'accesso (codice 405): WhatsApp ha cambiato la versione richiesta. Controllo se esiste un aggiornamento di WALegacy; intanto tocca il riquadro per riprovare."); }
-      if (_loginMode && ([reason isEqualToString:@"401"] || [reason isEqualToString:@"403"] || [reason isEqualToString:@"419"])) {
+      if (_loginMode && [reason isEqualToString:@"403"]) {
+        sHoldUntil = [[NSDate date] timeIntervalSince1970] + 3600;
+        LiveLog(@"login refused with 403 (account restricted?): no new attempt for 60 minutes");
+        return WAT(@"WhatsApp ha rifiutato l'accesso (403). Per non peggiorare la situazione, WALegacy aspetta 60 minuti prima di riprovare."); }
+      if (_loginMode && ([reason isEqualToString:@"401"] || [reason isEqualToString:@"419"])) {
         if ([self authStrikeConfirmed:reason]) { [self loggedOutByServer]; return WAT(@"Il telefono ha scollegato questo dispositivo. Rifai il collegamento."); }
         return WAT(@"Il server ha rifiutato l'accesso: riprovo tra poco."); }
       _authRejected = !_loginMode;
@@ -875,6 +917,7 @@ static void SeedPreview(NSData *pt) {
 
 // A rejection is only believed when it is repeated: one odd answer from the server (or a clock/network glitch) must never wipe the login.
 - (BOOL)authStrikeConfirmed:(NSString *)why {
+  sAuthRefusedNow = YES;
   NSUserDefaults *u = [NSUserDefaults standardUserDefaults];
   NSTimeInterval now = [[NSDate date] timeIntervalSince1970], prev = [u doubleForKey:@"wa_authstrike"];
   LiveLog([NSString stringWithFormat:@"login refused (%@), %@", why, (prev > 0 && now - prev < 900) ? @"second time: unlinking" : @"first time: retrying before unlinking"]);
@@ -918,14 +961,27 @@ static void SeedPreview(NSData *pt) {
   [self sendNode:[WABinary node:@"iq" attrs:[NSDictionary dictionaryWithObjectsAndKeys:cid, @"id", @"s.whatsapp.net", @"to", @"get", @"type", @"encrypt", @"xmlns", nil]
                        content:[NSArray arrayWithObject:[WABinary node:@"count" attrs:nil content:nil]]]];
   [_pending setObject:@"count" forKey:cid];
-  { NSString *pn = [WAContacts pushNameForPhone:UserOf(_jid)]; NSMutableDictionary *pa = [NSMutableDictionary dictionaryWithObject:@"available" forKey:@"type"]; if ([pn length]) [pa setObject:pn forKey:@"name"];
-    [self sendNode:[WABinary node:@"presence" attrs:pa content:nil]]; }
-  dispatch_async(dispatch_get_main_queue(), ^{ NSDictionary *all = [[NSUserDefaults standardUserDefaults] dictionaryRepresentation]; for (NSString *k in all) if ([k hasPrefix:@"wa_online_"] && [[all objectForKey:k] boolValue]) [self subscribePresenceOf:[k substringFromIndex:10]]; });
+  [self sendPresenceForState];                      // "available" only with the app on screen; in the background "unavailable"
+  // (no automatic presence subscriptions to a list of contacts at every login: that is what "last seen" trackers do)
   LiveLog(@"build #106");
   LiveLog(@"sent: active + prekey count request");
-  [self fetchAllGroups];
-  [self queueMissingPictures];
-  [self fetchBlocklist];
+  if (WAOnceEvery(@"wa_t_groups", 6 * 3600) || ![[WAStore shared].chats count]) [self fetchAllGroups];   // the group list changes through notifications anyway
+  if (WAOnceEvery(@"wa_t_pics", 12 * 3600)) [self queueMissingPictures];
+  if (WAOnceEvery(@"wa_t_block", 12 * 3600)) [self fetchBlocklist];
+}
+// Presence like WhatsApp Web: online while the app is in front, unavailable as soon as it is not.
+- (void)sendPresenceForState {
+  if (!_loggedIn) return;
+  NSString *pn = [WAContacts pushNameForPhone:UserOf(_jid)];
+  NSMutableDictionary *pa = [NSMutableDictionary dictionaryWithObject:(sAppActive ? @"available" : @"unavailable") forKey:@"type"];
+  if ([pn length]) [pa setObject:pn forKey:@"name"];
+  [self sendNode:[WABinary node:@"presence" attrs:pa content:nil]];
+}
++ (void)appBecameActive:(BOOL)active {
+  if (sAppActive == active) return;
+  sAppActive = active;
+  WAPairing *lp = [WAPairing live];
+  if (lp) [lp onConn:^{ [lp sendPresenceForState]; }];
 }
 
 - (void)uploadPreKeys:(int)n {
@@ -2447,27 +2503,17 @@ static NSData *Inflate(NSData *in) {
       if (c.groupPhoto) continue;
       if (c.isGroup && [c.groupJid length]) [jids addObject:c.groupJid];
       else if (!c.isGroup && [c.phone length]) [jids addObject:[c.phone stringByAppendingString:@"@s.whatsapp.net"]];
-      if ([jids count] >= 80) break;
+      if ([jids count] >= 60) break;
     }
-    {   // contacts whose picture we have: look again every 6 hours, so a removed picture (or a block) is noticed
-      NSMutableDictionary *chk = [NSMutableDictionary dictionaryWithDictionary:[[NSUserDefaults standardUserDefaults] dictionaryForKey:@"picChecked"]];
-      double now = [[NSDate date] timeIntervalSince1970]; int added = 0;
-      for (WAChat *c in [WAStore shared].chats) {
-        if (c.isGroup || ![c.phone length] || !c.groupPhoto || added >= 25) continue;
-        if (now - [[chk objectForKey:c.phone] doubleValue] < 6 * 3600) continue;
-        [chk setObject:[NSNumber numberWithDouble:now] forKey:c.phone];
-        NSString *j = [c.phone stringByAppendingString:@"@s.whatsapp.net"]; if (![jids containsObject:j]) { [jids addObject:j]; added++; }
-      }
-      [[NSUserDefaults standardUserDefaults] setObject:chk forKey:@"picChecked"];
-    }
-    for (WAChat *c in [WAStore shared].chats) {
-      if (!c.isGroup) continue;
-      for (NSString *ph in c.memberPhones) if ([ph length] && ![WAStore personPhotoForPhone:ph] && [jids count] < 200) { NSString *j = [ph stringByAppendingString:@"@s.whatsapp.net"]; if (![jids containsObject:j]) [jids addObject:j]; }
-    }
-    [self onConn:^{
-      static NSMutableSet *tried; if (!tried) tried = [NSMutableSet set];
-      for (NSString *j in jids) if (![tried containsObject:j] && ![_picQueue containsObject:j]) { [tried addObject:j]; [_picQueue addObject:j]; }
-    }];
+    // No periodic re-checks of pictures we already have, and no pictures of group members we have no chat with:
+    // asking the server for hundreds of profile pictures is exactly what WhatsApp calls scraping.
+    NSMutableDictionary *tried = [NSMutableDictionary dictionaryWithDictionary:[[NSUserDefaults standardUserDefaults] dictionaryForKey:@"wa_picTried"]];
+    double now = [[NSDate date] timeIntervalSince1970];
+    NSMutableArray *fresh = [NSMutableArray array];
+    for (NSString *j in jids) if (now - [[tried objectForKey:j] doubleValue] > 7 * 86400 && [fresh count] < 30) { [fresh addObject:j]; [tried setObject:[NSNumber numberWithDouble:now] forKey:j]; }
+    if ([tried count] > 2000) [tried removeAllObjects];
+    [[NSUserDefaults standardUserDefaults] setObject:tried forKey:@"wa_picTried"];
+    [self onConn:^{ for (NSString *j in fresh) if (![_picQueue containsObject:j]) [_picQueue addObject:j]; }];
   });
 }
 
@@ -2489,7 +2535,7 @@ static NSData *Inflate(NSData *in) {
     }
     if (![code isEqualToString:@"401"] && ![code isEqualToString:@"404"] && ![code isEqualToString:@"403"] && n < 3) {
       [tries setObject:[NSNumber numberWithInt:n + 1] forKey:jid];
-      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self onConn:^{ if (![_picQueue containsObject:jid]) [_picQueue addObject:jid]; }]; });
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(60 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self onConn:^{ if (![_picQueue containsObject:jid]) [_picQueue addObject:jid]; }]; });
     }
     return;
   }
@@ -2838,7 +2884,8 @@ static NSDictionary *EncAttrsJ(NSString *type, NSString *mediatype, NSDictionary
   }
   [_outLock lock]; NSArray *fresh = [_outbox copy]; [_outbox removeAllObjects]; NSArray *tasks = [_tasks copy]; [_tasks removeAllObjects]; [_outLock unlock];
   for (dispatch_block_t t in tasks) t();
-  { int pn_ = 0; while ([_picQueue count] && pn_++ < 12) { NSString *pj = [_picQueue objectAtIndex:0]; [_picQueue removeObjectAtIndex:0]; [self requestPicture:pj]; } }
+  { static CFAbsoluteTime lastPic = 0; CFAbsoluteTime nowp = CFAbsoluteTimeGetCurrent();     // one picture request every 3 s at most
+    if ([_picQueue count] && nowp - lastPic >= 3) { lastPic = nowp; NSString *pj = [_picQueue objectAtIndex:0]; [_picQueue removeObjectAtIndex:0]; [self requestPicture:pj]; } }
   for (NSMutableDictionary *job in fresh) { [_jobs setObject:job forKey:[job objectForKey:@"mid"]]; [self startJob:job]; }
   for (NSString *sk in [_sent allKeys]) {                       // delivered? if nobody confirms in 25 s, drop the session so the next message starts a fresh one
     NSMutableDictionary *rec = [_sent objectForKey:sk]; NSDate *sa = [rec objectForKey:@"sentAt"];

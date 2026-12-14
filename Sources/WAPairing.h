@@ -68,6 +68,8 @@
 + (BOOL)hasStoredLogin;
 + (void)logLoginState;
 + (void)clearStoredLogin;
++ (void)appBecameActive:(BOOL)active;   // presence: available only while the app is on screen
+- (void)sendPresenceForState;
 @end
 
 extern NSString *const WALiveLogChanged;
