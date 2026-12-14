@@ -781,18 +781,26 @@ static NSAttributedString *WATextExtras(NSAttributedString *src, WAMessage *m, U
   return -1;
 }
 
+// One serial queue for all bubble renderings and video frames: never a dozen big decodes in parallel (on a 1 GB iPhone
+// that froze the whole phone when a chat full of photos and videos was opened).
+static dispatch_queue_t WARenderQueue(void) {
+  static dispatch_queue_t q; static dispatch_once_t once;
+  dispatch_once(&once, ^{ q = dispatch_queue_create("walegacy.render", DISPATCH_QUEUE_SERIAL); });
+  return q;
+}
+static NSUInteger WAImageCost(UIImage *im) { return im ? (NSUInteger)(im.size.width * im.scale * im.size.height * im.scale * 4) : 0; }
 - (UIImage *)displayImageFor:(WAMessage *)m size:(CGSize)sz into:(UIImageView *)target {
   UIImage *src = m.image; if (!src) return nil;
   if (m.sticker) return src;
   if ([m.videoPath length]) {                                              // videos: the stored thumbnail is tiny, so show a real frame of the file once it is on the phone
     static NSCache *pc = nil; static NSMutableSet *pbusy = nil, *pnone = nil;
-    if (!pc) { pc = [[NSCache alloc] init]; pc.countLimit = 40; pbusy = [NSMutableSet set]; pnone = [NSMutableSet set]; }
+    if (!pc) { pc = [[NSCache alloc] init]; pc.countLimit = 20; pc.totalCostLimit = 16 * 1024 * 1024; pbusy = [NSMutableSet set]; pnone = [NSMutableSet set]; }
     NSString *vp = [m.videoPath isAbsolutePath] ? m.videoPath : [[WASettings documentsPath] stringByAppendingPathComponent:m.videoPath];
     UIImage *ph = [pc objectForKey:vp]; if (ph) return ph;
     if (![pnone containsObject:vp] && ![pbusy containsObject:vp] && [[NSFileManager defaultManager] fileExistsAtPath:vp]) {
       [pbusy addObject:vp];
       CGSize mx = CGSizeMake(MAX(sz.width, 1) * 2, MAX(sz.height, 1) * 2);
-      dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_LOW, 0), ^{
+      dispatch_async(WARenderQueue(), ^{ @autoreleasepool {
         AVURLAsset *as = [AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:vp] options:nil];
         AVAssetImageGenerator *gen = [[AVAssetImageGenerator alloc] initWithAsset:as];
         gen.appliesPreferredTrackTransform = YES; gen.maximumSize = mx;
@@ -801,33 +809,33 @@ static NSAttributedString *WATextExtras(NSAttributedString *src, WAMessage *m, U
         dispatch_async(dispatch_get_main_queue(), ^{
           [pbusy removeObject:vp];
           if (!img) { [pnone addObject:vp]; return; }
-          [pc setObject:img forKey:vp];
+          [pc setObject:img forKey:vp cost:WAImageCost(img)];
           if (_msg == m) target.image = img;
         });
-      });
+      } });
     }
   }
   if ([m.lazyImagePath length]) return src;                                         // the grey stand-in: never cached, the real photo replaces it
   if (MAX(src.size.width, src.size.height) <= MAX(sz.width, sz.height) * 1.3) return src;
   static NSCache *cache = nil; static NSMutableSet *busy = nil;
-  if (!cache) { cache = [[NSCache alloc] init]; cache.countLimit = 400; busy = [NSMutableSet set]; }     // reopened chats show their photos at once
+  if (!cache) { cache = [[NSCache alloc] init]; cache.countLimit = 80; cache.totalCostLimit = 32 * 1024 * 1024; busy = [NSMutableSet set]; }   // limited by memory (was 400 pictures: hundreds of MB)
   NSString *key = [NSString stringWithFormat:@"%p|%p|%.0f|%.0f", m, src, sz.width, sz.height];   // per picture too: the small preview's rendering never stands in for the downloaded photo
   target.accessibilityLabel = key;
   UIImage *hit = [cache objectForKey:key]; if (hit) return hit;
-  if ([busy containsObject:key]) return nil;
+  if ([busy containsObject:key]) return src;                                          // the picture itself meanwhile, never an empty bubble
   [busy addObject:key];
-  dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+  dispatch_async(WARenderQueue(), ^{ @autoreleasepool {
     CGFloat k = MAX(sz.width / src.size.width, sz.height / src.size.height);
     CGSize d = CGSizeMake(src.size.width * k, src.size.height * k);
     UIGraphicsBeginImageContextWithOptions(sz, YES, 0);
     [src drawInRect:CGRectMake((sz.width - d.width) / 2, (sz.height - d.height) / 2, d.width, d.height)];
     UIImage *out = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
     dispatch_async(dispatch_get_main_queue(), ^{
-      [busy removeObject:key]; if (out) [cache setObject:out forKey:key];
+      [busy removeObject:key]; if (out) [cache setObject:out forKey:key cost:WAImageCost(out)];
       if (out && [target.accessibilityLabel isEqualToString:key]) target.image = out;
     });
-  });
-  return nil;
+  } });
+  return src;
 }
 
 - (void)animateSticker:(WAMessage *)m {

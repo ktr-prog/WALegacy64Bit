@@ -670,10 +670,26 @@ static NSString *StatusAgo(NSDate *d);
       if ([cn length]) s.name = cn; else if ([real length]) s.name = [@"+" stringByAppendingString:real];
       if (![s.phone length] && [real length]) s.phone = real;
     }
-    NSString *k = s.name ? s.name : @"?";
+    // one row per PERSON: by phone number (a LID turned into its number), the name only when there is no number
+    NSString *ph = [s.phone length] ? s.phone : nil;
+    if (ph) { NSString *real = [[WASignal shared] userForLid:ph]; if ([real length]) ph = real; }
+    if (!ph && [s.name hasPrefix:@"+"]) ph = [s.name substringFromIndex:1];
+    NSString *k = ph ? [@"p:" stringByAppendingString:ph] : [@"n:" stringByAppendingString:(s.name ? s.name : @"?")];
     NSMutableArray *g = [by objectForKey:k];
-    if (!g) { g = [NSMutableArray array]; [by setObject:g forKey:k]; [b addObject:g]; }   // groups ordered by newest status
+    if (!g) {                                                    // a name-only group of the same person (saved before the number was known) joins in
+      NSString *nk = [@"n:" stringByAppendingString:(s.name ? s.name : @"?")];
+      if (ph && [by objectForKey:nk]) { g = [by objectForKey:nk]; [by setObject:g forKey:k]; }
+    }
+    if (!g) { g = [NSMutableArray array]; [by setObject:g forKey:k]; [by setObject:g forKey:[@"n:" stringByAppendingString:(s.name ? s.name : @"?")]]; [b addObject:g]; }   // groups ordered by newest status
+    BOOL dup = NO;                                               // the same status twice (live + history, or under two addresses)
+    for (WAStatus *o in g) if (([s.sid length] && [o.sid isEqualToString:s.sid]) || (o.date && s.date && fabs([o.date timeIntervalSinceDate:s.date]) < 1.5 && ((!o.caption && !s.caption) || [o.caption isEqualToString:s.caption]))) { dup = YES; break; }
+    if (dup) continue;
     [g insertObject:s atIndex:0];
+  }
+  for (NSMutableArray *g in b) {                                 // the whole row under the best name: a saved contact before "~push name" before "+number"
+    NSString *best = nil; int rank = -1;
+    for (WAStatus *o in g) { NSString *n = o.name; int r = [n hasPrefix:@"+"] ? 0 : ([n hasPrefix:@"~"] ? 1 : 2); if ([n length] && r > rank) { rank = r; best = n; } }
+    if (best) for (WAStatus *o in g) o.name = best;
   }
   _mine = a; _others = b;
   if ([self isViewLoaded]) [self buildHeader];
@@ -1191,6 +1207,14 @@ static const NSTimeInterval kStoryDuration = 5.0;
   v.contentMode = UIViewContentModeScaleAspectFit; v.image = s.image; return v;
 }
 
+- (void)viewWillAppear:(BOOL)animated {
+  [super viewWillAppear:animated];
+  [[UIApplication sharedApplication] setStatusBarHidden:YES withAnimation:UIStatusBarAnimationFade];   // full screen like WhatsApp (status bar is app-managed here)
+}
+- (void)viewWillDisappear:(BOOL)animated {
+  [super viewWillDisappear:animated];
+  [[UIApplication sharedApplication] setStatusBarHidden:NO withAnimation:UIStatusBarAnimationFade];
+}
 - (void)viewDidAppear:(BOOL)animated {
   [super viewDidAppear:animated];
   if (!_cur) [self showIndex:_idx direction:0];

@@ -231,6 +231,8 @@ static NSString *ChatsPath(void) { return [[WASettings documentsPath] stringByAp
       if ((mk == WAKindImage || mk == WAKindAudio) && [[md objectForKey:@"file"] length]) {
         m.kind = (WAKind)mk; m.mediaFile = [md objectForKey:@"file"]; m.text = nil; m.duration = [[md objectForKey:@"dur"] doubleValue]; m.senderName = [md objectForKey:@"from"];
         NSString *fp = [[WASettings documentsPath] stringByAppendingPathComponent:m.mediaFile];
+        if (![[NSFileManager defaultManager] fileExistsAtPath:fp]) { NSString *moved = WAFindFile(m.mediaFile);           // tidied into a sub-folder
+          if (moved) { fp = moved; m.mediaFile = [moved substringFromIndex:[[WASettings documentsPath] length] + 1]; } }
         NSDictionary *dlk = [md objectForKey:@"dlk"]; if ([dlk isKindOfClass:[NSDictionary class]]) m.dlKeep = dlk;
         if (![[NSFileManager defaultManager] fileExistsAtPath:fp] && m.dlKeep) {           // the file is gone: back to "to download", it is fetched again on sight
           m.mediaFile = nil; m.pendingDl = m.dlKeep; m.kind = (WAKind)mk;
@@ -734,6 +736,10 @@ static NSString *PersonPath(NSString *d) { return [WAPicDir() stringByAppendingP
 }
 - (void)addMessage:(WAMessage *)m toChat:(WAChat *)c {
   if (!m || !c) return;
+  if ([m.msgId length] && m.kind != WAKindSystem) {                                   // the same message delivered twice (live + after a reconnect / history): once only
+    NSUInteger n = [c.messages count], i, stop = n > 400 ? n - 400 : 0;
+    for (i = n; i > stop; i--) { WAMessage *o = [c.messages objectAtIndex:i - 1]; if ([o.msgId isEqualToString:m.msgId]) { if (!o.image && m.image) o.image = m.image; return; } }
+  }
   if (!m.date) m.date = [NSDate date];
   [c.messages addObject:m];
   if (!m.outgoing && m.kind != WAKindSystem && ![c.chatId isEqualToString:self.openChatId]) c.unread++;
@@ -812,7 +818,7 @@ static NSString *PersonPath(NSString *d) { return [WAPicDir() stringByAppendingP
 static NSString *WPPath(NSString *cid) {
   NSMutableString *safe = [NSMutableString string]; NSUInteger i;
   for (i = 0; i < [cid length]; i++) { unichar ch = [cid characterAtIndex:i]; if ((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) [safe appendFormat:@"%C", ch]; }
-  return [[WASettings documentsPath] stringByAppendingPathComponent:[NSString stringWithFormat:@"wp_%@.jpg", safe]];
+  return WAPathForFile([NSString stringWithFormat:@"wp_%@.jpg", safe]);
 }
 + (UIImage *)chatWallpaperForId:(NSString *)cid {
   if (![cid length]) return nil;
@@ -827,6 +833,42 @@ static NSString *WPPath(NSString *cid) {
 }
 + (NSString *)documentsPath {
   return [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) objectAtIndex:0];
+}
+// ---- tidy app folder: loose files go into sub-folders by kind -------------------------------------------------------
+NSString *WAFolderForFile(NSString *name) {
+  if ([name hasPrefix:@"rx_"]) return @"Media/Received";
+  if ([name hasPrefix:@"tx_"] || [name hasPrefix:@"vid_"]) return @"Media/Sent";
+  if ([name hasPrefix:@"vn_"]) return @"Media/Voice Notes";
+  if ([name hasPrefix:@"status_"]) return @"Media/Status";
+  if ([name hasPrefix:@"wp_"]) return @"Wallpapers";
+  return nil;
+}
+// Path relative to Documents for a new file of this name (its folder is created).
+NSString *WARelPathForFile(NSString *name) {
+  NSString *f = WAFolderForFile(name); if (!f) return name;
+  [[NSFileManager defaultManager] createDirectoryAtPath:[[WASettings documentsPath] stringByAppendingPathComponent:f] withIntermediateDirectories:YES attributes:nil error:NULL];
+  return [f stringByAppendingPathComponent:name];
+}
+NSString *WAPathForFile(NSString *name) { return [[WASettings documentsPath] stringByAppendingPathComponent:WARelPathForFile(name)]; }
+// An existing file for a stored path (absolute, or relative to Documents): as stored, else where tidying moved it. nil if gone.
+NSString *WAFindFile(NSString *p) {
+  if (![p length]) return nil;
+  NSFileManager *fm = [NSFileManager defaultManager]; NSString *docs = [WASettings documentsPath];
+  NSString *abs = [p isAbsolutePath] ? p : [docs stringByAppendingPathComponent:p];
+  if ([fm fileExistsAtPath:abs]) return abs;
+  NSString *n = [p lastPathComponent], *f = WAFolderForFile(n);
+  NSString *alt = f ? [[docs stringByAppendingPathComponent:f] stringByAppendingPathComponent:n] : [docs stringByAppendingPathComponent:n];
+  return [fm fileExistsAtPath:alt] ? alt : nil;
+}
+// Once per launch, before the chats are loaded: move loose files of the Documents root into their folders.
+void WATidyDocuments(void) {
+  NSFileManager *fm = [NSFileManager defaultManager]; NSString *docs = [WASettings documentsPath];
+  for (NSString *n in [fm contentsOfDirectoryAtPath:docs error:NULL]) {
+    NSString *f = WAFolderForFile(n); if (!f) continue;
+    BOOL dir = NO; if (![fm fileExistsAtPath:[docs stringByAppendingPathComponent:n] isDirectory:&dir] || dir) continue;
+    NSString *to = [docs stringByAppendingPathComponent:WARelPathForFile(n)];
+    if (![fm fileExistsAtPath:to]) [fm moveItemAtPath:[docs stringByAppendingPathComponent:n] toPath:to error:NULL];
+  }
 }
 + (UIImage *)profilePhoto {
   return [UIImage imageWithContentsOfFile:[[self documentsPath] stringByAppendingPathComponent:@"profile.jpg"]];
@@ -1067,7 +1109,7 @@ static NSString *const kWASessionOldFallback = @"waSessionFallback";   // plaint
   NSArray *saved = [[NSUserDefaults standardUserDefaults] arrayForKey:@"myStatuses"];
   for (NSDictionary *d in saved) {
     NSDate *dt = [d objectForKey:@"date"];
-    NSString *p = [d objectForKey:@"path"];
+    NSString *p = [d objectForKey:@"path"]; { NSString *fp2 = WAFindFile(p); if (fp2) p = fp2; }
     if (!dt || [[NSDate date] timeIntervalSinceDate:dt] > 86400) { if (p) [[NSFileManager defaultManager] removeItemAtPath:p error:nil]; continue; }
     UIImage *img = [UIImage imageWithContentsOfFile:p];
     if (!img) continue;
@@ -1075,7 +1117,7 @@ static NSString *const kWASessionOldFallback = @"waSessionFallback";   // plaint
     s.name = [d objectForKey:@"name"] ? [d objectForKey:@"name"] : WAT(@"Tu"); s.caption = [d objectForKey:@"cap"];
     s.mine = [[d objectForKey:@"mine"] boolValue] || [s.name isEqualToString:WAT(@"Tu")]; s.date = dt; s.path = p; s.image = img; s.viewed = s.mine || [[d objectForKey:@"viewed"] boolValue];
     s.sid = [d objectForKey:@"sid"]; s.phone = [d objectForKey:@"ph"];
-    if ([[d objectForKey:@"vp"] length]) s.videoPath = [[WASettings documentsPath] stringByAppendingPathComponent:[d objectForKey:@"vp"]];
+    if ([[d objectForKey:@"vp"] length]) { s.videoPath = WAFindFile([d objectForKey:@"vp"]); if (!s.videoPath) s.videoPath = [[WASettings documentsPath] stringByAppendingPathComponent:[d objectForKey:@"vp"]]; }
     [self.items addObject:s];
   }
   [self sort];
@@ -1142,7 +1184,7 @@ static NSString *const kWASessionOldFallback = @"waSessionFallback";   // plaint
     sc = UIGraphicsGetImageFromCurrentImageContext();
     UIGraphicsEndImageContext();
   }
-  NSString *p = [[WASettings documentsPath] stringByAppendingPathComponent:[NSString stringWithFormat:@"status_%.0f.jpg", [[NSDate date] timeIntervalSince1970] * 1000]];
+  NSString *p = WAPathForFile([NSString stringWithFormat:@"status_%.0f.jpg", [[NSDate date] timeIntervalSince1970] * 1000]);
   [UIImageJPEGRepresentation(sc, 0.85) writeToFile:p atomically:YES];
   WAStatus *s = [[WAStatus alloc] init];
   s.name = WAT(@"Tu"); s.mine = YES; s.date = [NSDate date]; s.path = p; s.image = sc; s.viewed = YES; s.sid = sid;
@@ -1208,11 +1250,11 @@ static NSString *WASentRel(WAChat *c, NSString *kind, NSString *file) {
       NSData *raw = [NSData dataWithContentsOfFile:m.stickerSrc];
       if (!raw || [raw length] > 1000 * 1024) { [WAUI alert:[WAT(@"Sticker non leggibile.") stringByAppendingFormat:@" (%@)", raw ? [NSString stringWithFormat:@"%lu KB", (unsigned long)([raw length] / 1024)] : @"file mancante"]]; return; }
       BOOL anim = memmem([raw bytes], [raw length], "ANMF", 4) != NULL;
-      NSString *base = [[WASettings documentsPath] stringByAppendingPathComponent:[NSString stringWithFormat:@"tx_%@", m.msgId]];
+      NSString *base = WAPathForFile([NSString stringWithFormat:@"tx_%@", m.msgId]);
       if (m.image) [UIImagePNGRepresentation(m.image) writeToFile:[base stringByAppendingPathExtension:@"png"] atomically:YES];
       [raw writeToFile:[base stringByAppendingPathExtension:@"stk"] atomically:YES];
       if (anim) [raw writeToFile:[base stringByAppendingPathExtension:@"webp"] atomically:YES];
-      m.mediaFile = [NSString stringWithFormat:@"tx_%@.png", m.msgId];
+      m.mediaFile = WARelPathForFile([NSString stringWithFormat:@"tx_%@.png", m.msgId]);
       float sc = m.image ? 512.0f / MAX(m.image.size.width, m.image.size.height) : 1.0f;
       NSMutableDictionary *md = [NSMutableDictionary dictionaryWithObjectsAndKeys:@"sticker", @"kind", raw, @"data", @"image/webp", @"mime", [NSNumber numberWithInt:(int)(m.image.size.width * sc)], @"width", [NSNumber numberWithInt:(int)(m.image.size.height * sc)], @"height", [NSNumber numberWithBool:anim], @"animated", nil];
       queued = [[WAPairing live] sendMedia:md toUser:user group:gj msgId:m.msgId];
@@ -1229,7 +1271,7 @@ static NSString *WASentRel(WAChat *c, NSString *kind, NSString *file) {
       if (!vd) { [WAUI alert:WAT(@"Video non leggibile.")]; return; }
       if ([vd length] > 14 * 1024 * 1024) { [WAUI alert:WAT(@"Video troppo grande (massimo 14 MB per ora).")]; return; }
       double secs = 0; { AVURLAsset *as = [AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:m.videoPath] options:nil]; secs = CMTimeGetSeconds(as.duration); if (secs != secs || secs < 0) secs = 0; }
-      m.mediaFile = [m.videoPath lastPathComponent];
+      m.mediaFile = [m.videoPath hasPrefix:[[WASettings documentsPath] stringByAppendingString:@"/"]] ? [m.videoPath substringFromIndex:[[WASettings documentsPath] length] + 1] : [m.videoPath lastPathComponent];
       { NSString *keep = [[WASettings documentsPath] stringByAppendingPathComponent:WASentRel(c, @"Videos", [NSString stringWithFormat:@"WA-%@.mp4", m.msgId])];     // a copy in the chat's Sent folder
         if (![[NSFileManager defaultManager] fileExistsAtPath:keep]) [[NSFileManager defaultManager] copyItemAtPath:m.videoPath toPath:keep error:NULL]; }
       if (m.image) [UIImageJPEGRepresentation(m.image, 0.7) writeToFile:[m.videoPath stringByAppendingString:@".jpg"] atomically:YES];
@@ -1247,7 +1289,7 @@ static NSString *WASentRel(WAChat *c, NSString *kind, NSString *file) {
     } else if (m.kind == WAKindContact) {
       queued = [[WAPairing live] sendMedia:[NSDictionary dictionaryWithObjectsAndKeys:@"contact", @"kind", (m.contactName ? m.contactName : @""), @"name", (m.contactPhone ? m.contactPhone : @""), @"phone", nil] toUser:user group:gj msgId:m.msgId];
     } else if (m.kind == WAKindAudio && [m.audioPath hasPrefix:@"/"]) {
-      m.mediaFile = [m.audioPath lastPathComponent];
+      m.mediaFile = [m.audioPath hasPrefix:[[WASettings documentsPath] stringByAppendingString:@"/"]] ? [m.audioPath substringFromIndex:[[WASettings documentsPath] length] + 1] : [m.audioPath lastPathComponent];
       { NSString *keep = [[WASettings documentsPath] stringByAppendingPathComponent:WASentRel(c, @"Audio", [NSString stringWithFormat:@"WA-%@.wav", m.msgId])];
         if (![[NSFileManager defaultManager] fileExistsAtPath:keep]) [[NSFileManager defaultManager] copyItemAtPath:m.audioPath toPath:keep error:NULL]; }
       NSString *ap = m.audioPath, *mid = m.msgId; int secs = (int)(m.duration + 0.5); BOOL vo = m.viewOnce;    // Opus encoding takes a while: never on the main thread

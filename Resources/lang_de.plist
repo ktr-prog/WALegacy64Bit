@@ -782,6 +782,8 @@
 	<string>Eingehender %@</string>
 	<key>Incoming WhatsApp call</key>
 	<string>Eingehender WhatsApp-Anruf</string>
+	<key>Incoming audio call</key>
+	<string>Eingehender Audioanruf</string>
 	<key>Incoming video call</key>
 	<string>Eingehender Videoanruf</string>
 	<key>Indietro</key>
@@ -954,6 +956,10 @@ Nativer WhatsApp-Client für iOS 6.</string>
 	<string>Mini-Einrichtung während der Synchronisierung: Leisten- und Blasenfarbe wählen</string>
 	<key>Missed %@</key>
 	<string>Verpasster %@</string>
+	<key>Missed audio call</key>
+	<string>Verpasster Audioanruf</string>
+	<key>Missed video call</key>
+	<string>Verpasster Videoanruf</string>
 	<key>Modifica</key>
 	<string>Bearbeiten</string>
 	<key>Modifica dei messaggi inviati (entro 15 minuti): tieni premuto e scegli Modifica.</key>
@@ -1126,6 +1132,10 @@ Starte einen über die Telefon- oder Videosymbole oben in einem Chat.</string>
 	<string>Tolle Farbwahl :)</string>
 	<key>Outgoing %@</key>
 	<string>Ausgehender %@</string>
+	<key>Outgoing audio call</key>
+	<string>Ausgehender Audioanruf</string>
+	<key>Outgoing video call</key>
+	<string>Ausgehender Videoanruf</string>
 	<key>Partecipanti</key>
 	<string>Teilnehmer</string>
 	<key>Passo 1 di 4 • Come si chiama il gruppo?</key>

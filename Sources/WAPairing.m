@@ -1581,9 +1581,16 @@ static void DlPump(void) {
     [WAMedia download:dl completion:^(NSData *plain0, NSString *err) {
       if (!plain0) {
         LiveLog([NSString stringWithFormat:@"media download failed (attempt %d): %@", tryN + 1, err ? err : @"?"]);
-        BOOL gone = [err rangeOfString:@"404"].location != NSNotFound || [err rangeOfString:@"410"].location != NSNotFound;
-        if (tryN < 5 && !gone) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((tryN == 0 ? 4 : (tryN == 1 ? 12 : (tryN == 2 ? 30 : 60))) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ attempt(tryN + 1); });
-        else { relSlot(); if (gone) { m.pendingDl = nil; } else LiveLog(@"media: retrying on the next connection"); }
+        // 403/404/410 = the signed link expired or the file is gone from the server: asking again only collects more refusals
+        // (WhatsApp Web shows "not available" there). Network errors: two more tries, then at most 3 connections in total.
+        BOOL gone = [err rangeOfString:@"HTTP 403"].location != NSNotFound || [err rangeOfString:@"HTTP 404"].location != NSNotFound || [err rangeOfString:@"HTTP 410"].location != NSNotFound;
+        if (tryN < 2 && !gone) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((tryN == 0 ? 8 : 40) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ attempt(tryN + 1); });
+        else {
+          relSlot();
+          int fails = [[m.pendingDl objectForKey:@"fails"] intValue] + 1;
+          if (gone || fails >= 3) { m.pendingDl = nil; LiveLog(gone ? @"media: link expired on the server, not asking again" : @"media: failed 3 times, giving up"); }
+          else { NSMutableDictionary *pd = [NSMutableDictionary dictionaryWithDictionary:m.pendingDl]; [pd setObject:[NSNumber numberWithInt:fails] forKey:@"fails"]; m.pendingDl = pd; LiveLog(@"media: retrying on the next connection"); }
+        }
         return;
       }
       dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
@@ -1605,7 +1612,7 @@ static void DlPump(void) {
           if (wav) { plain = wav; ext = @"wav"; } else LiveLog(@"voice note: Opus decoding failed");
         }
       }
-      NSString *fn = [NSString stringWithFormat:@"rx_%@.%@", hx, ext], *fp = [[WASettings documentsPath] stringByAppendingPathComponent:fn];
+      NSString *fn = WARelPathForFile([NSString stringWithFormat:@"rx_%@.%@", hx, ext]), *fp = [[WASettings documentsPath] stringByAppendingPathComponent:fn];   // Media/Received/...
       [plain writeToFile:fp atomically:YES];
       if (stkRaw) [stkRaw writeToFile:[[fp stringByDeletingPathExtension] stringByAppendingPathExtension:@"stk"] atomically:YES];   // original WebP, so the sticker can be sent again
       if (stkAnim) [stkAnim writeToFile:[[fp stringByDeletingPathExtension] stringByAppendingPathExtension:@"webp"] atomically:YES];
@@ -1815,9 +1822,12 @@ static NSDictionary *ParseQuote(NSData *pt) {
 
 #pragma mark plain messages, retries
 
-- (BOOL)sendPlain:(NSData *)plain toUser:(NSString *)user group:(NSString *)gjid msgId:(NSString *)mid {
+- (BOOL)sendPlain:(NSData *)plain toUser:(NSString *)user group:(NSString *)gjid msgId:(NSString *)mid { return [self sendPlain:plain toUser:user group:gjid msgId:mid mediaType:nil]; }
+// mediaType like Baileys' getMediaType: "location", "vcard"... then the stanza is type="media" with enc mediatype=...
+- (BOOL)sendPlain:(NSData *)plain toUser:(NSString *)user group:(NSString *)gjid msgId:(NSString *)mid mediaType:(NSString *)mt {
   if (![plain length] || ![mid length] || (![user length] && ![gjid length])) return NO;
   NSMutableDictionary *job = [NSMutableDictionary dictionaryWithObjectsAndKeys:plain, @"plain", mid, @"mid", [NSNumber numberWithInt:0], @"stage", [NSDate date], @"t0", nil];
+  if ([mt length]) { [job setObject:@"media" forKey:@"stype"]; [job setObject:mt forKey:@"mediatype"]; }
   if ([gjid length]) [job setObject:gjid forKey:@"group"]; else [job setObject:user forKey:@"user"];
   [_outLock lock]; [_outbox addObject:job]; [_outLock unlock];
   return _loggedIn || _running;
@@ -2141,8 +2151,7 @@ static NSString *NodeDump(NSDictionary *n, int d) {
       [WACallLog addName:who video:video incoming:YES missed:!acc duration:acc ? dur : 0];
       if (acc) return;
       // missed call: note in the chat and (app in the background) a notification
-      NSString *kind = [(video ? WAT(@"Video call") : WAT(@"Audio call")) lowercaseString];
-      NSString *txt = [NSString stringWithFormat:WAT(@"Missed %@"), kind];
+      NSString *txt = video ? WAT(@"Missed video call") : WAT(@"Missed audio call");   // whole phrases: German nouns keep their capital letter
       WAChat *mc = [[WAStore shared] chatNamed:who create:NO];
       if (mc) [[WAStore shared] addMessage:[WAMessage system:txt] toChat:mc];
       if ([UIApplication sharedApplication].applicationState != UIApplicationStateActive) {
@@ -2181,7 +2190,7 @@ static NSString *NodeDump(NSDictionary *n, int d) {
     dispatch_async(dispatch_get_main_queue(), ^{
       [WAMedia download:media completion:^(NSData *plain, NSString *err) {
         if (![plain length]) { LiveLog([NSString stringWithFormat:@"video status: download failed %@", err ? err : @""]); return; }
-        NSString *fp = [[WASettings documentsPath] stringByAppendingPathComponent:[NSString stringWithFormat:@"status_vid_%.0f_%u.mp4", [[NSDate date] timeIntervalSince1970] * 1000, arc4random() % 1000]];
+        NSString *fp = WAPathForFile([NSString stringWithFormat:@"status_vid_%.0f_%u.mp4", [[NSDate date] timeIntervalSince1970] * 1000, arc4random() % 1000]);
         [plain writeToFile:fp atomically:YES];
         UIImage *th = [thd length] ? [UIImage imageWithData:thd] : nil;
         if (!th) { UIGraphicsBeginImageContext(CGSizeMake(90, 120)); [[UIColor blackColor] setFill]; UIRectFill(CGRectMake(0, 0, 90, 120)); th = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext(); }
@@ -2835,7 +2844,7 @@ static NSDictionary *EncAttrsJ(NSString *type, NSString *mediatype, NSDictionary
   if ([mk isEqualToString:@"location"]) {
     PBW *loc = [PBW new]; [loc double:1 value:[[media objectForKey:@"lat"] doubleValue]]; [loc double:2 value:[[media objectForKey:@"lon"] doubleValue]];
     PBW *msg = [PBW new]; [msg message:5 msg:loc];
-    return [self sendPlain:msg->d toUser:user group:gjid msgId:mid];
+    return [self sendPlain:msg->d toUser:user group:gjid msgId:mid mediaType:@"location"];
   }
   if ([mk isEqualToString:@"contact"]) {
     NSString *nm = [media objectForKey:@"name"], *ph = [[media objectForKey:@"phone"] stringByReplacingOccurrencesOfString:@"+" withString:@""];
@@ -2843,7 +2852,7 @@ static NSDictionary *EncAttrsJ(NSString *type, NSString *mediatype, NSDictionary
     NSString *vc = [NSString stringWithFormat:@"BEGIN:VCARD\nVERSION:3.0\nN:;%@;;;\nFN:%@\nTEL;type=CELL;type=VOICE;waid=%@:+%@\nEND:VCARD", nm, nm, dg, dg];
     PBW *c = [PBW new]; [c string:1 value:nm]; [c string:16 value:vc];
     PBW *msg = [PBW new]; [msg message:4 msg:c];
-    return [self sendPlain:msg->d toUser:user group:gjid msgId:mid];
+    return [self sendPlain:msg->d toUser:user group:gjid msgId:mid mediaType:@"vcard"];
   }
   NSMutableDictionary *job = [NSMutableDictionary dictionaryWithObjectsAndKeys:media, @"media", mid, @"mid", [NSNumber numberWithInt:0], @"stage", [NSDate date], @"t0", @"media", @"stype",
     ([[media objectForKey:@"kind"] isEqualToString:@"audio"] ? @"ptt" : ([[media objectForKey:@"kind"] isEqualToString:@"video"] ? @"video" : ([[media objectForKey:@"kind"] isEqualToString:@"sticker"] ? @"sticker" : ([[media objectForKey:@"kind"] isEqualToString:@"document"] ? @"document" : @"image")))), @"mediatype", nil];

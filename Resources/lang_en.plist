@@ -802,6 +802,10 @@ Native WhatsApp client for iOS 6.</string>
 	<string>My bubbles</string>
 	<key>Mini-setup durante la sincronizzazione: scegli colore barra e bolle</key>
 	<string>Quick setup while syncing: pick the bar and bubble colours</string>
+	<key>Missed audio call</key>
+	<string>Missed audio call</string>
+	<key>Missed video call</key>
+	<string>Missed video call</string>
 	<key>Modifica</key>
 	<string>Edit</string>
 	<key>Modifica dei messaggi inviati (entro 15 minuti): tieni premuto e scegli Modifica.</key>

@@ -180,13 +180,15 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 - (id)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)rid {
   self = [super initWithStyle:UITableViewCellStyleDefault reuseIdentifier:rid];
   if (self) {
-    _av = [[UIImageView alloc] init];
+    // same look as the Updates rows: round 53pt picture, 15.5 semibold name, grey 13.5 line, grey time
+    _av = [[UIImageView alloc] init]; _av.layer.cornerRadius = 26.5f; _av.clipsToBounds = YES; _av.contentMode = UIViewContentModeScaleAspectFill;
     _nm = [[UILabel alloc] init]; _nm.backgroundColor = [UIColor clearColor]; _nm.numberOfLines = 1; _nm.lineBreakMode = NSLineBreakByTruncatingTail;
-    _nm.font = [UIFont boldSystemFontOfSize:[WAUI fs:17]];
+    _nm.font = [UIFont systemFontOfSize:[WAUI fs:15.5f] weight:UIFontWeightSemibold];
     _sub = [[UILabel alloc] init]; _sub.backgroundColor = [UIColor clearColor]; _sub.numberOfLines = 1; _sub.lineBreakMode = NSLineBreakByTruncatingTail;
-    _sub.font = [UIFont systemFontOfSize:[WAUI fs:14]]; _sub.textColor = WA_RGB(110, 112, 118);
+    _sub.font = [UIFont systemFontOfSize:[WAUI fs:13.5f]]; _sub.textColor = WASecondaryText();
     _dt = [[UILabel alloc] init]; _dt.backgroundColor = [UIColor clearColor]; _dt.numberOfLines = 1; _dt.textAlignment = NSTextAlignmentRight;
-    _dt.font = [UIFont systemFontOfSize:[WAUI fs:13]]; _dt.textColor = WA_RGB(42, 111, 209); _dt.lineBreakMode = NSLineBreakByClipping;
+    _dt.font = [UIFont systemFontOfSize:[WAUI fs:13]]; _dt.textColor = WASecondaryText(); _dt.lineBreakMode = NSLineBreakByClipping;
+    self.backgroundColor = [UIColor blackColor];
     for (UIView *v in [NSArray arrayWithObjects:_av, _nm, _sub, _dt, nil]) [self.contentView addSubview:v];
   }
   return self;
@@ -194,12 +196,13 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 - (void)layoutSubviews {
   [super layoutSubviews];
   CGFloat w = self.contentView.bounds.size.width, h = self.contentView.bounds.size.height;
-  CGFloat ah = 44, ay = floorf((h - ah) / 2);
-  _av.frame = CGRectMake(10, ay, ah, ah);
+  CGFloat ah = 53, ay = floorf((h - ah) / 2), tx = 84;
+  _av.frame = CGRectMake(16, ay, ah, ah);
   CGFloat dw = MIN(100, ceilf([_dt.text sizeWithFont:_dt.font].width) + 2);
-  _dt.frame = CGRectMake(w - 10 - dw, ay + 2, dw, 18);
-  _nm.frame = CGRectMake(64, ay, MAX(20, w - 64 - 10 - dw - 6), 22);
-  _sub.frame = CGRectMake(64, ay + 23, MAX(20, w - 64 - 10), 20);
+  _dt.frame = CGRectMake(w - 14 - dw, floorf(h / 2) - 20, dw, 18);
+  _nm.frame = CGRectMake(tx, floorf(h / 2) - 22, MAX(20, w - tx - 14 - dw - 6), 21);
+  _sub.frame = CGRectMake(tx, floorf(h / 2) + 1, MAX(20, w - tx - 14), 19);
+  self.separatorInset = UIEdgeInsetsMake(0, tx, 0, 0);
 }
 @end
 
@@ -284,9 +287,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;   // drag the list down: the search keyboard follows and closes
   // no pull-to-refresh (removed on request): the connection catches up on its own
 
-  UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(longPress:)];
-  lp.minimumPressDuration = 0.6;
-  [self.tableView addGestureRecognizer:lp];
+  // (no long-press menu / preview in the chat list: removed on request; swipe a chat for its actions)
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(scheduleReload) name:WAStoreChanged object:nil];
 }
 
@@ -360,8 +361,8 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   CGPoint off = _chips.contentOffset;
   for (UIView *v in [_chips.subviews copy]) if ([v isKindOfClass:[UIButton class]]) [v removeFromSuperview];
   NSInteger unread = 0, favs = 0; for (WAChat *c in [WAStore shared].chats) { if (!c.archived && c.unread > 0) unread++; if (c.favorite) favs++; }
-  NSArray *t = [NSArray arrayWithObjects:WAT(@"All"), WAT(@"Unread"), WAT(@"Favorites"), WAT(@"Groups"), WAT(@"Communities"), @"+", nil];
-  NSArray *cnt = [NSArray arrayWithObjects:@"", unread > 0 ? [NSString stringWithFormat:@" %ld", (long)unread] : @"", favs > 0 ? [NSString stringWithFormat:@" %ld", (long)favs] : @"", @"", @"", @"", nil];
+  NSArray *t = [NSArray arrayWithObjects:WAT(@"All"), WAT(@"Unread"), WAT(@"Groups"), nil];   // (Favorites, Communities and "+" removed on request)
+  NSArray *cnt = [NSArray arrayWithObjects:@"", unread > 0 ? [NSString stringWithFormat:@" %ld", (long)unread] : @"", @"", nil]; (void)favs;
   CGFloat x = 18; NSUInteger i;
   UIFont *f = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium], *cf = [UIFont systemFontOfSize:13.5f weight:UIFontWeightRegular];
   for (i = 0; i < [t count]; i++) {
@@ -386,7 +387,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 - (BOOL)textFieldShouldClear:(UITextField *)tf { _query = @""; [self performSelector:@selector(reload) withObject:nil afterDelay:0]; return YES; }
 - (void)chipTap:(UIButton *)b {
   NSInteger i = b.tag - 600;
-  if (i == 5) { [self addFavourite]; return; }
+
   if (i == _filter) return;
   _filter = i;
   if (@available(iOS 10.0, *)) { UISelectionFeedbackGenerator *fb = [[UISelectionFeedbackGenerator alloc] init]; [fb selectionChanged]; }
@@ -413,14 +414,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   UIView *host = self.tabBarController.view ? self.tabBarController.view : self.view;
   CGRect a = [host convertRect:sender.frame fromView:sender.superview];
   __weak ChatsViewController *ws = self;
-  NSArray *t = [NSArray arrayWithObjects:WAT(@"Archived"), WAT(@"Read all"), WAT(@"New Group"), WAT(@"Nuovo broadcast"), nil];
-  WAShowGlassMenu(host, a, t, ^(NSInteger i) {
-    ChatsViewController *ss = ws; if (!ss) return;
-    if (i == 0) [ss toggleArchive];
-    else if (i == 1) [ss readAll];
-    else if (i == 2) [ss newGroup];
-    else { WABroadcastViewController *bv = [[WABroadcastViewController alloc] init]; [ss presentViewController:[[UINavigationController alloc] initWithRootViewController:bv] animated:YES completion:nil]; }
-  });
+  WAShowGlassMenu(host, a, [NSArray arrayWithObject:WAT(@"Mark all as read")], ^(NSInteger i) { [ws readAll]; });
 }
 - (void)readAll {
   for (WAChat *c in [WAStore shared].chats) c.unread = 0;
@@ -506,9 +500,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
     if (c.archived) archivedCount++;
     if (c.archived != _archive) continue;
     if (f == 1 && c.unread <= 0) continue;
-    if (f == 2 && !c.favorite) continue;
-    if (f == 3 && !c.isGroup) continue;
-    if (f == 4) continue;                                                // communities: none in WALegacy yet
+    if (f == 2 && !c.isGroup) continue;
     if ([_query length] && [c.name rangeOfString:_query options:NSCaseInsensitiveSearch].location == NSNotFound) {
       BOOL hit = NO;                                                    // not the name: look inside the messages (2+ letters)
       if ([_query length] >= 2) for (WAMessage *msg in c.messages) { if ([msg.text length] && [msg.text rangeOfString:_query options:NSCaseInsensitiveSearch].location != NSNotFound) { hit = YES; break; } }
@@ -624,6 +616,22 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   if (@available(iOS 10.0, *)) { UIImpactFeedbackGenerator *fb = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium]; [fb impactOccurred]; }
   [self showMenuForChat:[_visible objectAtIndex:ip.row]];
 }
+// "More" when swiping a chat: a plain list of what you can do, no preview.
+- (void)optionsForChat:(WAChat *)c {
+  UIView *host = self.tabBarController.view ? self.tabBarController.view : self.view;
+  CGRect a = CGRectMake(host.bounds.size.width - 60, host.bounds.size.height / 2, 40, 10);
+  NSArray *t = [NSArray arrayWithObjects:(c.muted ? WAT(@"Unmute") : WAT(@"Mute")), WAT(@"Clear chat"), WAT(@"Delete chat"), nil];
+  __weak ChatsViewController *ws = self;
+  WAShowGlassMenu(host, a, t, ^(NSInteger i) {
+    ChatsViewController *ss = ws; if (!ss) return;
+    if (i == 0) { c.muted = !c.muted; [[WAStore shared] scheduleSave]; [ss reload]; return; }
+    BOOL del = (i == 2);
+    UIAlertController *al = [UIAlertController alertControllerWithTitle:c.name message:del ? WAT(@"Delete this chat on this iPhone?") : WAT(@"Delete all messages in this chat on this iPhone?") preferredStyle:UIAlertControllerStyleAlert];
+    [al addAction:[UIAlertAction actionWithTitle:WAT(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [al addAction:[UIAlertAction actionWithTitle:del ? WAT(@"Delete chat") : WAT(@"Clear chat") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *x) { if (del) [[WAStore shared] removeChat:c]; else [[WAStore shared] clearChat:c]; }]];
+    [ss presentViewController:al animated:YES completion:nil];
+  });
+}
 - (void)showMenuForChat:(WAChat *)c {
   UIView *host = self.tabBarController.view ? self.tabBarController.view : self.view;
   BOOL blocked = [WASettings isChatBlocked:c];
@@ -724,7 +732,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
     c.archived = !c.archived; [[WAStore shared] scheduleSave]; done(YES); [ws reload]; }];
   ar.backgroundColor = WA_RGB(10, 132, 255); ar.image = [UIImage imageNamed:@"menu_archive"];
   UIContextualAction *mo = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleNormal title:WAT(@"More") handler:^(UIContextualAction *a, UIView *v, void (^done)(BOOL)) {
-    done(YES); [ws showMenuForChat:c]; }];
+    done(YES); [ws optionsForChat:c]; }];
   mo.backgroundColor = WA_RGB(99, 99, 102); mo.image = WAGlyph(@"more", 24, [UIColor whiteColor]);
   UISwipeActionsConfiguration *cfg = [UISwipeActionsConfiguration configurationWithActions:[NSArray arrayWithObjects:ar, mo, nil]];
   cfg.performsFirstActionWithFullSwipe = YES;
@@ -766,7 +774,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   _clearBtn = WAHeaderCircle(hd, @"more", -1, NO, self, @selector(callsMenu:));      // ⋯ like WhatsApp: clear the call log from there
   self.tableView.tableHeaderView = hd;
   if (@available(iOS 11.0, *)) { self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever; self.tableView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentAlways; }
-  self.tableView.rowHeight = 60;
+  self.tableView.rowHeight = 72; self.tableView.separatorInset = UIEdgeInsetsMake(0, 84, 0, 0);   // like the Updates list
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -815,12 +823,15 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   NSString *name = [e objectForKey:@"name"];
   BOOL video = [[e objectForKey:@"video"] boolValue];
   int dur = (int)[[e objectForKey:@"duration"] doubleValue];
-  c.av.image = [WAUI avatarForName:name size:44];
-  c.nm.text = name;
+  { WAChat *cc = [[WAStore shared] chatNamed:name create:NO]; UIImage *ph = cc.groupPhoto;           // the real profile picture when we have it
+    c.av.image = ph ? WAThumb(ph, 53) : [WAUI avatarForName:name size:53]; }
+  c.nm.text = [WAContacts decorate:name];
   BOOL inc = [[e objectForKey:@"incoming"] boolValue], missed = [[e objectForKey:@"missed"] boolValue];
-  NSString *kind = video ? WAT(@"Video call") : WAT(@"Audio call");
-  if (missed) { c.sub.text = [NSString stringWithFormat:WAT(@"Missed %@"), [kind lowercaseString]]; c.nm.textColor = WA_RGB(200, 40, 30); }
-  else { c.sub.text = [NSString stringWithFormat:@"%@ \u2022 %d:%02d", [NSString stringWithFormat:inc ? WAT(@"Incoming %@") : WAT(@"Outgoing %@"), [kind lowercaseString]], dur / 60, dur % 60]; c.nm.textColor = [UIColor blackColor]; }
+  // whole phrases, so German keeps "Audioanruf" with a capital A
+  NSString *kindLine = missed ? (video ? WAT(@"Missed video call") : WAT(@"Missed audio call"))
+                              : (inc ? (video ? WAT(@"Incoming video call") : WAT(@"Incoming audio call")) : (video ? WAT(@"Outgoing video call") : WAT(@"Outgoing audio call")));
+  if (missed) { c.sub.text = kindLine; c.nm.textColor = WA_RGB(255, 69, 58); }
+  else { c.sub.text = dur > 0 ? [NSString stringWithFormat:@"%@ \u2022 %d:%02d", kindLine, dur / 60, dur % 60] : kindLine; c.nm.textColor = [UIColor whiteColor]; }
   c.dt.text = [WAUI listDate:[e objectForKey:@"date"]];
   [c setNeedsLayout];
   return c;

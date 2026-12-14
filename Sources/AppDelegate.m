@@ -150,6 +150,7 @@ void WACheckForUpdate(BOOL force) {
 }
 
 - (BOOL)application:(UIApplication *)a didFinishLaunchingWithOptions:(NSDictionary *)o {
+  WATidyDocuments();                                                                 // loose rx_/status_/tx_/vid_/vn_/wp_ files into their folders, before the chats load
   [WAPairing appBecameActive:(a.applicationState != UIApplicationStateBackground)];   // started in the background by iOS: log in as "unavailable"
   WAStartLog("didFinishLaunching: start");
   [WABackup finishPendingRestore];                                                // a backup chosen last time goes in before chats and keys load

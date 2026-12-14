@@ -250,3 +250,8 @@ typedef void (^WAContactsBlock)(NSArray *contacts);
 + (void)showForChat:(WAChat *)c message:(WAMessage *)m text:(NSString *)custom;
 + (void)dismissNow;
 @end
+
+NSString *WARelPathForFile(NSString *name);   // "Media/Received/rx_..." etc. (folder created)
+NSString *WAPathForFile(NSString *name);
+NSString *WAFindFile(NSString *p);           // existing file for a stored path, also after tidying
+void WATidyDocuments(void);

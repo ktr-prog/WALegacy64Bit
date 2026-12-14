@@ -803,7 +803,7 @@ static NSString *WAEmojiDir(void) {
   static BOOL sChecked;
   if (!sChecked) {                                                                   // pictures saved before they were evened out: fetched again
     sChecked = YES;
-    NSString *mark = [d stringByAppendingPathComponent:@".v2"];
+    NSString *mark = [d stringByAppendingPathComponent:@".v3"];          // v3: 160px pictures (sharp when shown big)
     if (![[NSFileManager defaultManager] fileExistsAtPath:mark]) { [[NSFileManager defaultManager] removeItemAtPath:d error:NULL]; [[NSFileManager defaultManager] createDirectoryAtPath:d withIntermediateDirectories:YES attributes:nil error:NULL]; [[NSData data] writeToFile:mark atomically:YES]; }
   }
   [[NSFileManager defaultManager] createDirectoryAtPath:d withIntermediateDirectories:YES attributes:nil error:NULL];
@@ -828,8 +828,9 @@ static NSData *WAEvenEmoji(NSData *png) {
   if (x1 < x0 || y1 < y0) return png;
   CGImageRef crop = CGImageCreateWithImageInRect(cg, CGRectMake(x0, y0, x1 - x0 + 1, y1 - y0 + 1));     // bitmap rows run top-down here, like the image
   if (!crop) return png;
-  CGFloat S = 72, art = S * 0.9f, cw = x1 - x0 + 1, ch = y1 - y0 + 1, k = art / MAX(cw, ch);
+  CGFloat S = 160, art = S * 0.9f, cw = x1 - x0 + 1, ch = y1 - y0 + 1, k = art / MAX(cw, ch);
   UIGraphicsBeginImageContextWithOptions(CGSizeMake(S, S), NO, 1);
+  CGContextSetInterpolationQuality(UIGraphicsGetCurrentContext(), kCGInterpolationHigh);
   [[UIImage imageWithCGImage:crop] drawInRect:CGRectMake((S - cw * k) / 2, (S - ch * k) / 2, cw * k, ch * k)];
   UIImage *out = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
   CGImageRelease(crop);
@@ -866,13 +867,15 @@ static void WAFetchTwemoji(NSString *cluster) {
   dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_LOW, 0), ^{
     NSData *d = nil;
     NSString *full = WATwemojiName(cluster, YES);
-    NSArray *urls = [NSArray arrayWithObjects:                                      // the iOS look first (emoji-data's Apple set), Twemoji if it has none
+    NSArray *urls = [NSArray arrayWithObjects:                                      // the iOS look first (emoji-data's Apple set, 160px), Twemoji if it has none
+      [NSString stringWithFormat:@"https://raw.githubusercontent.com/iamcal/emoji-data/master/img-apple-160/%@.png", full],
+      [NSString stringWithFormat:@"https://raw.githubusercontent.com/iamcal/emoji-data/master/img-apple-160/%@.png", alt],
       [NSString stringWithFormat:@"https://cdn.jsdelivr.net/npm/emoji-datasource-apple@16.0.0/img/apple/64/%@.png", full],
       [NSString stringWithFormat:@"https://cdn.jsdelivr.net/npm/emoji-datasource-apple@16.0.0/img/apple/64/%@.png", alt],
       [NSString stringWithFormat:@"https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/72x72/%@.png", name],
       [NSString stringWithFormat:@"https://cdn.jsdelivr.net/gh/jdecked/twemoji@16.0.1/assets/72x72/%@.png", alt],
       // Emoji 17 (e.g. distorted face) is only drawn by Google so far: Noto Color Emoji as the last source
-      [NSString stringWithFormat:@"https://cdn.jsdelivr.net/gh/googlefonts/noto-emoji@main/png/72/emoji_u%@.png", [alt stringByReplacingOccurrencesOfString:@"-" withString:@"_"]], nil];
+      [NSString stringWithFormat:@"https://cdn.jsdelivr.net/gh/googlefonts/noto-emoji@main/png/128/emoji_u%@.png", [alt stringByReplacingOccurrencesOfString:@"-" withString:@"_"]], nil];
     for (NSString *us in urls) {
       NSURL *u = [NSURL URLWithString:us];
       NSHTTPURLResponse *r = nil; NSData *got = [NSURLConnection sendSynchronousRequest:[NSURLRequest requestWithURL:u cachePolicy:NSURLRequestUseProtocolCachePolicy timeoutInterval:20] returningResponse:&r error:NULL];
@@ -905,12 +908,24 @@ static NSDictionary *WAEmojiNames(void);
         if (!kw) { kw = [NSNumber numberWithFloat:[@"\U0001F600" sizeWithAttributes:[NSDictionary dictionaryWithObject:font forKey:NSFontAttributeName]].width]; [sW setObject:kw forKey:[NSNumber numberWithFloat:font.pointSize]]; }
         CGFloat h = [kw floatValue]; if (h < font.pointSize) h = font.pointSize * 1.2f;
         ta.bounds = CGRectMake(0, roundf((font.ascender + font.descender - h) / 2), h, h);
-        [out appendAttributedString:[NSAttributedString attributedStringWithAttachment:ta]];
+        NSMutableAttributedString *one = [[NSAttributedString attributedStringWithAttachment:ta] mutableCopy];
+        [one addAttribute:@"WAEmojiSrc" value:cl range:NSMakeRange(0, [one length])];     // the real emoji, to get the text back (input field)
+        [out appendAttributedString:one];
       } else { WAFetchTwemoji(cl); [out appendAttributedString:[[NSAttributedString alloc] initWithString:@"\u25CC" attributes:at]]; }
       replaced = YES; (void)WAEmojiNames();                                    // have the names ready for notifications
     } else [out appendAttributedString:[[NSAttributedString alloc] initWithString:cl attributes:at]];
   }];
   return replaced ? out : nil;
+}
+// The plain text behind an attributed string made by emojiAttributed (pictures turned back into their emoji).
++ (NSString *)plainFromEmojiAttributed:(NSAttributedString *)a {
+  if (!a) return nil;
+  NSMutableString *out = [NSMutableString string];
+  [a enumerateAttribute:@"WAEmojiSrc" inRange:NSMakeRange(0, [a length]) options:0 usingBlock:^(id v, NSRange r, BOOL *stop) {
+    if ([v isKindOfClass:[NSString class]]) [out appendString:v];
+    else [out appendString:[[a string] substringWithRange:r]];
+  }];
+  return out;
 }
 // Names of the emoji (from emoji-datasource's emoji.json, fetched once and kept as a small table).
 static NSDictionary *WAEmojiNames(void) {

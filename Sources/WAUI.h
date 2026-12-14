@@ -69,6 +69,7 @@ extern BOOL gWARecording;                                   // a voice note is b
 @interface WAUI (Emoji)
 + (NSString *)emojiNamed:(NSString *)s;  // emoji iOS 12 cannot draw -> "(loudly crying face)" (for notifications)
 + (NSString *)emojiFix:(NSString *)s;     // emoji newer than iOS 6 -> the nearest one iOS 6 can draw (no more empty squares)
++ (NSString *)plainFromEmojiAttributed:(NSAttributedString *)a;
 + (NSAttributedString *)emojiAttributed:(NSString *)text font:(UIFont *)font color:(UIColor *)color;   // newer emoji as Twemoji pictures (nil: none needed)
 @end
 

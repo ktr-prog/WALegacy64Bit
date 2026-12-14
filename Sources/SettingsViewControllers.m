@@ -31,7 +31,10 @@ static NSString *WAOwnName(void) {
   if ([nm length]) return nm;
   NSString *mp = [WASettings string:@"wa_myphone" def:@""];
   NSString *pn = [mp length] ? [WAContacts pushNameForPhone:mp] : nil;
-  return pn ? pn : @"";
+  if ([pn length]) return pn;
+  NSString *saved = [WASettings string:@"wa_myname" def:@""]; if ([saved length] && ![saved isEqualToString:@"?"]) return saved;
+  // WhatsApp only tells a linked device your profile name with the first message you send from the phone; until then: your number
+  return [mp length] ? [@"+" stringByAppendingString:mp] : @"";
 }
 
 @interface WAMeHeader : UIView
@@ -778,7 +781,7 @@ NSArray *WALatestNewsSlide(void) {
 
 // Rows: 0 About, Chats, Sync, Cloud | 1 Feedback, About WA for Legacy iOS | 2 Diagnostica, Disconnetti
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return 4; }
-- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { static const int n[3] = {5, 3, 4}; if (s == 3) return 2; return s == 2 ? ([WASettings flag:@"devMode" def:NO] ? 4 : 2) : n[s]; }
+- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { static const int n[3] = {5, 2, 4};   // (no "What's new and fixes" row) if (s == 3) return 2; return s == 2 ? ([WASettings flag:@"devMode" def:NO] ? 4 : 2) : n[s]; }
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s {
   return s == 3 ? WAT(@"A backup file survives deleting the app. Keep it in Files or iCloud Drive and restore it after a reinstall. Photos, videos and voice notes are included, so the file can be large.") : nil;
 }
@@ -790,6 +793,7 @@ NSArray *WALatestNewsSlide(void) {
   c.detailTextLabel.text = nil; c.imageView.image = nil; c.textLabel.font = [UIFont boldSystemFontOfSize:16];
   NSInteger s = ip.section, r = ip.row;
   if (s == 0 && r >= 2) r++;                                                    // no "Aspetto": the app has one look
+  if (s == 1) r++;                                                              // no "What's new and fixes" (removed on request)
   if (s == 3) {                                                                 // backup kept outside the app
     c.textLabel.text = r == 0 ? WAT(@"Export backup") : WAT(@"Restore backup");
     c.accessoryType = UITableViewCellAccessoryNone;
@@ -828,6 +832,7 @@ NSArray *WALatestNewsSlide(void) {
   [t deselectRowAtIndexPath:ip animated:YES];
   NSInteger s = ip.section, r = ip.row;
   if (s == 0 && r >= 2) r++;
+  if (s == 1) r++;
   if (s == 3) { if (r == 0) [WABackup exportFrom:self]; else [WABackup importFrom:self]; return; }
   if (s == 2 && ![WASettings flag:@"devMode" def:NO]) r = (r == 0) ? 1 : 3;
   UINavigationController *nav = self.navigationController;

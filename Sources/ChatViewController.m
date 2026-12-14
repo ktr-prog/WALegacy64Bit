@@ -118,6 +118,8 @@ static const CGFloat kBarH = 50;            // the floating input row, one line 
 // The message field: a text view (Return makes a new line, as in Messages) with a placeholder.
 @interface WAGrowingField : UITextView { UILabel *_ph; }
 @property (nonatomic, copy) NSString *placeholder;
+- (NSString *)plainText;
+- (void)renderNewEmoji;
 @end
 @implementation WAGrowingField
 - (id)initWithFrame:(CGRect)f {
@@ -133,6 +135,23 @@ static const CGFloat kBarH = 50;            // the floating input row, one line 
 - (void)setText:(NSString *)t { [super setText:t]; [self refreshPlaceholder]; }
 - (void)setFont:(UIFont *)f { [super setFont:f]; _ph.font = f; [self setNeedsLayout]; }
 - (void)refreshPlaceholder { _ph.hidden = [self.text length] > 0; }
+// The text with the emoji iOS 12 cannot draw shown as pictures inside the field; plainText gives the real text back.
+- (NSString *)plainText { NSString *p = [WAUI plainFromEmojiAttributed:self.attributedText]; return p ? p : self.text; }
+- (void)renderNewEmoji {
+  if (self.markedTextRange) return;                                                // keyboard still composing (e.g. Chinese input)
+  NSString *plain = [self plainText]; NSUInteger i, n = [plain length]; BOOL any = NO;
+  for (i = 0; i < n; i++) { unichar ch = [plain characterAtIndex:i]; if (ch >= 0xD83C && ch <= 0xD83E) { any = YES; break; } }
+  if (!any) return;
+  UIFont *f = self.font ? self.font : [UIFont systemFontOfSize:17]; UIColor *col = self.textColor ? self.textColor : [UIColor whiteColor];
+  NSAttributedString *a = [WAUI emojiAttributed:plain font:f color:col];
+  if (!a || [a isEqualToAttributedString:self.attributedText]) return;
+  NSRange sel = self.selectedRange; NSUInteger len = [self.attributedText length];
+  NSString *before = [WAUI plainFromEmojiAttributed:[self.attributedText attributedSubstringFromRange:NSMakeRange(0, MIN(sel.location, len))]];
+  NSAttributedString *pb = [WAUI emojiAttributed:before font:f color:col];
+  self.attributedText = a;
+  self.typingAttributes = [NSDictionary dictionaryWithObjectsAndKeys:f, NSFontAttributeName, col, NSForegroundColorAttributeName, nil];
+  self.selectedRange = NSMakeRange(MIN(pb ? [pb length] : [before length], [a length]), 0);
+}
 - (void)layoutSubviews {
   [super layoutSubviews];
   _ph.frame = CGRectMake(self.textContainerInset.left + self.textContainer.lineFragmentPadding, self.textContainerInset.top, self.bounds.size.width - 10, ceilf(self.font.lineHeight));
@@ -941,8 +960,8 @@ static UIImage *SearchGlyph(void) {
 }
 - (void)viewWillDisappear:(BOOL)animated {
   [_typingStop invalidate]; _typingStop = nil; [self typingPaused];
-  { NSString *dr = [_field.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];   // keep what was typed as a draft
-    NSString *keep = (_editTarget || ![dr length]) ? nil : _field.text;
+  { NSString *dr = [[_field plainText] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];   // keep what was typed as a draft
+    NSString *keep = (_editTarget || ![dr length]) ? nil : [_field plainText];
     if (!((keep == nil && _chat.draft == nil) || [keep isEqualToString:_chat.draft])) { _chat.draft = keep; [[WAStore shared] scheduleSave]; [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:nil]; } }
   [self hidePopup];
   [self.view endEditing:YES];                                                  // the keyboard leaves with the chat (no keyboard sliding over the list)
@@ -1239,13 +1258,14 @@ static BOOL sSwipeDeleting;
 }
 - (void)emojiPanel:(id)panel didPick:(NSString *)emoji {
   UITextRange *r = [_field selectedTextRange];
-  if (r) [_field replaceRange:r withText:emoji]; else _field.text = [_field.text stringByAppendingString:emoji];
+  if (r) [_field replaceRange:r withText:emoji]; else _field.text = [[_field plainText] stringByAppendingString:emoji];
   [self fieldChanged];
 }
 - (void)emojiPanelDidDelete:(id)panel { [_field deleteBackward]; [self fieldChanged]; }
 
 - (void)typingTick {
-  BOOL has = [[_field.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] length] > 0 && [_field isFirstResponder] && !_editTarget;
+  [_field renderNewEmoji];
+  BOOL has = [[[_field plainText] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] length] > 0 && [_field isFirstResponder] && !_editTarget;
   CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
   if (has && (!_typingOn || now - _typingSent > 10)) { _typingOn = YES; _typingSent = now; [[WAPairing live] sendChatState:YES toChat:_chat]; }
   else if (!has && _typingOn) { _typingOn = NO; [[WAPairing live] sendChatState:NO toChat:_chat]; }
@@ -1562,7 +1582,7 @@ static NSString *Snippet(WAMessage *m) {
 }
 
 - (void)sendText {
-  NSString *t = [_field.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+  NSString *t = [[_field plainText] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
   if (![t length]) return;
   _field.text = @"";
   [self fieldChanged];
@@ -1571,7 +1591,7 @@ static NSString *Snippet(WAMessage *m) {
   [self deliver:[WAMessage text:t outgoing:YES]];
   _chat.draft = nil;
   if (@available(iOS 10.0, *)) { UIImpactFeedbackGenerator *fb = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight]; [fb impactOccurred]; }   // a little tap when it goes out
-  [WASounds playSent];
+  // (no send sound: removed on request)
 }
 - (void)textViewDidChange:(UITextView *)tv { if (tv == _field) [self fieldChanged]; }
 - (void)sendText:(NSString *)t { if ([t length]) [self deliver:[WAMessage text:t outgoing:YES]]; }
@@ -1669,7 +1689,7 @@ static NSString *Snippet(WAMessage *m) {
 
 - (void)attach {
   [_field resignFirstResponder];
-  NSArray *t = [NSArray arrayWithObjects:WAT(@"Acquisisci foto o video"), WAT(@"Foto o video"), WAT(@"Audio"), WAT(@"Posizione"), WAT(@"Contatto"), WAT(@"Sondaggio"), WAT(@"Documento"), WAT(@"New emoji"), nil];
+  NSArray *t = [NSArray arrayWithObjects:WAT(@"Acquisisci foto o video"), WAT(@"Foto o video"), WAT(@"Posizione"), WAT(@"Contatto"), WAT(@"Sondaggio"), WAT(@"Documento"), WAT(@"New emoji"), nil];
   UIView *host = self.navigationController.view ? self.navigationController.view : self.view;
   CGRect a = [host convertRect:_attachBtn.frame fromView:_attachBtn.superview];
   a = CGRectMake(a.origin.x, a.origin.y, 250, a.size.height);                         // the menu opens above the + button, flush left
@@ -1678,12 +1698,11 @@ static NSString *Snippet(WAMessage *m) {
     ChatViewController *ss = ws; if (!ss) return;
     if (idx == 0) [ss pick:UIImagePickerControllerSourceTypeCamera];
     else if (idx == 1) [ss pickMulti];
-    else if (idx == 2) [ss pickAudio];
-    else if (idx == 3) [ss sendLocation];
-    else if (idx == 4) [ss sendContact];
-    else if (idx == 5) [ss newPoll];
-    else if (idx == 6) [ss pickDocument];
-    else if (idx == 7) [ss showNewEmoji];
+    else if (idx == 2) [ss sendLocation];                                          // (no "Audio": audio files go through Documents)
+    else if (idx == 3) [ss sendContact];
+    else if (idx == 4) [ss newPoll];
+    else if (idx == 5) [ss pickDocument];
+    else if (idx == 6) [ss showNewEmoji];
   });
 }
 
@@ -1788,7 +1807,7 @@ static NSString *Snippet(WAMessage *m) {
   // video: compress (medium quality) into Documents, then send
   NSURL *src = [[a defaultRepresentation] url];
   AVURLAsset *av = [AVURLAsset URLAssetWithURL:src options:nil];
-  NSString *dst = [[WASettings documentsPath] stringByAppendingPathComponent:[NSString stringWithFormat:@"vid_%.0f.mp4", [[NSDate date] timeIntervalSince1970] * 1000]];
+  NSString *dst = WAPathForFile([NSString stringWithFormat:@"vid_%.0f.mp4", [[NSDate date] timeIntervalSince1970] * 1000]);
   [[NSFileManager defaultManager] removeItemAtPath:dst error:nil];
   AVAssetExportSession *ex = [[AVAssetExportSession alloc] initWithAsset:av presetName:AVAssetExportPresetMediumQuality];
   if (!ex) { next(); return; }
@@ -1881,7 +1900,7 @@ static NSString *Snippet(WAMessage *m) {
 // Copies the picked video into Documents, grabs a poster frame and sends it as a video bubble.
 - (void)sendVideoAtURL:(NSURL *)url {
   if (!url) return;
-  NSString *dst = [[WASettings documentsPath] stringByAppendingPathComponent:[NSString stringWithFormat:@"vid_%.0f.mov", [[NSDate date] timeIntervalSince1970] * 1000]];
+  NSString *dst = WAPathForFile([NSString stringWithFormat:@"vid_%.0f.mov", [[NSDate date] timeIntervalSince1970] * 1000]);
   [[NSFileManager defaultManager] removeItemAtPath:dst error:nil];
   if (![[NSFileManager defaultManager] copyItemAtURL:url toURL:[NSURL fileURLWithPath:dst] error:nil]) { [WAUI alert:WAT(@"Impossibile leggere il video.")]; return; }
   [self sendVideoFileAtPath:dst];
@@ -1935,13 +1954,31 @@ static NSString *Snippet(WAMessage *m) {
 - (void)sendLocation {
   if (_loc) return;
   if (![CLLocationManager locationServicesEnabled]) { [WAUI alert:WAT(@"Localizzazione non attiva.")]; return; }
+  CLAuthorizationStatus st = [CLLocationManager authorizationStatus];
+  if (st == kCLAuthorizationStatusDenied || st == kCLAuthorizationStatusRestricted) { [WAUI alert:WAT(@"WALegacy has no access to your location. Allow it in Settings > Privacy > Location Services.")]; return; }
   _loc = [[CLLocationManager alloc] init];
-  _loc.delegate = self;
+  _loc.delegate = self; _loc.desiredAccuracy = kCLLocationAccuracyBest;
+  if (st == kCLAuthorizationStatusNotDetermined) { [_loc requestWhenInUseAuthorization]; return; }   // iOS 8+: nothing arrives without asking first; the answer comes in didChangeAuthorizationStatus
   [_loc startUpdatingLocation];
+  [self performSelector:@selector(locationTimeout) withObject:nil afterDelay:12];
+}
+- (void)locationManager:(CLLocationManager *)m didChangeAuthorizationStatus:(CLAuthorizationStatus)st {
+  if (m != _loc || st == kCLAuthorizationStatusNotDetermined) return;
+  if (st == kCLAuthorizationStatusAuthorizedWhenInUse || st == kCLAuthorizationStatusAuthorizedAlways) { [m startUpdatingLocation]; [self performSelector:@selector(locationTimeout) withObject:nil afterDelay:12]; }
+  else { m.delegate = nil; _loc = nil; }
+}
+// no precise fix after 12 s: send the last known one rather than nothing
+- (void)locationTimeout {
+  CLLocationManager *m = _loc; if (!m) return;
+  CLLocation *l = m.location; [m stopUpdatingLocation]; m.delegate = nil; _loc = nil;
+  if (l) [self deliver:[WAMessage location:l.coordinate.latitude lon:l.coordinate.longitude outgoing:YES]];
+  else [WAUI alert:WAT(@"Impossibile ottenere la posizione.")];
 }
 - (void)locationManager:(CLLocationManager *)m didUpdateLocations:(NSArray *)locs {
   if (m != _loc) return;
   CLLocation *l = [locs lastObject];
+  if (!l || l.horizontalAccuracy < 0) return;                                   // not a real fix yet
+  [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(locationTimeout) object:nil];
   [m stopUpdatingLocation]; m.delegate = nil; _loc = nil;
   if (!l) return;
   [self deliver:[WAMessage location:l.coordinate.latitude lon:l.coordinate.longitude outgoing:YES]];
@@ -2162,7 +2199,7 @@ static CGFloat sRecX = 0; static BOOL sRecCancel = NO; static UILabel *sRecHint 
   AVAudioSession *s = [AVAudioSession sharedInstance];
   [s setCategory:AVAudioSessionCategoryPlayAndRecord error:nil];
   [s setActive:YES error:nil];
-  _recPath = [[WASettings documentsPath] stringByAppendingPathComponent:[NSString stringWithFormat:@"vn_%.0f.wav", [[NSDate date] timeIntervalSince1970]]];
+  _recPath = WAPathForFile([NSString stringWithFormat:@"vn_%.0f.wav", [[NSDate date] timeIntervalSince1970]]);
   NSDictionary *set = [NSDictionary dictionaryWithObjectsAndKeys:
     [NSNumber numberWithInt:kAudioFormatLinearPCM], AVFormatIDKey,
     [NSNumber numberWithFloat:16000.0], AVSampleRateKey,

@@ -123,7 +123,8 @@ static NSData *Expand(NSData *mediaKey, NSString *info) {
       NSHTTPURLResponse *resp = nil; NSError *ne = nil;
       NSData *enc = [NSURLConnection sendSynchronousRequest:rq returningResponse:&resp error:&ne];
       if (!enc) err = [NSString stringWithFormat:@"download fallito (%@): %@", [[NSURL URLWithString:cu] host], [ne localizedDescription] ? [ne localizedDescription] : @"rete"];
-      else if ([resp statusCode] != 200) err = [NSString stringWithFormat:@"download: HTTP %ld", (long)[resp statusCode]];
+      else if ([resp statusCode] != 200) { err = [NSString stringWithFormat:@"download: HTTP %ld", (long)[resp statusCode]];
+        long sc = (long)[resp statusCode]; if (sc == 403 || sc == 404 || sc == 410) break; }   // link expired/removed: the other host has the same signed path, asking it too only adds a refused request
       else {
         NSString *e2 = nil;
         plain = [self decrypt:enc mediaKey:[media objectForKey:@"mediaKey"] kind:[media objectForKey:@"kind"] error:&e2];
