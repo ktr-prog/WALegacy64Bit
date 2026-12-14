@@ -211,7 +211,7 @@ static UIImage *WAStatusThumb(UIImage *im) {
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return [self baseSections]; }          // one look: no bubble colours
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s {
   if (s == [self baseSections]) return 2;
-  if (s == 0) return _chat.isGroup ? MAX(1, [_chat.members count]) + ([self realGroup] ? 1 : 0) : 3;
+  if (s == 0) return _chat.isGroup ? MAX(1, [_chat.members count]) + ([self realGroup] ? 1 : 0) : 2;   // (no "notify me when online": that is what last-seen trackers do)
   if (s == 1) return 2;                                                        // All Media, Archive (one look: no wallpaper)
   return 1;
 }

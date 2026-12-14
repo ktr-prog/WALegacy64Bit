@@ -396,11 +396,11 @@ static NSString *sCurIid;     // id of the stanza being processed (stamped on th
 }
 + (NSDictionary *)presenceForPhone:(NSString *)d { return [d length] ? [sPresence objectForKey:d] : nil; }
 + (NSString *)aboutForPhone:(NSString *)d { return [d length] ? [[NSUserDefaults standardUserDefaults] stringForKey:[@"wa_about_" stringByAppendingString:d]] : nil; }
-+ (BOOL)notifyOnlineForPhone:(NSString *)d { return [d length] && [[NSUserDefaults standardUserDefaults] boolForKey:[@"wa_online_" stringByAppendingString:d]]; }
++ (BOOL)notifyOnlineForPhone:(NSString *)d { return NO; }   // removed: watching when people come online is "last seen" tracking
 + (void)setNotifyOnline:(BOOL)on forPhone:(NSString *)d {
   if (![d length]) return;
   [[NSUserDefaults standardUserDefaults] setBool:on forKey:[@"wa_online_" stringByAppendingString:d]]; [[NSUserDefaults standardUserDefaults] synchronize];
-  if (on) [[WAPairing live] subscribePresenceOf:d];
+  (void)on;                                                                     // the feature is gone: nothing is subscribed
 }
 - (void)subscribePresenceOf:(NSString *)d {
   if (![d length]) return;
@@ -2066,7 +2066,7 @@ static NSData *UnwrapMsg(NSData *pt) {
 - (void)rejectCall:(NSString *)cid creator:(NSString *)creator {
   if (![cid length] || ![creator length]) return;
   NSDictionary *rj = [WABinary node:@"reject" attrs:[NSDictionary dictionaryWithObjectsAndKeys:cid, @"call-id", creator, @"call-creator", @"0", @"count", nil] content:nil];
-  [self sendNode:[WABinary node:@"call" attrs:[NSDictionary dictionaryWithObjectsAndKeys:creator, @"to", [WAPairing newMessageId], @"id", nil] content:[NSArray arrayWithObject:rj]]];
+  [self sendNode:[WABinary node:@"call" attrs:[NSDictionary dictionaryWithObjectsAndKeys:(_jid ? _jid : @""), @"from", creator, @"to", nil] content:[NSArray arrayWithObject:rj]]];   // exactly Baileys' rejectCall
   LiveLog([NSString stringWithFormat:@"call %@ declined", cid]);
 }
 
