@@ -150,6 +150,7 @@ void WACheckForUpdate(BOOL force) {
 }
 
 - (BOOL)application:(UIApplication *)a didFinishLaunchingWithOptions:(NSDictionary *)o {
+  [WAPairing appBecameActive:(a.applicationState != UIApplicationStateBackground)];   // started in the background by iOS: log in as "unavailable"
   WAStartLog("didFinishLaunching: start");
   [WABackup finishPendingRestore];                                                // a backup chosen last time goes in before chats and keys load
   // A reinstall keeps the login in the Keychain but loses the encryption sessions and the chats with the app's files:

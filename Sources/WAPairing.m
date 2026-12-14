@@ -756,7 +756,7 @@ static int TLSReadExact(SSLContextRef ctx, uint8_t *d, size_t n, volatile BOOL *
       if (!sLoginTimes) sLoginTimes = [NSMutableArray array];
       NSTimeInterval now = [[NSDate date] timeIntervalSince1970];
       while ([sLoginTimes count] && now - [[sLoginTimes objectAtIndex:0] doubleValue] > 3600) [sLoginTimes removeObjectAtIndex:0];
-      NSTimeInterval waitTo = sHoldUntil;
+      NSTimeInterval waitTo = MAX(sHoldUntil, [[NSUserDefaults standardUserDefaults] doubleForKey:@"wa_holdUntil"]);   // a 403 pause survives a relaunch
       if ((int)[sLoginTimes count] >= kMaxLoginsPerHour) waitTo = MAX(waitTo, [[sLoginTimes objectAtIndex:0] doubleValue] + 3600);
       if (waitTo > now) {
         LiveLog([NSString stringWithFormat:@"login paused for %d min (calm connection: no reconnect storms)", (int)((waitTo - now) / 60) + 1]);
@@ -863,7 +863,7 @@ static int TLSReadExact(SSLContextRef ctx, uint8_t *d, size_t n, volatile BOOL *
       LiveLog([NSString stringWithFormat:@"failure %@", reason]);
       if ([reason isEqualToString:@"405"]) { WANextRevision(); WACheckForUpdate(YES); return WAT(@"Il server ha rifiutato l'accesso (codice 405): WhatsApp ha cambiato la versione richiesta. Controllo se esiste un aggiornamento di WALegacy; intanto tocca il riquadro per riprovare."); }
       if (_loginMode && [reason isEqualToString:@"403"]) {
-        sHoldUntil = [[NSDate date] timeIntervalSince1970] + 3600;
+        sHoldUntil = [[NSDate date] timeIntervalSince1970] + 3600; [[NSUserDefaults standardUserDefaults] setDouble:sHoldUntil forKey:@"wa_holdUntil"];
         LiveLog(@"login refused with 403 (account restricted?): no new attempt for 60 minutes");
         return WAT(@"WhatsApp ha rifiutato l'accesso (403). Per non peggiorare la situazione, WALegacy aspetta 60 minuti prima di riprovare."); }
       if (_loginMode && ([reason isEqualToString:@"401"] || [reason isEqualToString:@"419"])) {

@@ -1138,8 +1138,12 @@ Starte einen über die Telefon- oder Videosymbole oben in einem Chat.</string>
 	<string>Schritt 4 von 4 • Teilnehmer wählen</string>
 	<key>Pausa</key>
 	<string>Pause</string>
+	<key>Pausa di sicurezza: riprovo tra %d min.</key>
+	<string>Sicherheitspause: neuer Versuch in %d Min.</string>
 	<key>Penna</key>
 	<string>Stift</string>
+	<key>Per proteggere il tuo account, un broadcast va al massimo a 10 persone (un messaggio ogni 20 secondi).</key>
+	<string>Zum Schutz deines Kontos geht ein Broadcast an höchstens 10 Personen (eine Nachricht alle 20 Sekunden).</string>
 	<key>Personalizza</key>
 	<string>Anpassen</string>
 	<key>Personalizza durante la sincronizzazione è più fluido e il telefono è disegnato a contorno</key>
@@ -1664,6 +1668,8 @@ Mit „Akzeptieren“ erklärst du, diese Bedingungen gelesen und akzeptiert zu 
 	<string>WebSocket: Senden der Anfrage fehlgeschlagen.</string>
 	<key>Welcome to WhatsApp</key>
 	<string>Willkommen bei WhatsApp</string>
+	<key>WhatsApp ha rifiutato l'accesso (403). Per non peggiorare la situazione, WALegacy aspetta 60 minuti prima di riprovare.</key>
+	<string>WhatsApp hat die Anmeldung abgelehnt (403). Um es nicht schlimmer zu machen, wartet WALegacy 60 Minuten, bevor es erneut versucht.</string>
 	<key>WhatsApp ha rifiutato la creazione del gruppo.</key>
 	<string>WhatsApp hat das Erstellen der Gruppe abgelehnt.</string>
 	<key>Wi-Fi non disponibile: ora usi i dati cellulare.</key>

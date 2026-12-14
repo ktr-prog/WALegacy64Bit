@@ -26,10 +26,16 @@
 	<string>1 vote</string>
 	<key>8 lingue: italiano, inglese, spagnolo, francese, tedesco, portoghese, russo, turco</key>
 	<string>8 languages: Italian, English, Spanish, French, German, Portuguese, Russian, Turkish</string>
+	<key>@ Hai ricevuto una menzione.</key>
+	<string>@ You received a mention.</string>
 	<key>A scuola</key>
 	<string>At school</string>
 	<key>Accesso in corso…</key>
 	<string>Signing in…</string>
+	<key>Accesso: il collegamento non viene più cancellato al primo rifiuto del server, solo se si ripete</key>
+	<string>Login: the link is no longer erased on the server's first rejection, only if it repeats</string>
+	<key>Accesso: il registro annota se le credenziali vengono salvate, per risolvere il problema su alcuni iPhone</key>
+	<string>Login: the log now records whether the credentials were saved, to fix the problem on some iPhones</string>
 	<key>Accetto</key>
 	<string>Accept</string>
 	<key>Acquisisci foto o video</key>
@@ -78,6 +84,8 @@
 	<string>Link previews: title, description and picture of the page appear under the message.</string>
 	<key>App non ufficiale, non affiliata a WhatsApp o Meta. Usala a tuo rischio.</key>
 	<string>Unofficial app, not affiliated with WhatsApp or Meta. Use at your own risk.</string>
+	<key>App più veloce e leggera: meno memoria con tante foto e liste più scorrevoli</key>
+	<string>Faster, lighter app: less memory with many photos and smoother lists</string>
 	<key>Applica</key>
 	<string>Apply</string>
 	<key>Apri</key>
@@ -246,6 +254,10 @@
 	<string>Chats and groups, archive, mute and block contacts</string>
 	<key>Chat e messaggi</key>
 	<string>Chats and messages</string>
+	<key>Chat: corretta la sovrapposizione tra video, foto e messaggi vocali</key>
+	<string>Chat: fixed videos, photos and voice notes overlapping each other</string>
+	<key>Chat: il titolo resta sempre "Chats", la sincronizzazione avviene comunque</key>
+	<string>Chats: the title always stays "Chats"; syncing still happens</string>
 	<key>Chi ha disattivato le conferme di lettura non compare tra chi ha letto.</key>
 	<string>People who turned off read receipts don't appear among those who read.</string>
 	<key>Chi non è in rubrica ma ha un nome WhatsApp viene mostrato come ~Nome.</key>
@@ -358,6 +370,8 @@
 	<string>Contact</string>
 	<key>Contatto: </key>
 	<string>Contact: </string>
+	<key>Continua a leggere</key>
+	<string>Continue reading</string>
 	<key>Controllo aggiornamenti: l'app ti avvisa quando esce una nuova versione</key>
 	<string>Update check: the app tells you when a new version is out</string>
 	<key>Controllo della connessione...</key>
@@ -368,6 +382,10 @@
 	<string>Copy link</string>
 	<key>Copia negli appunti</key>
 	<string>Copy to clipboard</string>
+	<key>Corretti i rallentamenti dopo la sincronizzazione e i blocchi casuali dell'app</key>
+	<string>Fixed the slowdowns after syncing and the random app freezes</string>
+	<key>Corretti l'arresto e il blocco dopo la sincronizzazione con molte chat, gruppi e messaggi: ora usa molta meno memoria</key>
+	<string>Fixed the crash and freeze after syncing with many chats, groups and messages: it now uses far less memory</string>
 	<key>Corretto errore di compilazione (metodo dealloc duplicato).</key>
 	<string>Fixed a build error (duplicate dealloc method).</string>
 	<key>Corretto errore di compilazione del broadcast.</key>
@@ -376,6 +394,8 @@
 	<string>Fixed error 400 when publishing a status (iPad).</string>
 	<key>Corretto l’errore 479 nell’invio dei messaggi (soprattutto su iPad): ora il contatto viene indirizzato col suo LID fin dal primo tentativo.</key>
 	<string>Fixed error 479 when sending messages (mostly on iPad): the contact is now addressed by its LID from the first attempt.</string>
+	<key>Corretto un arresto improvviso durante la prima sincronizzazione</key>
+	<string>Fixed a sudden crash during the first sync</string>
 	<key>Corretto un crash alla fine di una chiamata in arrivo.</key>
 	<string>Fixed a crash when an incoming call ends.</string>
 	<key>Corretto: la schermata di benvenuto su iPad era storta (layout non calcolato), ora è centrata.</key>
@@ -390,6 +410,8 @@
 	<string>Create</string>
 	<key>Crea un sondaggio con fino a 8 opzioni: gli altri votano toccando e vedi le barre dei voti in tempo reale.</key>
 	<string>Create a poll with up to 8 options: others vote by tapping and you see the vote bars in real time.</string>
+	<key>Cronologia più lunga: le chat recenti mostrano più messaggi dopo la sincronizzazione</key>
+	<string>Longer history: recent chats show more messages after syncing</string>
 	<key>DNS non risolto: controlla la connessione.</key>
 	<string>DNS not resolved: check your connection.</string>
 	<key>Diagnostica rete</key>
@@ -438,6 +460,8 @@
 	<string>While setting up the account (iPad) the latest update news is shown too.</string>
 	<key>Ecco cosa puoi fare</key>
 	<string>Here is what you can do</string>
+	<key>Elenchi delle Impostazioni: i titoli ora si leggono per intero (niente più "A…")</key>
+	<string>Settings lists: titles are shown in full again (no more "A…")</string>
 	<key>Elimina</key>
 	<string>Delete</string>
 	<key>Elimina per me</key>
@@ -502,6 +526,8 @@
 	<string>Graphite</string>
 	<key>Grigio</key>
 	<string>Gray</string>
+	<key>Gruppi e stati: corretto il caso in cui i messaggi dei gruppi e gli stati dei contatti smettevano di arrivare (la chiave del mittente non veniva ritrovata)</key>
+	<string>Groups and statuses: fixed group messages and contact statuses that stopped arriving (the sender's key was not found again)</string>
 	<key>Gruppo</key>
 	<string>Group</string>
 	<key>Guarda foto e video degli stati dei tuoi amici e pubblica i tuoi: ogni foto è in formato 3:4, uguale per tutti.</key>
@@ -522,12 +548,16 @@
 	<string>Optimized downloads reduce media quality on slow networks.</string>
 	<key>I link nei messaggi sono evidenziati in blu, come con un evidenziatore.</key>
 	<string>Links in messages are highlighted in blue, like with a marker.</string>
+	<key>I messaggi molto lunghi si accorciano con “Continua a leggere” e si espandono con un tocco</key>
+	<string>Very long messages are shortened with “Continue reading” and expand with a tap</string>
 	<key>I messaggi ricevuti in background vengono salvati subito: quando apri l’app sono già pronti.</key>
 	<string>Messages received in the background are saved immediately: when you open the app they're already ready.</string>
 	<key>I sondaggi più vecchi, importati con la cronologia, ora sono veri sondaggi con i loro voti.</key>
 	<string>Older polls imported with the history are now real polls with their votes.</string>
 	<key>I tuoi stati (24 ore)</key>
 	<string>Your statuses (24 hours)</string>
+	<key>Icona dell'app con gli angoli arrotondati e schermata di avvio identica all'interfaccia reale</key>
+	<string>App icon with rounded corners, and a launch screen that matches the real interface</string>
 	<key>Icona dell’app: tolto il doppio effetto lucido/ombra di iOS 6.</key>
 	<string>App icon: removed the double iOS 6 gloss/shadow effect.</string>
 	<key>Icone delle Impostazioni ridisegnate (Info, Chat, Aspetto, Sincronizza, Dispositivi collegati, Cloud).</key>
@@ -556,12 +586,16 @@
 	<string>The server refused access (code %@).</string>
 	<key>Il server ha rifiutato l'accesso (codice 405): WhatsApp ha cambiato la versione richiesta. Controllo se esiste un aggiornamento di WALegacy; intanto tocca il riquadro per riprovare.</key>
 	<string>The server refused access (code 405): WhatsApp changed the required version. Checking for a WALegacy update; meanwhile tap the box to retry.</string>
+	<key>Il server ha rifiutato l'accesso: riprovo tra poco.</key>
+	<string>The server refused the login: trying again shortly.</string>
 	<key>Il server ha rifiutato la richiesta.</key>
 	<string>The server refused the request.</string>
 	<key>Il server non ha accettato la richiesta.</key>
 	<string>The server didn't accept the request.</string>
 	<key>Il server non ha risposto all'handshake (ServerHello).</key>
 	<string>The server didn't answer the handshake (ServerHello).</string>
+	<key>Il server non risponde</key>
+	<string>The server is not responding</string>
 	<key>Il telefono ha scollegato questo dispositivo. Rifai il collegamento.</key>
 	<string>The phone unlinked this device. Link it again.</string>
 	<key>Il tuo nome</key>
@@ -626,6 +660,10 @@
 	<string>Group info</string>
 	<key>Info messaggio</key>
 	<string>Message info</string>
+	<key>Info messaggio: foto profilo quadrate e centrate, e il nome del contatto al posto del numero</key>
+	<string>Message info: square, centred profile photos and the contact's name instead of the phone number</string>
+	<key>Info messaggio: per i messaggi vecchi appare "Non disponibile" invece di 0</key>
+	<string>Message info: old messages show "Not available" instead of 0</string>
 	<key>Inoltra a…</key>
 	<string>Forward to…</string>
 	<key>Inoltra ora mostra le tue chat (con ricerca), non più la rubrica.</key>
@@ -644,6 +682,8 @@
 	<string>Sending ClientHello failed.</string>
 	<key>Invio non riuscito: %@</key>
 	<string>Send failed: %@</string>
+	<key>L'app si apre subito, senza schermata con il logo</key>
+	<string>The app now opens instantly, without a logo screen</string>
 	<key>La nuova cornetta è usata anche in alto nella chat e nel profilo del contatto.</key>
 	<string>The new handset is also used at the top of the chat and in the contact profile.</string>
 	<key>La ricerca nella lista chat ora trova anche le parole scritte dentro i messaggi, non solo i nomi.</key>
@@ -682,6 +722,8 @@
 	<string>Photo library</string>
 	<key>Libreria foto non disponibile.</key>
 	<string>Photo library unavailable.</string>
+	<key>Lo stato non è più disponibile (dura 24 ore).</key>
+	<string>The status is no longer available (it lasts 24 hours).</string>
 	<key>Lo stato viene salvato sul dispositivo; la sincronizzazione richiede un backend.</key>
 	<string>The status is saved on the device; syncing requires a backend.</string>
 	<key>Localizzazione non attiva.</key>
@@ -704,6 +746,8 @@ Client WhatsApp nativo per iOS 6.</key>
 Native WhatsApp client for iOS 6.</string>
 	<key>Mai più un salvataggio vuoto sopra le chat esistenti, con copia di backup automatica.</key>
 	<string>An empty save never overwrites existing chats again, with an automatic backup copy.</string>
+	<key>Mantiene l’app collegata per ricevere messaggi e chiamate anche con lo schermo spento o dopo aver premuto Home. Usa un po’ più di batteria.</key>
+	<string>Keeps the app connected so you receive messages and calls even with the screen off or after pressing Home. Uses a little more battery.</string>
 	<key>Me</key>
 	<string>Io</string>
 	<key>Media condivisi</key>
@@ -720,6 +764,10 @@ Native WhatsApp client for iOS 6.</string>
 	<string>While you wait…</string>
 	<key>Mentre sei in una chat, se ti scrive un altro contatto compare un popup in alto: toccalo per aprire quella chat.</key>
 	<string>While you are in a chat, if another contact writes to you a pop-up appears at the top: tap it to open that chat.</string>
+	<key>Menzione in uno stato: appare come scheda con anteprima e toccandola si apre lo stato</key>
+	<string>Status mention: shown as a card with a preview, tap it to open the status</string>
+	<key>Menzione in uno stato: ora vedi "Ti ha menzionato in uno stato" invece di messaggio incompatibile</key>
+	<string>Status mentions: you now see "mentioned you in a status" instead of an incompatible message</string>
 	<key>Messaggi</key>
 	<string>Messages</string>
 	<key>Messaggi a visualizzazione unica riconosciuti anche nel nuovo formato, notifica più rapida.</key>
@@ -730,6 +778,12 @@ Native WhatsApp client for iOS 6.</string>
 	<string>Starred messages</string>
 	<key>Messaggi con stella: tieni premuto un messaggio e scegli Stella; l’elenco è in Impostazioni.</key>
 	<string>Starred messages: long-press a message and choose Star; the list is in Settings.</string>
+	<key>Messaggi e chiamate in background: l'app resta collegata per ore (interruttore in Impostazioni › Chats)</key>
+	<string>Messages and calls in the background: the app stays connected for hours (switch in Settings › Chats)</string>
+	<key>Messaggi in coda: dopo una pausa o una notte l'app scarica tutti i messaggi arrivati nel frattempo</key>
+	<string>Queued messages: after a pause or a night the app downloads every message that arrived meanwhile</string>
+	<key>Messaggi modificati da un amico: ora vedi il testo modificato invece di "messaggio non compatibile"</key>
+	<string>Messages edited by a friend: you now see the edited text instead of "message not compatible"</string>
 	<key>Messaggi non supportati (es. sticker con audio) mostrati come tali</key>
 	<string>Unsupported messages (e.g. stickers with sound) are shown as such</string>
 	<key>Messaggi, risposte, modifiche, reazioni e link. Nei gruppi vedi chi ha letto ogni messaggio. Scorri a destra per rispondere, a sinistra per eliminare.</key>
@@ -790,6 +844,8 @@ Native WhatsApp client for iOS 6.</string>
 	<string>No statuses</string>
 	<key>Nessuno sticker salvato. Gli sticker che ricevi da ora compaiono qui e puoi inviarli.</key>
 	<string>No saved stickers. The stickers you receive from now on appear here and you can send them.</string>
+	<key>Niente più forme grigie di caricamento a ogni apertura; schermate di avvio corrette su iPad</key>
+	<string>No more grey loading shapes at every launch; correct launch screens on iPad</string>
 	<key>No, grazie</key>
 	<string>No, thanks</string>
 	<key>Nome</key>
@@ -800,6 +856,8 @@ Native WhatsApp client for iOS 6.</string>
 	<string>Not connected: edit not sent.</string>
 	<key>Non disponibile in questa chiamata.</key>
 	<string>Not available in this call.</string>
+	<key>Non disponibile per i messaggi vecchi</key>
+	<string>Not available for old messages</string>
 	<key>Non disponibile su questo dispositivo.</key>
 	<string>Not available on this device.</string>
 	<key>Non posso parlare</key>
@@ -828,6 +886,8 @@ Native WhatsApp client for iOS 6.</string>
 	<string>Background notifications and quick reply from the banner</string>
 	<key>Notifiche raggruppate: se ne arrivano tante, vedi un riepilogo invece di una per messaggio.</key>
 	<string>Grouped notifications: if many arrive, you see a summary instead of one per message.</string>
+	<key>Notifiche su iOS 8 e successivi: l'app ora chiede il permesso per mostrarle</key>
+	<string>Notifications on iOS 8 and later: the app now asks for permission to show them</string>
 	<key>Notte</key>
 	<string>Night</string>
 	<key>Novità e correzioni</key>
@@ -858,6 +918,8 @@ Native WhatsApp client for iOS 6.</string>
 	<string>New News and fixes entry in Settings with the version history.</string>
 	<key>Nuove icone della barra in basso, schermata di sincronizzazione con iPhone 4S, nessun suono mentre registri un vocale.</key>
 	<string>New tab bar icons, iPhone 4S sync screen, no sound while you record a voice note.</string>
+	<key>Nuovi messaggi: %lu</key>
+	<string>New messages: %lu</string>
 	<key>Nuovo broadcast</key>
 	<string>New broadcast</string>
 	<key>Nuovo broadcast dal tasto in alto a destra e colore delle bolle diverso per ogni chat (dal profilo del contatto).</key>
@@ -900,10 +962,16 @@ Native WhatsApp client for iOS 6.</string>
 	<string>Step 4 of 4 • Choose participants</string>
 	<key>Pausa</key>
 	<string>Pause</string>
+	<key>Pausa di sicurezza: riprovo tra %d min.</key>
+	<string>Safety pause: trying again in %d min.</string>
 	<key>Penna</key>
 	<string>Pen</string>
+	<key>Per proteggere il tuo account, un broadcast va al massimo a 10 persone (un messaggio ogni 20 secondi).</key>
+	<string>To protect your account, a broadcast goes to at most 10 people (one message every 20 seconds).</string>
 	<key>Personalizza</key>
 	<string>Customise</string>
+	<key>Personalizza durante la sincronizzazione è più fluido e il telefono è disegnato a contorno</key>
+	<string>Customise during sync is smoother and the phone is drawn as an outline</string>
 	<key>Personalizza intanto i colori ›</key>
 	<string>Customise your colours while you wait ›</string>
 	<key>Personalizzato</key>
@@ -930,10 +998,14 @@ Native WhatsApp client for iOS 6.</string>
 	<string>Post</string>
 	<key>Pubblica uno stato dalla scheda Status</key>
 	<string>Post a status from the Status tab</string>
+	<key>Pulsante Sincronizza ora davvero efficace: ti ricollega subito e scarica tutti i messaggi mancanti</key>
+	<string>The Sync button now really works: it reconnects at once and downloads every missed message</string>
 	<key>Puoi scaricare i documenti ricevuti (PDF, zip, rar, Word, Excel…): tocca la bolla, il file viene salvato in Documents/WALegacy Downloads e si apre con l’anteprima o con “Apri in”.</key>
 	<string>You can download received documents (PDF, zip, rar, Word, Excel…): tap the bubble, the file is saved to Documents/WALegacy Downloads and opens in preview or “Open in”.</string>
 	<key>Puoi selezionare al massimo %d elementi.</key>
 	<string>You can select at most %d items.</string>
+	<key>Quando torna il Wi-Fi o la rete l'app si ricollega e sincronizza da sola i messaggi mancanti</key>
+	<string>When Wi-Fi or the network comes back, the app reconnects and syncs the missed messages by itself</string>
 	<key>Quando torni nell’app controllo subito che la connessione risponda e, se non risponde, mi ricollego: niente più messaggi che non si aggiornano.</key>
 	<string>When you return to the app I check at once that the connection answers and reconnect if not: no more messages that fail to update.</string>
 	<key>Questo dispositivo</key>
@@ -958,18 +1030,26 @@ Native WhatsApp client for iOS 6.</string>
 	<string>Reactions and poll votes: fixed sending for contacts using LID addressing and added more detailed entries in the connection log.</string>
 	<key>Reazioni, sondaggi (crea e vota) e messaggi con stella</key>
 	<string>Reactions, polls (create and vote) and starred messages</string>
+	<key>Reazioni, voti dei sondaggi e modifiche inviati con gli stessi attributi dei client ufficiali</key>
+	<string>Reactions, poll votes and edits are sent with the same attributes as the official clients</string>
 	<key>Reazioni: il doppio tocco non fa più scorrere la chat verso l’alto; ricezione delle reazioni corretta.</key>
 	<string>Reactions: double-tap no longer scrolls the chat up; receiving reactions fixed.</string>
 	<key>Registrazione... rilascia per inviare</key>
 	<string>Recording... release to send</string>
 	<key>Registro connessione</key>
 	<string>Connection log</string>
+	<key>Registro connessione sempre visibile in Impostazioni: serve per segnalare i problemi</key>
+	<string>Connection log is always visible in Settings: use it to report problems</string>
 	<key>Registro copiato negli appunti.</key>
 	<string>Log copied to clipboard.</string>
+	<key>Resta attiva in background</key>
+	<string>Stay active in background</string>
 	<key>Rete cambiata</key>
 	<string>Network changed</string>
 	<key>Rete: %@. Canale cifrato end-to-end.</key>
 	<string>Network: %@. End-to-end encrypted channel.</string>
+	<key>Ricevo i messaggi in sospeso...</key>
+	<string>Receiving pending messages...</string>
 	<key>Richiesta inviata. L’elenco si aggiorna a breve.</key>
 	<string>Request sent. The list will update shortly.</string>
 	<key>Riconnessione tra %d s…</key>
@@ -982,6 +1062,8 @@ Native WhatsApp client for iOS 6.</string>
 	<string>Restore default wallpaper</string>
 	<key>Riprova</key>
 	<string>Retry</string>
+	<key>Riprova tra poco: l'app continuerà a ricollegarsi da sola.</key>
+	<string>Try again shortly: the app keeps reconnecting by itself.</string>
 	<key>Rispondi</key>
 	<string>Reply</string>
 	<key>Rispondi a %@</key>
@@ -996,6 +1078,8 @@ Native WhatsApp client for iOS 6.</string>
 	<string>Reply sent ✓</string>
 	<key>Risposta rapida: il banner di un’altra chat ha il pulsante Rispondi (iOS 6 non permette di rispondere dalla notifica).</key>
 	<string>Quick reply: the banner of another chat has a Reply button (iOS 6 cannot reply from the notification).</string>
+	<key>Risposte e citazioni restano anche dopo aver chiuso l'app</key>
+	<string>Replies and quotes are kept after closing the app</string>
 	<key>Rosa</key>
 	<string>Pink</string>
 	<key>Rosso</key>
@@ -1126,6 +1210,8 @@ Native WhatsApp client for iOS 6.</string>
 	<string>Syncing server...</string>
 	<key>Sincronizzazione server…</key>
 	<string>Server synchronization…</string>
+	<key>Sincronizzazione: le chat vengono salvate man mano, anche se l'app si blocca non le perdi</key>
+	<string>Sync: chats are saved as they arrive, so you do not lose them if the app stops</string>
 	<key>Sincronizzazione…</key>
 	<string>Syncing…</string>
 	<key>Sincronizzo i contatti…</key>
@@ -1150,14 +1236,26 @@ Native WhatsApp client for iOS 6.</string>
 	<string>Statuses</string>
 	<key>Stati con foto e video, dispositivi collegati</key>
 	<string>Statuses with photos and videos, linked devices</string>
+	<key>Stati dei contatti: vengono importati anche quelli già pubblicati e la schermata si aggiorna da sola</key>
+	<string>Contact statuses: those already published are imported too, and the screen updates by itself</string>
 	<key>Stati video: ora si guardano, con tasto play.</key>
 	<string>Video statuses: you can now watch them, with a play button.</string>
+	<key>Stati: al posto di numeri casuali ora vedi il nome del contatto</key>
+	<string>Statuses: you now see the contact's name instead of random numbers</string>
 	<key>Stati: corretta la pubblicazione (chiavi inviate a tutti i dispositivi dei destinatari) e l’app non si blocca più durante l’invio.</key>
 	<string>Statuses: publishing fixed (keys sent to all recipients' devices) and the app no longer freezes while sending.</string>
 	<key>Stati: foto in formato 3:4 senza deformazioni, uguali per tutti.</key>
 	<string>Statuses: photos in 3:4 format with no distortion, the same for everyone.</string>
+	<key>Stati: i nuovi stati dei contatti arrivano di nuovo (il server li invia in un formato nuovo)</key>
+	<string>Status: new statuses from your contacts arrive again (the server now sends them in a new format)</string>
+	<key>Stati: le miniature hanno tutte la stessa dimensione</key>
+	<string>Statuses: all thumbnails now have the same size</string>
+	<key>Stati: trascina verso il basso per aggiornare e scaricare quelli nuovi</key>
+	<string>Status: pull down to refresh and fetch the new ones</string>
 	<key>Stato</key>
 	<string>Status</string>
+	<key>Stato di %@</key>
+	<string>%@'s status</string>
 	<key>Stato pubblicato: lo vedranno i tuoi contatti per 24 ore.</key>
 	<string>Status posted: your contacts will see it for 24 hours.</string>
 	<key>Status (24 ore)</key>
@@ -1184,6 +1282,12 @@ Native WhatsApp client for iOS 6.</string>
 	<string>Developer tools enabled.</string>
 	<key>Strumenti sviluppatore nascosti.</key>
 	<string>Developer tools hidden.</string>
+	<key>Su iOS 7 e successivi i testi hanno la stessa grandezza di iOS 6 e restano dentro i riquadri</key>
+	<string>On iOS 7 and later the text has the same size as on iOS 6 and stays inside its boxes</string>
+	<key>Su iOS 7 e successivi l'app mantiene il look classico iOS 6 con testi leggibili</key>
+	<string>On iOS 7 and later the app keeps the classic iOS 6 look with readable text</string>
+	<key>Su iOS 7 e successivi sistemati gli spazi tra icone, testi e frecce nelle impostazioni</key>
+	<string>On iOS 7 and later fixed the spacing between icons, texts and arrows in settings</string>
 	<key>Suoni in-app</key>
 	<string>In-app sounds</string>
 	<key>Suono nuovo per i messaggi in arrivo mentre usi l’app: un “pop” morbido nella chat aperta e un doppio din-don per le altre chat.</key>
@@ -1230,6 +1334,8 @@ By tapping “Accept” you declare that you have read and accepted these terms.
 	<string>Phone</string>
 	<key>Telefono principale</key>
 	<string>Main phone</string>
+	<key>Tema classic: tolti i riquadri quadrati dietro le bolle</key>
+	<string>Classic theme: removed the square outlines behind the bubbles</string>
 	<key>Termina</key>
 	<string>End</string>
 	<key>Termini di licenza</key>
@@ -1278,6 +1384,16 @@ By tapping “Accept” you declare that you have read and accepted these terms.
 	<string>Green</string>
 	<key>Verifico che il dispositivo sia online.</key>
 	<string>Making sure the device is online.</string>
+	<key>Versione 1.0.1</key>
+	<string>Version 1.0.1</string>
+	<key>Versione 1.0.2</key>
+	<string>Version 1.0.2</string>
+	<key>Versione 1.0.3</key>
+	<string>Version 1.0.3</string>
+	<key>Versione 1.0.4</key>
+	<string>Version 1.0.4</string>
+	<key>Versione 1.0.5</key>
+	<string>Version 1.0.5</string>
 	<key>Video non disponibile.</key>
 	<string>Video unavailable.</string>
 	<key>Video non leggibile.</key>
@@ -1296,6 +1412,8 @@ By tapping “Accept” you declare that you have read and accepted these terms.
 	<string>WebSocket refused: %@</string>
 	<key>WebSocket: invio richiesta fallito.</key>
 	<string>WebSocket: sending request failed.</string>
+	<key>WhatsApp ha rifiutato l'accesso (403). Per non peggiorare la situazione, WALegacy aspetta 60 minuti prima di riprovare.</key>
+	<string>WhatsApp refused the login (403). To avoid making things worse, WALegacy waits 60 minutes before trying again.</string>
 	<key>WhatsApp ha rifiutato la creazione del gruppo.</key>
 	<string>WhatsApp refused to create the group.</string>
 	<key>Wi-Fi non disponibile: ora usi i dati cellulare.</key>
@@ -1380,6 +1498,8 @@ By tapping “Accept” you declare that you have read and accepted these terms.
 	<string>last seen yesterday %@</string>
 	<key>È disponibile una nuova versione di WALegacy (%@, build %d). Aggiornala per continuare a usare WhatsApp senza problemi.</key>
 	<string>A new version of WALegacy is available (%@, build %d). Update it to keep using WhatsApp without problems.</string>
+	<key>“Continua a leggere” è ora in grassetto e sottolineato</key>
+	<string>“Continue reading” is now bold and underlined</string>
 	<key>①  Vocale ascoltato</key>
 	<string>①  Voice message played</string>
 	<key>◀  Scorri a sinistra per annullare</key>
@@ -1388,127 +1508,13 @@ By tapping “Accept” you declare that you have read and accepted these terms.
 	<string>★ Message starred</string>
 	<key>⚠ Messaggio non decifrato: chiedi di rinviarlo.</key>
 	<string>⚠ Message not decrypted: ask them to resend it.</string>
+	<key>📣 Ti ha menzionato in uno stato</key>
+	<string>📣 Mentioned you in a status</string>
 	<key>🗑  Rilascia per eliminare</key>
 	<string>🗑  Release to delete</string>
 	<key>🚫 Hai eliminato questo messaggio</key>
 	<string>🚫 You deleted this message</string>
 	<key>🚫 Questo messaggio è stato eliminato</key>
 	<string>🚫 This message was deleted</string>
-	<key>Su iOS 7 e successivi l'app mantiene il look classico iOS 6 con testi leggibili</key>
-	<string>On iOS 7 and later the app keeps the classic iOS 6 look with readable text</string>
-	<key>Versione 1.0.1</key>
-	<string>Version 1.0.1</string>
-	<key>Su iOS 7 e successivi i testi hanno la stessa grandezza di iOS 6 e restano dentro i riquadri</key>
-	<string>On iOS 7 and later the text has the same size as on iOS 6 and stays inside its boxes</string>
-	<key>Continua a leggere</key>
-	<string>Continue reading</string>
-	<key>Versione 1.0.2</key>
-	<string>Version 1.0.2</string>
-	<key>Corretto un arresto improvviso durante la prima sincronizzazione</key>
-	<string>Fixed a sudden crash during the first sync</string>
-	<key>L'app si apre subito, senza schermata con il logo</key>
-	<string>The app now opens instantly, without a logo screen</string>
-	<key>I messaggi molto lunghi si accorciano con “Continua a leggere” e si espandono con un tocco</key>
-	<string>Very long messages are shortened with “Continue reading” and expand with a tap</string>
-	<key>Sincronizzazione: le chat vengono salvate man mano, anche se l'app si blocca non le perdi</key>
-	<string>Sync: chats are saved as they arrive, so you do not lose them if the app stops</string>
-	<key>Resta attiva in background</key>
-	<string>Stay active in background</string>
-	<key>Mantiene l’app collegata per ricevere messaggi e chiamate anche con lo schermo spento o dopo aver premuto Home. Usa un po’ più di batteria.</key>
-	<string>Keeps the app connected so you receive messages and calls even with the screen off or after pressing Home. Uses a little more battery.</string>
-	<key>Messaggi e chiamate in background: l'app resta collegata per ore (interruttore in Impostazioni › Chats)</key>
-	<string>Messages and calls in the background: the app stays connected for hours (switch in Settings › Chats)</string>
-	<key>Corretti l'arresto e il blocco dopo la sincronizzazione con molte chat, gruppi e messaggi: ora usa molta meno memoria</key>
-	<string>Fixed the crash and freeze after syncing with many chats, groups and messages: it now uses far less memory</string>
-	<key>Niente più forme grigie di caricamento a ogni apertura; schermate di avvio corrette su iPad</key>
-	<string>No more grey loading shapes at every launch; correct launch screens on iPad</string>
-	<key>“Continua a leggere” è ora in grassetto e sottolineato</key>
-	<string>“Continue reading” is now bold and underlined</string>
-	<key>Su iOS 7 e successivi sistemati gli spazi tra icone, testi e frecce nelle impostazioni</key>
-	<string>On iOS 7 and later fixed the spacing between icons, texts and arrows in settings</string>
-	<key>Personalizza durante la sincronizzazione è più fluido e il telefono è disegnato a contorno</key>
-	<string>Customise during sync is smoother and the phone is drawn as an outline</string>
-	<key>App più veloce e leggera: meno memoria con tante foto e liste più scorrevoli</key>
-	<string>Faster, lighter app: less memory with many photos and smoother lists</string>
-	<key>Notifiche su iOS 8 e successivi: l'app ora chiede il permesso per mostrarle</key>
-	<string>Notifications on iOS 8 and later: the app now asks for permission to show them</string>
-	<key>Gruppi e stati: corretto il caso in cui i messaggi dei gruppi e gli stati dei contatti smettevano di arrivare (la chiave del mittente non veniva ritrovata)</key>
-	<string>Groups and statuses: fixed group messages and contact statuses that stopped arriving (the sender's key was not found again)</string>
-	<key>Elenchi delle Impostazioni: i titoli ora si leggono per intero (niente più "A…")</key>
-	<string>Settings lists: titles are shown in full again (no more "A…")</string>
-	<key>Chat: corretta la sovrapposizione tra video, foto e messaggi vocali</key>
-	<string>Chat: fixed videos, photos and voice notes overlapping each other</string>
-	<key>Messaggi modificati da un amico: ora vedi il testo modificato invece di "messaggio non compatibile"</key>
-	<string>Messages edited by a friend: you now see the edited text instead of "message not compatible"</string>
-	<key>Stati dei contatti: vengono importati anche quelli già pubblicati e la schermata si aggiorna da sola</key>
-	<string>Contact statuses: those already published are imported too, and the screen updates by itself</string>
-	<key>Info messaggio: foto profilo quadrate e centrate, e il nome del contatto al posto del numero</key>
-	<string>Message info: square, centred profile photos and the contact's name instead of the phone number</string>
-	<key>Pulsante Sincronizza ora davvero efficace: ti ricollega subito e scarica tutti i messaggi mancanti</key>
-	<string>The Sync button now really works: it reconnects at once and downloads every missed message</string>
-	<key>Ricevo i messaggi in sospeso...</key>
-	<string>Receiving pending messages...</string>
-	<key>Nuovi messaggi: %lu</key>
-	<string>New messages: %lu</string>
-	<key>Il server non risponde</key>
-	<string>The server is not responding</string>
-	<key>Riprova tra poco: l'app continuerà a ricollegarsi da sola.</key>
-	<string>Try again shortly: the app keeps reconnecting by itself.</string>
-	<key>Stati: al posto di numeri casuali ora vedi il nome del contatto</key>
-	<string>Statuses: you now see the contact's name instead of random numbers</string>
-	<key>Corretti i rallentamenti dopo la sincronizzazione e i blocchi casuali dell'app</key>
-	<string>Fixed the slowdowns after syncing and the random app freezes</string>
-	<key>Icona dell'app con gli angoli arrotondati e schermata di avvio identica all'interfaccia reale</key>
-	<string>App icon with rounded corners, and a launch screen that matches the real interface</string>
-	<key>Cronologia più lunga: le chat recenti mostrano più messaggi dopo la sincronizzazione</key>
-	<string>Longer history: recent chats show more messages after syncing</string>
-	<key>Info messaggio: per i messaggi vecchi appare "Non disponibile" invece di 0</key>
-	<string>Message info: old messages show "Not available" instead of 0</string>
-	<key>Accesso: il collegamento non viene più cancellato al primo rifiuto del server, solo se si ripete</key>
-	<string>Login: the link is no longer erased on the server's first rejection, only if it repeats</string>
-	<key>Reazioni, voti dei sondaggi e modifiche inviati con gli stessi attributi dei client ufficiali</key>
-	<string>Reactions, poll votes and edits are sent with the same attributes as the official clients</string>
-	<key>Non disponibile per i messaggi vecchi</key>
-	<string>Not available for old messages</string>
-	<key>Il server ha rifiutato l'accesso: riprovo tra poco.</key>
-	<string>The server refused the login: trying again shortly.</string>
-	<key>Quando torna il Wi-Fi o la rete l'app si ricollega e sincronizza da sola i messaggi mancanti</key>
-	<string>When Wi-Fi or the network comes back, the app reconnects and syncs the missed messages by itself</string>
-	<key>Menzione in uno stato: ora vedi "Ti ha menzionato in uno stato" invece di messaggio incompatibile</key>
-	<string>Status mentions: you now see "mentioned you in a status" instead of an incompatible message</string>
-	<key>Stati: le miniature hanno tutte la stessa dimensione</key>
-	<string>Statuses: all thumbnails now have the same size</string>
-	<key>📣 Ti ha menzionato in uno stato</key>
-	<string>📣 Mentioned you in a status</string>
-	<key>Versione 1.0.3</key>
-	<string>Version 1.0.3</string>
-	<key>Versione 1.0.4</key>
-	<string>Version 1.0.4</string>
-	<key>Versione 1.0.5</key>
-	<string>Version 1.0.5</string>
-	<key>Registro connessione sempre visibile in Impostazioni: serve per segnalare i problemi</key>
-	<string>Connection log is always visible in Settings: use it to report problems</string>
-	<key>Stati: trascina verso il basso per aggiornare e scaricare quelli nuovi</key>
-	<string>Status: pull down to refresh and fetch the new ones</string>
-	<key>Menzione in uno stato: appare come scheda con anteprima e toccandola si apre lo stato</key>
-	<string>Status mention: shown as a card with a preview, tap it to open the status</string>
-	<key>Risposte e citazioni restano anche dopo aver chiuso l'app</key>
-	<string>Replies and quotes are kept after closing the app</string>
-	<key>Chat: il titolo resta sempre "Chats", la sincronizzazione avviene comunque</key>
-	<string>Chats: the title always stays "Chats"; syncing still happens</string>
-	<key>Tema classic: tolti i riquadri quadrati dietro le bolle</key>
-	<string>Classic theme: removed the square outlines behind the bubbles</string>
-	<key>Accesso: il registro annota se le credenziali vengono salvate, per risolvere il problema su alcuni iPhone</key>
-	<string>Login: the log now records whether the credentials were saved, to fix the problem on some iPhones</string>
-	<key>Stato di %@</key>
-	<string>%@'s status</string>
-	<key>@ Hai ricevuto una menzione.</key>
-	<string>@ You received a mention.</string>
-	<key>Lo stato non è più disponibile (dura 24 ore).</key>
-	<string>The status is no longer available (it lasts 24 hours).</string>
-	<key>Messaggi in coda: dopo una pausa o una notte l'app scarica tutti i messaggi arrivati nel frattempo</key>
-	<string>Queued messages: after a pause or a night the app downloads every message that arrived meanwhile</string>
-	<key>Stati: i nuovi stati dei contatti arrivano di nuovo (il server li invia in un formato nuovo)</key>
-	<string>Status: new statuses from your contacts arrive again (the server now sends them in a new format)</string>
 </dict>
 </plist>
