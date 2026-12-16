@@ -66,6 +66,9 @@ jobs:
           version=$(grep '^Version:' control | cut -d' ' -f2)
           rm -rf ipa && mkdir -p ipa/Payload
           cp -R "$app" ipa/Payload/
+          # every build its own build number (and the version from control): installs over the previous one as an update
+          perl -0pi -e "s|(<key>CFBundleVersion</key>\s*<string>)[^<]*(</string>)|\${1}$GITHUB_RUN_NUMBER\${2}|; s|(<key>CFBundleShortVersionString</key>\s*<string>)[^<]*(</string>)|\${1}$version\${2}|" ipa/Payload/WALegacy.app/Info.plist
+          grep -A1 -E 'CFBundleVersion|CFBundleShortVersionString' ipa/Payload/WALegacy.app/Info.plist
           # a sideloaded or AppSync install is an ordinary app in its own container
           "$THEOS/toolchain/linux/iphone/bin/ldid" -S "ipa/Payload/WALegacy.app/WALegacy"
           (cd ipa && zip -qr9 "WALegacy-$version-iOS12.ipa" Payload)
@@ -103,7 +106,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "WALegacy $GITHUB_REF_NAME" \
-              --notes-file .github/release-notes.md
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "WALegacy $GITHUB_REF_NAME" --notes ""
           fi
           gh release upload "$GITHUB_REF_NAME" ipa/*.ipa --repo "$GITHUB_REPOSITORY" --clobber
