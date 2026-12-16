@@ -1690,5 +1690,35 @@ Al tocar “Acepto” declaras haber leído y aceptado estos términos.</string>
 	<string>Mensajes en cola: tras una pausa o una noche la app descarga todos los mensajes recibidos mientras tanto</string>
 	<key>Stati: i nuovi stati dei contatti arrivano di nuovo (il server li invia in un formato nuovo)</key>
 	<string>Estados: los nuevos estados de tus contactos vuelven a llegar (el servidor los envía en un formato nuevo)</string>
+	<key>Swipe left to remove</key>
+	<string>Desliza a la izquierda para quitar</string>
+	<key>You reacted %@ to: “%@”</key>
+	<string>Reaccionaste con %1$@ a: «%2$@»</string>
+	<key>%@ reacted %@ to: “%@”</key>
+	<string>%1$@ reaccionó con %2$@ a: «%3$@»</string>
+	<key>You changed the group name to “%@”</key>
+	<string>Cambiaste el nombre del grupo a «%@»</string>
+	<key>%@ changed the group name to “%@”</key>
+	<string>%1$@ cambió el nombre del grupo a «%2$@»</string>
+	<key>Someone</key>
+	<string>Alguien</string>
+	<key>You joined</key>
+	<string>Te uniste</string>
+	<key>%@ joined</key>
+	<string>%@ se unió</string>
+	<key>You added %@</key>
+	<string>Añadiste a %@</string>
+	<key>%@ added %@</key>
+	<string>%1$@ añadió a %2$@</string>
+	<key>You left</key>
+	<string>Saliste</string>
+	<key>%@ left</key>
+	<string>%@ salió</string>
+	<key>You removed %@</key>
+	<string>Eliminaste a %@</string>
+	<key>%@ removed you</key>
+	<string>%@ te eliminó</string>
+	<key>%@ removed %@</key>
+	<string>%1$@ eliminó a %2$@</string>
 </dict>
 </plist>

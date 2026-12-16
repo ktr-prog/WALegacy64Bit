@@ -1694,5 +1694,35 @@ Ao tocar em “Aceito” você declara ter lido e aceitado estes termos.</string
 	<string>Mensagens em fila: depois de uma pausa ou de uma noite a app descarrega todas as mensagens recebidas entretanto</string>
 	<key>Stati: i nuovi stati dei contatti arrivano di nuovo (il server li invia in un formato nuovo)</key>
 	<string>Estados: os novos estados dos contactos voltam a chegar (o servidor envia-os num formato novo)</string>
+	<key>Swipe left to remove</key>
+	<string>Deslize para a esquerda para remover</string>
+	<key>You reacted %@ to: “%@”</key>
+	<string>Você reagiu com %1$@ a: “%2$@”</string>
+	<key>%@ reacted %@ to: “%@”</key>
+	<string>%1$@ reagiu com %2$@ a: “%3$@”</string>
+	<key>You changed the group name to “%@”</key>
+	<string>Você mudou o nome do grupo para “%@”</string>
+	<key>%@ changed the group name to “%@”</key>
+	<string>%1$@ mudou o nome do grupo para “%2$@”</string>
+	<key>Someone</key>
+	<string>Alguém</string>
+	<key>You joined</key>
+	<string>Você entrou</string>
+	<key>%@ joined</key>
+	<string>%@ entrou</string>
+	<key>You added %@</key>
+	<string>Você adicionou %@</string>
+	<key>%@ added %@</key>
+	<string>%1$@ adicionou %2$@</string>
+	<key>You left</key>
+	<string>Você saiu</string>
+	<key>%@ left</key>
+	<string>%@ saiu</string>
+	<key>You removed %@</key>
+	<string>Você removeu %@</string>
+	<key>%@ removed you</key>
+	<string>%@ removeu você</string>
+	<key>%@ removed %@</key>
+	<string>%1$@ removeu %2$@</string>
 </dict>
 </plist>

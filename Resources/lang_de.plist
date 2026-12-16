@@ -1796,5 +1796,35 @@ Mit „Akzeptieren“ erklärst du, diese Bedingungen gelesen und akzeptiert zu 
 	<string>🚫 Du hast diese Nachricht gelöscht</string>
 	<key>🚫 Questo messaggio è stato eliminato</key>
 	<string>🚫 Diese Nachricht wurde gelöscht</string>
+	<key>Swipe left to remove</key>
+	<string>Nach links wischen zum Entfernen</string>
+	<key>You reacted %@ to: “%@”</key>
+	<string>Du hast mit %1$@ auf „%2$@“ reagiert</string>
+	<key>%@ reacted %@ to: “%@”</key>
+	<string>%1$@ hat mit %2$@ auf „%3$@“ reagiert</string>
+	<key>You changed the group name to “%@”</key>
+	<string>Du hast den Gruppennamen in „%@“ geändert</string>
+	<key>%@ changed the group name to “%@”</key>
+	<string>%1$@ hat den Gruppennamen in „%2$@“ geändert</string>
+	<key>Someone</key>
+	<string>Jemand</string>
+	<key>You joined</key>
+	<string>Du bist beigetreten</string>
+	<key>%@ joined</key>
+	<string>%@ ist beigetreten</string>
+	<key>You added %@</key>
+	<string>Du hast %@ hinzugefügt</string>
+	<key>%@ added %@</key>
+	<string>%1$@ hat %2$@ hinzugefügt</string>
+	<key>You left</key>
+	<string>Du hast die Gruppe verlassen</string>
+	<key>%@ left</key>
+	<string>%@ hat die Gruppe verlassen</string>
+	<key>You removed %@</key>
+	<string>Du hast %@ entfernt</string>
+	<key>%@ removed you</key>
+	<string>%@ hat dich entfernt</string>
+	<key>%@ removed %@</key>
+	<string>%1$@ hat %2$@ entfernt</string>
 </dict>
 </plist>

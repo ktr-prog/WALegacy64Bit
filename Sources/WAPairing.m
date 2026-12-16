@@ -1200,7 +1200,8 @@ static void ProbeRelays(NSArray *eps) {
   if ([tag isEqualToString:@"receipt"]) [self handleReceipt:node];
   if ([tag isEqualToString:@"call"]) [self handleCall:node];
   if ([tag isEqualToString:@"notification"] && [Attr(node, @"type") isEqualToString:@"w:gp2"] && [Attr(node, @"from") rangeOfString:@"@g.us"].location != NSNotFound) { [sDevCache removeObjectForKey:[@"g:" stringByAppendingString:Attr(node, @"from")]]; [_groupParts removeObjectForKey:Attr(node, @"from")];   // the next message asks for the members again
-    if (WAOnceEvery([@"wa_t_g_" stringByAppendingString:Attr(node, @"from")], 120)) [self fetchGroupInfo:Attr(node, @"from") for:nil]; }   // a burst of group changes: one refresh
+    if (WAOnceEvery([@"wa_t_g_" stringByAppendingString:Attr(node, @"from")], 120)) [self fetchGroupInfo:Attr(node, @"from") for:nil];   // a burst of group changes: one refresh
+    [self groupNotice:node]; }
   if ([tag isEqualToString:@"notification"] && [Attr(node, @"type") isEqualToString:@"devices"]) { [sDevCache removeObjectForKey:[@"u:" stringByAppendingString:UserOf(Attr(node, @"from"))]]; [sDevCache removeObjectForKey:[@"u:" stringByAppendingString:UserOf(Attr(node, @"from") ? Attr(node, @"from") : @"")]]; }   // someone linked / removed a device
   if ([tag isEqualToString:@"receipt"] || [tag isEqualToString:@"notification"] || [tag isEqualToString:@"call"]) {
     LiveLog([NSString stringWithFormat:@"%@ %@", tag, Attr(node, @"type") ? Attr(node, @"type") : @""]);
@@ -1213,6 +1214,52 @@ static void ProbeRelays(NSArray *eps) {
     return;
   }
   if ([tag isEqualToString:@"ib"]) { NSArray *cs = [WABinary children:node tag:nil]; NSDictionary *c = [cs count] ? [cs objectAtIndex:0] : nil; if (c) { LiveLog([NSString stringWithFormat:@"ib/%@", [c objectForKey:@"tag"]]); if ([[c objectForKey:@"tag"] isEqualToString:@"offline"]) _offlineDone = YES; if ([[c objectForKey:@"tag"] isEqualToString:@"offline_preview"]) { _offlineSeen = 0; [self sendOfflineBatch]; } } }
+}
+
+// Group changes as grey notes in the chat, like WhatsApp: "Max joined", "Anna added Max", "Max left", "Anna removed Max",
+// "Anna changed the group name to …" (the children of a w:gp2 notification, as whatsmeow / Baileys read them).
+- (void)groupNotice:(NSDictionary *)node {
+  NSString *gid = Attr(node, @"from"), *nid = Attr(node, @"id"), *me = UserOf(_jid);
+  NSString *auth = Attr(node, @"participant"), *authPn = Attr(node, @"participant_pn");
+  BOOL authMe = [auth length] && ([UserOf(auth) isEqualToString:me] || [UserOf(authPn) isEqualToString:me]);
+  NSString *authName = [auth length] ? (authMe ? WAT(@"You") : PartName(auth, authPn)) : nil;
+  double ts = [Attr(node, @"t") doubleValue];
+  NSDate *when = ts > 1000000000 ? [NSDate dateWithTimeIntervalSince1970:ts] : [NSDate date];
+  NSMutableArray *lines = [NSMutableArray array];
+  for (NSDictionary *ch in [WABinary children:node tag:nil]) {
+    NSString *t = [ch objectForKey:@"tag"];
+    if ([t isEqualToString:@"subject"]) {
+      NSString *sj = Attr(ch, @"subject"); if (![sj length]) continue;
+      [lines addObject:authMe ? [NSString stringWithFormat:WAT(@"You changed the group name to \u201C%@\u201D"), sj]
+                              : [NSString stringWithFormat:WAT(@"%@ changed the group name to \u201C%@\u201D"), authName ? authName : WAT(@"Someone"), sj]];
+      continue;
+    }
+    if (![t isEqualToString:@"add"] && ![t isEqualToString:@"remove"] && ![t isEqualToString:@"leave"]) continue;
+    for (NSDictionary *p in [WABinary children:ch tag:@"participant"]) {
+      NSString *pj = Attr(p, @"jid"), *ppn = Attr(p, @"phone_number"); if (![pj length]) continue;
+      BOOL pMe = [UserOf(pj) isEqualToString:me] || [UserOf(ppn) isEqualToString:me];
+      NSString *pn = pMe ? WAT(@"You") : PartName(pj, ppn);
+      BOOL self_ = !auth || [UserOf(auth) isEqualToString:UserOf(pj)] || ([authPn length] && [UserOf(authPn) isEqualToString:UserOf(ppn)]);
+      NSString *line;
+      if ([t isEqualToString:@"add"]) line = self_ ? (pMe ? WAT(@"You joined") : [NSString stringWithFormat:WAT(@"%@ joined"), pn])
+                                                  : (authMe ? [NSString stringWithFormat:WAT(@"You added %@"), pn] : [NSString stringWithFormat:WAT(@"%@ added %@"), authName, pn]);
+      else if ([t isEqualToString:@"leave"] || self_) line = pMe ? WAT(@"You left") : [NSString stringWithFormat:WAT(@"%@ left"), pn];
+      else line = authMe ? [NSString stringWithFormat:WAT(@"You removed %@"), pn] : (pMe ? [NSString stringWithFormat:WAT(@"%@ removed you"), authName] : [NSString stringWithFormat:WAT(@"%@ removed %@"), authName, pn]);
+      [lines addObject:line];
+    }
+  }
+  if (![lines count]) return;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    WAChat *c = [[WAStore shared] chatForGroupJid:gid create:NO]; if (!c) return;
+    NSUInteger k = 0;
+    for (NSString *ln in lines) {
+      NSString *sid = [nid length] ? [NSString stringWithFormat:@"gp2-%@-%lu", nid, (unsigned long)k++] : nil;
+      BOOL had = NO; if (sid) for (WAMessage *o in c.messages) if ([o.msgId isEqualToString:sid]) { had = YES; break; }   // the same notice again (offline replay)
+      if (had) continue;
+      WAMessage *sm = [WAMessage system:ln]; sm.date = when; if (sid) sm.msgId = sid;
+      [[WAStore shared] addMessage:sm toChat:c];
+    }
+  });
 }
 
 // Text of a decoded WAProto Message (nil = nothing to show: protocol / reaction / key distribution).
@@ -1519,6 +1566,13 @@ static NSDictionary *ParseMedia(NSData *m, int depth) {
     WAChat *c = chatBlk();
     NSString *k = [media objectForKey:@"kind"];
     BOOL isImg = [k isEqualToString:@"image"], isVid = [k isEqualToString:@"video"], isAud = [k isEqualToString:@"audio"];
+    if (c && [stampId length] && ![text hasPrefix:@"\u26a0"]) {     // delivered again (offline replay, reconnect, a second address): nothing new, no notification
+      NSUInteger n = [c.messages count], i, stop = n > 600 ? n - 600 : 0; BOOL dupe = NO;
+      for (i = n; i > stop && !dupe; i--) { WAMessage *o = [c.messages objectAtIndex:i - 1]; if (![o.msgId isEqualToString:stampId]) continue;
+        if (o.kind == WAKindText && [o.text hasPrefix:@"\u26a0"]) { [c.messages removeObjectAtIndex:i - 1]; break; }   // the resent message replaces the "could not decrypt" note
+        dupe = YES; }
+      if (dupe) { LiveLog([NSString stringWithFormat:@"message %@ arrived again: ignored", stampId]); return; }
+    }
     WAMessage *m;
     if ([k isEqualToString:@"location"]) m = [WAMessage location:[[media objectForKey:@"lat"] doubleValue] lon:[[media objectForKey:@"lon"] doubleValue] outgoing:mine];
     else if ([k isEqualToString:@"poll"]) { m = [WAMessage pollQuestion:[media objectForKey:@"name"] options:[media objectForKey:@"options"] secret:[media objectForKey:@"secret"] outgoing:mine]; if ([curAddr length]) m.pollCreator = curAddr; }
@@ -1533,6 +1587,7 @@ static NSDictionary *ParseMedia(NSData *m, int depth) {
       UIImage *th = [[media objectForKey:@"thumb"] length] ? [UIImage imageWithData:[media objectForKey:@"thumb"]] : nil;
       if ([[media objectForKey:@"sticker"] boolValue]) { m.sticker = YES; UIGraphicsBeginImageContextWithOptions(CGSizeMake(110, 110), NO, 1); th = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext(); }
       m.image = th ? th : [WAUI mediaPlaceholderSize:PlaceholderSize(media)];
+      if (isVid) m.pendingDl = media;                                              // known as a video right away (notification, list: "Video", not "Photo")
     } else if (isAud) {
       m.kind = WAKindAudio; m.text = nil; m.mediaTag = 0; m.duration = [[media objectForKey:@"seconds"] doubleValue];
     } else if ([k length]) m.mediaTag = 0;
@@ -3311,7 +3366,8 @@ static NSData *MsgConversation(NSString *text) { PBW *m = [PBW new]; [m bytes:1 
   NSDictionary *lst = [WABinary child:node tag:@"list"];
   for (NSDictionary *it in [WABinary children:lst tag:@"item"]) if (Attr(it, @"id")) [ids addObject:Attr(it, @"id")];
   { NSString *par = Attr(node, @"participant"); if ([par length]) { NSString *ph = ResolvePhone(par, Attr(node, @"participant_pn")); BOOL rd = st == WAMsgRead; if ([ph length]) { NSArray *cp = [NSArray arrayWithArray:ids]; dispatch_async(dispatch_get_main_queue(), ^{ for (NSString *i in cp) [[WAStore shared] noteReceiptFor:i phone:ph read:rd]; }); } } }
-  for (NSString *i in ids) { [self markState:st forId:i]; [_jobs removeObjectForKey:i]; [[_sent objectForKey:i] setObject:[NSNumber numberWithBool:YES] forKey:@"recv"]; }
+  BOOL perMember = [Attr(node, @"participant") length] && [Attr(node, @"from") hasSuffix:@"@g.us"];   // group: the ticks follow ALL members (noteReceiptFor)
+  for (NSString *i in ids) { if (!perMember) [self markState:st forId:i]; [_jobs removeObjectForKey:i]; [[_sent objectForKey:i] setObject:[NSNumber numberWithBool:YES] forKey:@"recv"]; }
   if ([ids count]) LiveLog([NSString stringWithFormat:@"receipt %@ for %lu messages", type ? type : @"delivery", (unsigned long)[ids count]]);
 }
 

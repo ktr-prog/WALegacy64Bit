@@ -33,6 +33,8 @@
 - (UIView *)viewForZoomingInScrollView:(UIScrollView *)sv { return _iv; }
 - (void)close { [self dismissViewControllerAnimated:YES completion:nil]; }
 - (BOOL)prefersStatusBarHidden { return YES; }
+- (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [[UIApplication sharedApplication] setStatusBarHidden:YES withAnimation:UIStatusBarAnimationFade]; }   // full screen: no clock/battery bar (the app manages the status bar itself)
+- (void)viewWillDisappear:(BOOL)animated { [super viewWillDisappear:animated]; [[UIApplication sharedApplication] setStatusBarHidden:NO withAnimation:UIStatusBarAnimationFade]; }
 @end
 
 #pragma mark - Contact info
@@ -661,7 +663,11 @@ static NSString *StatusAgo(NSDate *d);
   [[WAStatusStore shared] purgeExpired];
   NSMutableArray *a = [NSMutableArray array], *b = [NSMutableArray array];
   NSMutableDictionary *by = [NSMutableDictionary dictionary];
+  NSMutableSet *seen = [NSMutableSet set];                      // across ALL rows: the same status saved twice (other id / other name) shows once
   for (WAStatus *s in [WAStatusStore shared].items) {          // items are newest first
+    NSString *fk = [NSString stringWithFormat:@"%@|%.0f|%@|%@", s.mine ? @"me" : @"o", [s.date timeIntervalSince1970], [s.caption length] ? s.caption : @"", WAImagePrint(s.image)];
+    if (([s.sid length] && [seen containsObject:s.sid]) || [seen containsObject:fk]) continue;
+    if ([s.sid length]) [seen addObject:s.sid]; [seen addObject:fk];
     if (s.mine) { [a insertObject:s atIndex:0]; continue; }     // mine: oldest first for playback
     if ([s.name hasPrefix:@"+"]) {                              // saved under a raw LID number: show the real name now that we may know it
       NSString *d = [s.name substringFromIndex:1], *real = [[WASignal shared] userForLid:d]; if ([real length]) d = real;
@@ -1062,13 +1068,24 @@ static const NSTimeInterval kStoryDuration = 5.0;
   self.view.backgroundColor = [UIColor blackColor];
   _stage = [[UIView alloc] initWithFrame:self.view.bounds]; _stage.autoresizingMask = full; _stage.clipsToBounds = YES;
   [self.view addSubview:_stage];
+  // soft dark shades at the top and bottom: bars, name, buttons and caption stay readable on a white picture (as in WhatsApp)
+  { UIView *tg = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width, 120)]; tg.autoresizingMask = UIViewAutoresizingFlexibleWidth; tg.userInteractionEnabled = NO;
+    CAGradientLayer *gl = [CAGradientLayer layer]; gl.frame = CGRectMake(0, 0, 2000, 120);
+    gl.colors = [NSArray arrayWithObjects:(id)[UIColor colorWithWhite:0 alpha:0.55f].CGColor, (id)[UIColor colorWithWhite:0 alpha:0.25f].CGColor, (id)[UIColor colorWithWhite:0 alpha:0].CGColor, nil];
+    [tg.layer addSublayer:gl]; [self.view addSubview:tg];
+    UIView *bg = [[UIView alloc] initWithFrame:CGRectMake(0, self.view.bounds.size.height - 170, self.view.bounds.size.width, 170)];
+    bg.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleTopMargin; bg.userInteractionEnabled = NO;
+    CAGradientLayer *bl = [CAGradientLayer layer]; bl.frame = CGRectMake(0, 0, 2000, 170);
+    bl.colors = [NSArray arrayWithObjects:(id)[UIColor colorWithWhite:0 alpha:0].CGColor, (id)[UIColor colorWithWhite:0 alpha:0.5f].CGColor, nil];
+    [bg.layer addSublayer:bl]; [self.view addSubview:bg]; }
   _bars = [[UIView alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width, 40)];
   _bars.autoresizingMask = UIViewAutoresizingFlexibleWidth; _bars.userInteractionEnabled = NO;
   [self.view addSubview:_bars];
   _name = [[UILabel alloc] initWithFrame:CGRectMake(14, 18, self.view.bounds.size.width - 70, 24)];
   _name.autoresizingMask = UIViewAutoresizingFlexibleWidth; _name.backgroundColor = [UIColor clearColor];
   _name.textColor = [UIColor whiteColor]; _name.font = [UIFont boldSystemFontOfSize:15];
-  _name.shadowColor = [UIColor blackColor]; _name.shadowOffset = CGSizeMake(0, 1);
+  _name.layer.shadowColor = [UIColor blackColor].CGColor; _name.layer.shadowOpacity = 0.6f; _name.layer.shadowRadius = 3; _name.layer.shadowOffset = CGSizeZero;
+  _bars.layer.shadowColor = [UIColor blackColor].CGColor; _bars.layer.shadowOpacity = 0.45f; _bars.layer.shadowRadius = 2; _bars.layer.shadowOffset = CGSizeZero;
   [self.view addSubview:_name];
   _caption = [[UILabel alloc] initWithFrame:CGRectZero]; _caption.numberOfLines = 0;
   _caption.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleTopMargin;
@@ -1079,12 +1096,13 @@ static const NSTimeInterval kStoryDuration = 5.0;
   _close.frame = CGRectMake(self.view.bounds.size.width - 50, 10, 44, 44); _close.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
   [_close setTitle:@"\u2715" forState:UIControlStateNormal]; _close.titleLabel.font = [UIFont boldSystemFontOfSize:20];
   [_close addTarget:self action:@selector(finish) forControlEvents:UIControlEventTouchUpInside];
+  _close.layer.shadowColor = [UIColor blackColor].CGColor; _close.layer.shadowOpacity = 0.6f; _close.layer.shadowRadius = 3; _close.layer.shadowOffset = CGSizeZero;
   [self.view addSubview:_close];
   _trash = [UIButton buttonWithType:UIButtonTypeCustom];
   _trash.frame = CGRectMake(self.view.bounds.size.width - 100, 10, 44, 44); _trash.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
   [_trash setImage:[WAUI trashIcon:24 color:[UIColor whiteColor]] forState:UIControlStateNormal];
   [_trash addTarget:self action:@selector(askDelete) forControlEvents:UIControlEventTouchUpInside];
-  _trash.hidden = YES;
+  _trash.hidden = YES; _trash.layer.shadowColor = [UIColor blackColor].CGColor; _trash.layer.shadowOpacity = 0.6f; _trash.layer.shadowRadius = 3; _trash.layer.shadowOffset = CGSizeZero;
   [self.view addSubview:_trash];
   UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(tapped:)];
   [_stage addGestureRecognizer:tap];
@@ -1167,9 +1185,9 @@ static const NSTimeInterval kStoryDuration = 5.0;
   CGFloat bw = (W - 2 * m - gap * (n - 1)) / (n ? n : 1), y = 8;
   for (NSUInteger i = 0; i < n; i++) {
     UIView *track = [[UIView alloc] initWithFrame:CGRectMake(m + i * (bw + gap), y, bw, 3)];
-    track.backgroundColor = [UIColor colorWithWhite:1 alpha:0.35]; track.layer.cornerRadius = 1.5; track.clipsToBounds = YES;
+    track.layer.backgroundColor = [UIColor colorWithWhite:1 alpha:0.45f].CGColor; track.layer.cornerRadius = 1.5; track.clipsToBounds = YES;   // layer colours: the dark theme leaves them alone
     track.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    UIView *fill = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, 3)]; fill.backgroundColor = [UIColor whiteColor];
+    UIView *fill = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 0, 3)]; fill.layer.backgroundColor = [UIColor whiteColor].CGColor;
     [track addSubview:fill]; [_bars addSubview:track]; [_fills addObject:fill];
   }
 }
@@ -1191,7 +1209,8 @@ static const NSTimeInterval kStoryDuration = 5.0;
 - (void)layoutCaption {
   CGFloat W = self.view.bounds.size.width, H = self.view.bounds.size.height;
   if (![_caption.text length]) { _caption.frame = CGRectMake(0, H, W, 0); return; }
-  CGSize sz = [_caption.text sizeWithFont:_caption.font constrainedToSize:CGSizeMake(W - 32, 200)];
+  CGSize sz = [_caption.attributedText length] ? [_caption.attributedText boundingRectWithSize:CGSizeMake(W - 32, 200) options:NSStringDrawingUsesLineFragmentOrigin context:nil].size : [_caption.text sizeWithFont:_caption.font constrainedToSize:CGSizeMake(W - 32, 200)];
+  sz.height = ceilf(sz.height);
   CGFloat sbi = 0; if (@available(iOS 11.0, *)) sbi = _kb > 0 ? 0 : self.view.safeAreaInsets.bottom;
   CGFloat h = sz.height + 24, rb = _rbar.hidden ? sbi : 52 + _kb + sbi; _caption.frame = CGRectMake(0, H - h - rb, W, h);
 }
@@ -1227,6 +1246,7 @@ static const NSTimeInterval kStoryDuration = 5.0;
   _idx = i;
   WAStatus *s = [_items objectAtIndex:i]; s.viewed = YES;
   _name.text = [NSString stringWithFormat:@"%@  \u2022  %@", s.mine ? WAT(@"Il tuo status") : [WAContacts decorate:s.name], [self ago:s.date]];
+  { NSAttributedString *na = [WAUI emojiAttributed:_name.text font:_name.font color:[UIColor whiteColor]]; if (na) _name.attributedText = na; }   // new emoji in the name: pictures, not "?"
   _caption.text = s.caption;
   if ([s.caption length]) {                                                         // links underlined, as in the chat
     NSMutableAttributedString *ca = [[NSMutableAttributedString alloc] initWithString:s.caption attributes:[NSDictionary dictionaryWithObjectsAndKeys:_caption.font, NSFontAttributeName, [UIColor whiteColor], NSForegroundColorAttributeName, nil]];
@@ -1236,6 +1256,8 @@ static const NSTimeInterval kStoryDuration = 5.0;
       [ca addAttribute:NSUnderlineStyleAttributeName value:[NSNumber numberWithInt:NSUnderlineStyleSingle] range:r.range];
       [ca addAttribute:NSFontAttributeName value:[UIFont systemFontOfSize:16 weight:UIFontWeightSemibold] range:r.range];
     }
+    NSAttributedString *ea = [WAUI emojiAttributed:s.caption font:_caption.font color:[UIColor whiteColor]];   // emoji iOS 12 lacks: pictures instead of "?"
+    if (ea) { ca = [ea mutableCopy]; [ca addAttribute:NSParagraphStyleAttributeName value:ps range:NSMakeRange(0, [ca length])]; }
     _caption.attributedText = ca;
   }
   [self layoutCaption];

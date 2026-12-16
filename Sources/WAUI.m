@@ -909,7 +909,8 @@ static NSDictionary *WAEmojiNames(void);
         CGFloat h = [kw floatValue]; if (h < font.pointSize) h = font.pointSize * 1.2f;
         ta.bounds = CGRectMake(0, roundf((font.ascender + font.descender - h) / 2), h, h);
         NSMutableAttributedString *one = [[NSAttributedString attributedStringWithAttachment:ta] mutableCopy];
-        [one addAttribute:@"WAEmojiSrc" value:cl range:NSMakeRange(0, [one length])];     // the real emoji, to get the text back (input field)
+        [one addAttribute:@"WAEmojiSrc" value:cl range:NSMakeRange(0, [one length])];
+        [one addAttributes:at range:NSMakeRange(0, [one length])];                // the text's font on the picture too (else the field falls back to 12 pt)     // the real emoji, to get the text back (input field)
         [out appendAttributedString:one];
       } else { WAFetchTwemoji(cl); [out appendAttributedString:[[NSAttributedString alloc] initWithString:@"\u25CC" attributes:at]]; }
       replaced = YES; (void)WAEmojiNames();                                    // have the names ready for notifications

@@ -70,14 +70,15 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   _name.numberOfLines = 1; _preview.numberOfLines = 2;
   UIImage *pi = nil;
   if (last) switch (last.kind) {
-    case WAKindImage: pi = last.videoPath ? [WAIcons videoIcon] : [WAIcons cameraIcon]; break;
+    case WAKindImage: pi = [last isVideo] ? [WAIcons videoIcon] : [WAIcons cameraIcon]; break;
     case WAKindText: if (last.mediaTag > 0) pi = last.mediaTag == 1 ? [WAIcons cameraIcon] : (last.mediaTag == 2 ? [WAIcons videoIcon] : (last.mediaTag == 3 ? [WAIcons micIcon] : [WAIcons pinIcon])); break;
     case WAKindAudio: pi = [WAIcons micIcon]; break;
     case WAKindLocation: pi = [WAIcons pinIcon]; break;
     default: break;
   }
+  if ([ch showsReaction]) pi = nil;                                                // "X reacted …": no photo/mic icon, no ticks
   _pvIcon.image = pi; _pvIcon.hidden = (pi == nil);
-  BOOL showTick = (last && last.outgoing && last.kind != WAKindSystem);
+  BOOL showTick = (last && last.outgoing && last.kind != WAKindSystem && ![ch showsReaction]);
   _tick.hidden = YES;
   if (showTick) _tick.image = [WAUI ticksForState:last.state];
   // ticks and the media icon go inside the preview text: a second line starts at the left edge, like any two-line preview
@@ -1174,7 +1175,7 @@ static UIView *BubbleHeader(WAMessage *m, CGFloat width) {
   CGFloat h = 112;
   UIView *v = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, h)];
   v.autoresizingMask = UIViewAutoresizingFlexibleWidth; v.backgroundColor = [UIColor blackColor];
-  NSString *t = m.text; if (![t length]) t = m.kind == WAKindImage ? ([m.videoPath length] ? WAT(@"Video") : WAT(@"Foto")) : (m.kind == WAKindAudio ? WAT(@"Messaggio vocale") : WAT(@"Messaggio"));
+  NSString *t = m.text; if (![t length]) t = m.kind == WAKindImage ? ([m isVideo] ? WAT(@"Video") : WAT(@"Foto")) : (m.kind == WAKindAudio ? WAT(@"Messaggio vocale") : WAT(@"Messaggio"));
   UIFont *f = [UIFont systemFontOfSize:16];
   CGFloat maxW = MIN(width - 90, 300);
   NSAttributedString *at = [WAUI emojiAttributed:t font:f color:[UIColor whiteColor]];
@@ -1237,14 +1238,7 @@ static UIImage *AvatarWithBadge(UIImage *av, NSString *emoji) {
   UIContextualAction *a = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive title:WAT(@"Remove") handler:^(UIContextualAction *x, UIView *src, void (^done)(BOOL)) { [ws removeMineNow]; done(YES); }];
   return [UISwipeActionsConfiguration configurationWithActions:[NSArray arrayWithObject:a]];
 }
-- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
-  [t deselectRowAtIndexPath:ip animated:YES];
-  if (![self tableView:t canEditRowAtIndexPath:ip]) return;
-  UIAlertController *a = [UIAlertController alertControllerWithTitle:nil message:nil preferredStyle:UIAlertControllerStyleActionSheet];
-  [a addAction:[UIAlertAction actionWithTitle:WAT(@"Remove reaction") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *x) { [self removeMineNow]; }]];
-  [a addAction:[UIAlertAction actionWithTitle:WAT(@"Cancel") style:UIAlertActionStyleCancel handler:nil]];
-  [self presentViewController:a animated:YES completion:nil];
-}
+- (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip { [t deselectRowAtIndexPath:ip animated:YES]; }   // removing: only swipe + button
 - (void)removeMineNow { if (!self.removeMine) return; self.removeMine(); [self.tableView reloadData]; if (![_m.reactions count]) [self done]; }
 - (void)tableView:(UITableView *)t commitEditingStyle:(UITableViewCellEditingStyle)st forRowAtIndexPath:(NSIndexPath *)ip {
   if (st != UITableViewCellEditingStyleDelete || !self.removeMine) return;
@@ -1262,9 +1256,9 @@ static UIImage *AvatarWithBadge(UIImage *av, NSString *emoji) {
   UIImage *ph = me ? [WASettings profilePhoto] : [WAStore personPhotoForPhone:[r objectForKey:@"phone"]];
   c.imageView.image = AvatarWithBadge(ph ? ph : [WAUI avatarForName:who size:48], [r objectForKey:@"emoji"]);
   c.textLabel.text = me ? WAT(@"Tu") : [WAContacts decorate:who];
-  c.detailTextLabel.text = me ? WAT(@"Tap or swipe left to remove") : WAT(@"Reazione");
+  c.detailTextLabel.text = me ? WAT(@"Swipe left to remove") : WAT(@"Reazione");
   c.textLabel.textColor = [UIColor whiteColor]; c.detailTextLabel.textColor = WASecondaryText(); c.backgroundColor = [UIColor blackColor];
-  c.accessoryView = nil; c.selectionStyle = me ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
+  c.accessoryView = nil; c.selectionStyle = UITableViewCellSelectionStyleNone;
   return c;
 }
 @end

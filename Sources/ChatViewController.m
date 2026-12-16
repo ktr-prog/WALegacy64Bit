@@ -113,10 +113,11 @@ static NSURL *WithScheme(NSURL *u, NSString *http, NSString *https) {
 }
 @end
 
+static NSString *WAVideoPreset(AVAsset *av);
 static const CGFloat kBarH = 50;            // the floating input row, one line (it grows up to 5 lines)
 
 // The message field: a text view (Return makes a new line, as in Messages) with a placeholder.
-@interface WAGrowingField : UITextView { UILabel *_ph; }
+@interface WAGrowingField : UITextView { UILabel *_ph; UIFont *_baseFont; UIColor *_baseColor; }
 @property (nonatomic, copy) NSString *placeholder;
 - (NSString *)plainText;
 - (void)renderNewEmoji;
@@ -132,8 +133,15 @@ static const CGFloat kBarH = 50;            // the floating input row, one line 
   return self;
 }
 - (void)setPlaceholder:(NSString *)p { _placeholder = [p copy]; _ph.text = p; [self setNeedsLayout]; }
-- (void)setText:(NSString *)t { [super setText:t]; [self refreshPlaceholder]; }
-- (void)setFont:(UIFont *)f { [super setFont:f]; _ph.font = f; [self setNeedsLayout]; }
+- (void)setText:(NSString *)t {
+  [super setText:t];
+  if (_baseFont) { [super setFont:_baseFont]; if (_baseColor) [super setTextColor:_baseColor];      // after emoji pictures: plain text in the normal size again
+    self.typingAttributes = [NSDictionary dictionaryWithObjectsAndKeys:_baseFont, NSFontAttributeName, (_baseColor ? _baseColor : [UIColor whiteColor]), NSForegroundColorAttributeName, nil]; }
+  [self refreshPlaceholder];
+}
+- (UIFont *)font { return _baseFont ? _baseFont : [super font]; }
+- (void)setFont:(UIFont *)f { [super setFont:f]; if (f) _baseFont = f; _ph.font = f; [self setNeedsLayout]; }
+- (void)setTextColor:(UIColor *)c { [super setTextColor:c]; if (c) _baseColor = c; }
 - (void)refreshPlaceholder { _ph.hidden = [self.text length] > 0; }
 // The text with the emoji iOS 12 cannot draw shown as pictures inside the field; plainText gives the real text back.
 - (NSString *)plainText { NSString *p = [WAUI plainFromEmojiAttributed:self.attributedText]; return p ? p : self.text; }
@@ -142,7 +150,8 @@ static const CGFloat kBarH = 50;            // the floating input row, one line 
   NSString *plain = [self plainText]; NSUInteger i, n = [plain length]; BOOL any = NO;
   for (i = 0; i < n; i++) { unichar ch = [plain characterAtIndex:i]; if (ch >= 0xD83C && ch <= 0xD83E) { any = YES; break; } }
   if (!any) return;
-  UIFont *f = self.font ? self.font : [UIFont systemFontOfSize:17]; UIColor *col = self.textColor ? self.textColor : [UIColor whiteColor];
+  // the field's own font, never self.font: with a picture first that reads back as the attachment's 12 pt default (text shrank)
+  UIFont *f = _baseFont ? _baseFont : [UIFont systemFontOfSize:17]; UIColor *col = _baseColor ? _baseColor : [UIColor whiteColor];
   NSAttributedString *a = [WAUI emojiAttributed:plain font:f color:col];
   if (!a || [a isEqualToAttributedString:self.attributedText]) return;
   NSRange sel = self.selectedRange; NSUInteger len = [self.attributedText length];
@@ -154,7 +163,7 @@ static const CGFloat kBarH = 50;            // the floating input row, one line 
 }
 - (void)layoutSubviews {
   [super layoutSubviews];
-  _ph.frame = CGRectMake(self.textContainerInset.left + self.textContainer.lineFragmentPadding, self.textContainerInset.top, self.bounds.size.width - 10, ceilf(self.font.lineHeight));
+  _ph.frame = CGRectMake(self.textContainerInset.left + self.textContainer.lineFragmentPadding, self.textContainerInset.top, self.bounds.size.width - 10, ceilf((_baseFont ? _baseFont : self.font).lineHeight));
 }
 - (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; }
 @end
@@ -497,7 +506,7 @@ static BOOL SameRun(WAMessage *a, WAMessage *b) {
   else if (n > _winLastN && _winLastN) _winLimit += n - _winLastN;      // new messages must not push older ones out of the window
   _winLastN = n;
   if (n > _winLimit) { msgs = [msgs subarrayWithRange:NSMakeRange(n - _winLimit, _winLimit)]; n = _winLimit; }
-  NSMutableSet *used = [NSMutableSet set], *seenIds = [NSMutableSet set];
+  NSMutableSet *used = [NSMutableSet set], *seenIds = [NSMutableSet set]; NSMutableArray *mkSeen = [NSMutableArray array];
   { // a quote that only came with a number (or nothing): name it after the quoted message when that one is here
     NSMutableDictionary *byId = [NSMutableDictionary dictionary];
     for (WAMessage *x in _chat.messages) if ([x.msgId length]) [byId setObject:x forKey:x.msgId];
@@ -520,6 +529,10 @@ static BOOL SameRun(WAMessage *a, WAMessage *b) {
       if ([seenIds containsObject:m.msgId]) { i++; continue; }
       [seenIds addObject:m.msgId];
     }
+    { NSDictionary *od = m.pendingDl ? m.pendingDl : m.dlKeep; NSData *mk = [od objectForKey:@"mediaKey"];   // the same photo saved twice under two ids (older builds): once
+      if ([mk length] && !m.sticker && m.date) {                                  // stickers / a photo forwarded again later reuse the key: only a copy within 2 min counts
+        BOOL twin = NO; for (NSArray *pr in mkSeen) if ([[pr objectAtIndex:0] isEqual:mk] && fabs([[pr objectAtIndex:1] timeIntervalSinceDate:m.date]) < 120) { twin = YES; break; }
+        if (twin) { i++; continue; } [mkSeen addObject:[NSArray arrayWithObjects:mk, m.date, nil]]; } }
     NSDate *d = m.date ? m.date : [NSDate date];
     if (!prev || !SameDay(prev, d)) [a addObject:[WAMessage dateSeparator:d]];
     if (!m.outgoing && !m.senderPhone && !_chat.isGroup && [_chat.phone length] && m.kind == WAKindAudio) m.senderPhone = _chat.phone;   // thumbnail of the voice note
@@ -914,7 +927,16 @@ static UIImage *SearchGlyph(void) {
   NSArray *vis = [_table indexPathsForVisibleRows];
   if ([vis count]) { CGPoint o = _table.contentOffset; [_table reloadRowsAtIndexPaths:vis withRowAnimation:UITableViewRowAnimationNone]; _table.contentOffset = o; }
 }
+// The floating tabs fade out at once when a chat opens and back in after the way back: iOS 12 moves the tab bar into the
+// leaving screen during the slide, which made the capsule jump up for a moment.
+static void WAFadeTabCapsule(UIViewController *vc, BOOL show) {
+  UIView *cap = [vc.tabBarController.tabBar viewWithTag:7320]; if (!cap) return;
+  [cap.layer removeAllAnimations];
+  if (!show) { cap.alpha = 0; return; }
+  [UIView animateWithDuration:0.18 animations:^{ cap.alpha = 1; }];
+}
 - (void)viewWillAppear:(BOOL)animated {
+  WAFadeTabCapsule(self, NO);
   [WAUI setCurrentChat:_chat.chatId];
   static NSString *const kObs = @"inl"; (void)kObs;
   [[NSNotificationCenter defaultCenter] removeObserver:self name:WAInlineVideoChanged object:nil];
@@ -969,6 +991,11 @@ static UIImage *SearchGlyph(void) {
   [super viewWillDisappear:animated];
   UIViewController *nextTop = self.navigationController.topViewController;       // the lists draw their own big title: no bar flashing in while swiping back
   if (![nextTop isKindOfClass:[ChatViewController class]] && ![nextTop respondsToSelector:@selector(waHidesNavBar)]) [self.navigationController setNavigationBarHidden:NO animated:animated];
+  if (!nextTop.hidesBottomBarWhenPushed) {                                      // back to a list: the tabs return once the slide is over (not if the swipe is cancelled)
+    UIView *cap = [self.tabBarController.tabBar viewWithTag:7320]; id<UIViewControllerTransitionCoordinator> tc = self.transitionCoordinator;
+    if (tc && cap) [tc animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> ctx) { if (![ctx isCancelled]) [UIView animateWithDuration:0.18 animations:^{ cap.alpha = 1; }]; }];
+    else WAFadeTabCapsule(self, YES);
+  }
   if ([[WAStore shared].openChatId isEqualToString:_chat.chatId]) [WAStore shared].openChatId = nil;
   [_statusTimer invalidate]; _statusTimer = nil;
   [[NSNotificationCenter defaultCenter] removeObserver:self name:WAPresenceChanged object:nil];
@@ -1804,12 +1831,12 @@ static NSString *Snippet(WAMessage *m) {
     next();
     return;
   }
-  // video: compress (medium quality) into Documents, then send
+  // video: convert (960x540) into Documents, then send
   NSURL *src = [[a defaultRepresentation] url];
   AVURLAsset *av = [AVURLAsset URLAssetWithURL:src options:nil];
   NSString *dst = WAPathForFile([NSString stringWithFormat:@"vid_%.0f.mp4", [[NSDate date] timeIntervalSince1970] * 1000]);
   [[NSFileManager defaultManager] removeItemAtPath:dst error:nil];
-  AVAssetExportSession *ex = [[AVAssetExportSession alloc] initWithAsset:av presetName:AVAssetExportPresetMediumQuality];
+  AVAssetExportSession *ex = [[AVAssetExportSession alloc] initWithAsset:av presetName:WAVideoPreset(av)];
   if (!ex) { next(); return; }
   ex.outputURL = [NSURL fileURLWithPath:dst]; ex.outputFileType = AVFileTypeMPEG4; ex.shouldOptimizeForNetworkUse = YES;
   [ex exportAsynchronouslyWithCompletionHandler:^{
@@ -1827,7 +1854,7 @@ static NSString *Snippet(WAMessage *m) {
   p.sourceType = t; p.delegate = self; p.allowsEditing = NO;
   NSArray *types = [UIImagePickerController availableMediaTypesForSourceType:t];     // public.image + public.movie
   if ([types count]) p.mediaTypes = types;
-  p.videoQuality = UIImagePickerControllerQualityTypeMedium;
+  p.videoQuality = UIImagePickerControllerQualityTypeHigh;                         // full quality from the picker; we convert to 960x540 ourselves
   p.videoMaximumDuration = 120;
   if (t == UIImagePickerControllerSourceTypePhotoLibrary && UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad) {
     _pop = [[UIPopoverController alloc] initWithContentViewController:p];
@@ -1898,12 +1925,30 @@ static NSString *Snippet(WAMessage *m) {
   }
 }
 // Copies the picked video into Documents, grabs a poster frame and sends it as a video bubble.
+// Sent videos: 960 x 540 H.264 (WhatsApp's standard quality is about this; "medium" was only ~360p and looked smeared).
+static NSString *WAVideoPreset(AVAsset *av) {
+  NSArray *ok = [AVAssetExportSession exportPresetsCompatibleWithAsset:av];
+  if ([ok containsObject:AVAssetExportPreset960x540]) return AVAssetExportPreset960x540;
+  if ([ok containsObject:AVAssetExportPreset640x480]) return AVAssetExportPreset640x480;
+  return AVAssetExportPresetMediumQuality;
+}
 - (void)sendVideoAtURL:(NSURL *)url {
   if (!url) return;
-  NSString *dst = WAPathForFile([NSString stringWithFormat:@"vid_%.0f.mov", [[NSDate date] timeIntervalSince1970] * 1000]);
+  NSString *dst = WAPathForFile([NSString stringWithFormat:@"vid_%.0f.mp4", [[NSDate date] timeIntervalSince1970] * 1000]);
   [[NSFileManager defaultManager] removeItemAtPath:dst error:nil];
-  if (![[NSFileManager defaultManager] copyItemAtURL:url toURL:[NSURL fileURLWithPath:dst] error:nil]) { [WAUI alert:WAT(@"Impossibile leggere il video.")]; return; }
-  [self sendVideoFileAtPath:dst];
+  AVURLAsset *av = [AVURLAsset URLAssetWithURL:url options:nil];
+  AVAssetExportSession *ex = [[AVAssetExportSession alloc] initWithAsset:av presetName:WAVideoPreset(av)];
+  if (!ex) {                                                                       // cannot convert: send the file as it is
+    NSString *raw = [[dst stringByDeletingPathExtension] stringByAppendingPathExtension:@"mov"];
+    if (![[NSFileManager defaultManager] copyItemAtURL:url toURL:[NSURL fileURLWithPath:raw] error:nil]) { [WAUI alert:WAT(@"Impossibile leggere il video.")]; return; }
+    [self sendVideoFileAtPath:raw]; return;
+  }
+  ex.outputURL = [NSURL fileURLWithPath:dst]; ex.outputFileType = AVFileTypeMPEG4; ex.shouldOptimizeForNetworkUse = YES;
+  [ex exportAsynchronouslyWithCompletionHandler:^{
+    dispatch_async(dispatch_get_main_queue(), ^{
+      if (ex.status == AVAssetExportSessionStatusCompleted) [self sendVideoFileAtPath:dst]; else [WAUI alert:WAT(@"Impossibile preparare uno dei video.")];
+    });
+  }];
 }
 - (void)sendVideoFileAtPath:(NSString *)dst {
   UIImage *poster = nil;
@@ -2567,6 +2612,8 @@ static NSArray *Emojis(void) {
   BOOL adding = (!had || ![had isEqualToString:e]);
   if (adding) [keep addObject:[NSDictionary dictionaryWithObjectsAndKeys:WAT(@"You"), @"who", e, @"emoji", nil]];
   m.reactions = keep;
+  if (adding) { [_chat noteReaction:e by:nil to:m]; [[WAStore shared] scheduleSave]; }
+  else if ([_chat showsReaction] && [_chat.reactPreview rangeOfString:had ? had : @"\uFFFF"].location != NSNotFound) _chat.reactPreview = nil;   // taken back: not in the list any more
   if (![m.msgId length]) [WAPairing appendLog:@"reaction: this message has no ID, cannot send it (local only)"];
   if ([m.msgId length]) {                                                 // tell the other side
     NSString *gj = (_chat.isGroup && [_chat.groupJid length]) ? _chat.groupJid : nil;

@@ -1520,5 +1520,35 @@ By tapping “Accept” you declare that you have read and accepted these terms.
 	<string>🚫 You deleted this message</string>
 	<key>🚫 Questo messaggio è stato eliminato</key>
 	<string>🚫 This message was deleted</string>
+	<key>Swipe left to remove</key>
+	<string>Swipe left to remove</string>
+	<key>You reacted %@ to: “%@”</key>
+	<string>You reacted %1$@ to: “%2$@”</string>
+	<key>%@ reacted %@ to: “%@”</key>
+	<string>%1$@ reacted %2$@ to: “%3$@”</string>
+	<key>You changed the group name to “%@”</key>
+	<string>You changed the group name to “%@”</string>
+	<key>%@ changed the group name to “%@”</key>
+	<string>%1$@ changed the group name to “%2$@”</string>
+	<key>Someone</key>
+	<string>Someone</string>
+	<key>You joined</key>
+	<string>You joined</string>
+	<key>%@ joined</key>
+	<string>%@ joined</string>
+	<key>You added %@</key>
+	<string>You added %@</string>
+	<key>%@ added %@</key>
+	<string>%1$@ added %2$@</string>
+	<key>You left</key>
+	<string>You left</string>
+	<key>%@ left</key>
+	<string>%@ left</string>
+	<key>You removed %@</key>
+	<string>You removed %@</string>
+	<key>%@ removed you</key>
+	<string>%@ removed you</string>
+	<key>%@ removed %@</key>
+	<string>%1$@ removed %2$@</string>
 </dict>
 </plist>

@@ -112,6 +112,8 @@ void WACheckForUpdate(BOOL force) {
   if (!_bar) return;
   if (_bar.superview != self.tabBar) { [self.tabBar addSubview:_bar]; [self updateAvatar]; [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(updateAvatar) name:WAStoreChanged object:nil]; }
   [_bar layoutInTabBar];
+  { UINavigationController *nv = (UINavigationController *)self.selectedViewController;     // safety: tabs visible again on any list screen
+    if ([nv isKindOfClass:[UINavigationController class]] && !nv.topViewController.hidesBottomBarWhenPushed && !nv.transitionCoordinator && _bar.alpha < 1) _bar.alpha = 1; }
 }
 // The "You" tab shows your own picture (or your initials).
 - (void)updateAvatar {

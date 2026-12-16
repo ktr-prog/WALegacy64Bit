@@ -48,6 +48,7 @@ typedef enum { WAMsgSending = 0, WAMsgSent, WAMsgDelivered, WAMsgRead } WAMsgSta
 @property (nonatomic, assign) BOOL mapRequested;          // snapshot already being loaded
 @property (nonatomic, assign) float audioSpeed;           // playback rate: 1, 1.5 or 2 (0 = 1)
 @property (nonatomic, copy) NSString *videoPath;          // WAKindImage with a video: file in Documents (image = poster frame)
+- (BOOL)isVideo;                                            // a video, also before its file has arrived
 @property (nonatomic, copy) NSString *mediaFile;             // photo / voice note file name in Documents (persisted)
 @property (nonatomic, copy) NSString *msgId;                // WhatsApp message id of a sent message (receipts match on it)
 @property (nonatomic, assign) int mediaTag;               // text placeholder for media: 1 photo, 2 video, 3 voice, 4 place (shows a classic icon)
@@ -91,6 +92,8 @@ typedef enum { WAMsgSending = 0, WAMsgSent, WAMsgDelivered, WAMsgRead } WAMsgSta
 @property (nonatomic, assign) BOOL favorite;
 @property (nonatomic, copy) NSString *draft;              // text typed but not sent, kept when the chat is closed             // in the Favourites filter of the chat list
 @property (nonatomic, copy) NSString *reactPreview;    // "You reacted 😂 to: …" while it is the latest thing in the chat
+- (void)noteReaction:(NSString *)emoji by:(NSString *)who to:(WAMessage *)m;   // who nil = me
+- (BOOL)showsReaction;
 @property (nonatomic, strong) NSDate *reactDate;        // when it was pinned (0 = not pinned); pinned chats stay on top
 @property (nonatomic, assign) BOOL muted;
 - (BOOL)isSilenced;                                        // muted, also when muted under another copy of this chat
@@ -217,6 +220,7 @@ typedef void (^WAContactsBlock)(NSArray *contacts);
 @property (nonatomic, copy) NSString *videoPath;           // full path of the video file (video statuses); image = poster frame
 @end
 
+NSString *WAImagePrint(UIImage *im);
 @interface WAStatusStore : NSObject
 @property (nonatomic, strong) NSMutableArray *items;   // newest first, expired items removed
 + (WAStatusStore *)shared;

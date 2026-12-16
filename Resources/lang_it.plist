@@ -208,5 +208,35 @@ Avviane una dai pulsanti telefono o video in alto in una chat.</string>
 	<string>scorri per rispondere ▶</string>
 	<key>tap here for contact info</key>
 	<string>tocca qui per info contatto</string>
+	<key>Swipe left to remove</key>
+	<string>Scorri a sinistra per rimuovere</string>
+	<key>You reacted %@ to: “%@”</key>
+	<string>Hai reagito con %1$@ a: “%2$@”</string>
+	<key>%@ reacted %@ to: “%@”</key>
+	<string>%1$@ ha reagito con %2$@ a: “%3$@”</string>
+	<key>You changed the group name to “%@”</key>
+	<string>Hai cambiato il nome del gruppo in “%@”</string>
+	<key>%@ changed the group name to “%@”</key>
+	<string>%1$@ ha cambiato il nome del gruppo in “%2$@”</string>
+	<key>Someone</key>
+	<string>Qualcuno</string>
+	<key>You joined</key>
+	<string>Sei entrato/a</string>
+	<key>%@ joined</key>
+	<string>%@ è entrato/a</string>
+	<key>You added %@</key>
+	<string>Hai aggiunto %@</string>
+	<key>%@ added %@</key>
+	<string>%1$@ ha aggiunto %2$@</string>
+	<key>You left</key>
+	<string>Sei uscito/a</string>
+	<key>%@ left</key>
+	<string>%@ è uscito/a</string>
+	<key>You removed %@</key>
+	<string>Hai rimosso %@</string>
+	<key>%@ removed you</key>
+	<string>%@ ti ha rimosso</string>
+	<key>%@ removed %@</key>
+	<string>%1$@ ha rimosso %2$@</string>
 </dict>
 </plist>

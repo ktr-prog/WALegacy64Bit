@@ -81,6 +81,9 @@ static NSString *WAOwnName(void) {
   if (!img) img = [WAStore personPhotoForPhone:[WASettings string:@"wa_myphone" def:@""]];
   _photo.image = img ? [WAUI scaled:img max:180] : [WAUI avatarForName:nm size:60];
   _name.text = nm; _phone.text = [about length] ? about : ph;
+  { NSCharacterSet *nd = [[NSCharacterSet decimalDigitCharacterSet] invertedSet];          // the name IS the number (no profile name yet): not twice
+    NSString *a1 = [[nm componentsSeparatedByCharactersInSet:nd] componentsJoinedByString:@""], *a2 = [[_phone.text componentsSeparatedByCharactersInSet:nd] componentsJoinedByString:@""];
+    if ([a1 length] > 5 && [a1 isEqualToString:a2]) _phone.text = nil; }
   [self setNeedsLayout];
 }
 - (void)layoutSubviews {
@@ -89,7 +92,7 @@ static NSString *WAOwnName(void) {
   _card.frame = CGRectMake(16, 6, w - 32, 84);
   _photo.frame = CGRectMake(12, 12, 60, 60);
   _chev.frame = CGRectMake(w - 32 - 14 - 16, 34, 16, 16);
-  _name.frame = CGRectMake(84, 18, w - 32 - 84 - 36, 26); _phone.frame = CGRectMake(84, 45, w - 32 - 84 - 36, 20);
+  _name.frame = CGRectMake(84, [_phone.text length] ? 18 : 29, w - 32 - 84 - 36, 26); _phone.frame = CGRectMake(84, 45, w - 32 - 84 - 36, 20);
 }
 @end
 
@@ -338,7 +341,7 @@ static const int kCustNav[6][3] = {{22, 22, 24}, {109, 132, 162}, {44, 120, 70},
 - (id)init { self = [super initWithStyle:UITableViewStyleGrouped]; if (self) self.title = WAT(@"Chats"); return self; }
 static NSArray *SwitchKeys(void) { return [NSArray arrayWithObjects:@"showPreview", @"inAppSounds", @"autoWifi", @"autoCell", @"optimized", @"keepAlive", nil]; }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return _look ? 1 : 3; }
-- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { static const int n[4] = {3, 3, 2, 5}; return n[[self realSec:s]]; }
+- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { static const int n[4] = {3, 3, 1, 5}; return n[[self realSec:s]]; }   /* "All Media" row removed */
 - (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s { s = [self realSec:s]; return s == 0 ? WAT(@"Notifiche") : (s == 1 ? WAT(@"Cloud e media") : (s == 3 ? WAT(@"Aspetto") : nil)); }
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s { s = [self realSec:s]; return s == 1 ? WAT(@"I download ottimizzati riducono la qualità dei media su reti lente.") : (s == 0 ? WAT(@"Mantiene l\u2019app collegata per ricevere messaggi e chiamate anche con lo schermo spento o dopo aver premuto Home. Usa un po\u2019 pi\u00f9 di batteria.") : nil); }
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
@@ -353,7 +356,7 @@ static NSArray *SwitchKeys(void) { return [NSArray arrayWithObjects:@"showPrevie
     NSInteger tag = sec == 0 ? (ip.row == 2 ? 5 : ip.row) : 2 + ip.row;
     NSArray *titles = [NSArray arrayWithObjects:WAT(@"Mostra anteprima"), WAT(@"Suoni in-app"), WAT(@"Download automatico (Wi-Fi)"), WAT(@"Download automatico (cellulare)"), WAT(@"Download ottimizzati"), WAT(@"Resta attiva in background"), nil];
     c.textLabel.text = [titles objectAtIndex:tag]; c.textLabel.font = [UIFont boldSystemFontOfSize:15];
-    UISwitch *sw = (UISwitch *)c.accessoryView; sw.tag = tag; sw.on = [WASettings flag:[SwitchKeys() objectAtIndex:tag] def:(tag != 3)];
+    UISwitch *sw = (UISwitch *)c.accessoryView; sw.tag = tag; sw.on = [WASettings flag:[SwitchKeys() objectAtIndex:tag] def:(tag != 3 && tag != 4)];   // mobile auto-download and data saving: off until switched on
     return c;
   }
   if (sec == 3) {
@@ -368,8 +371,8 @@ static NSArray *SwitchKeys(void) { return [NSArray arrayWithObjects:@"showPrevie
   UITableViewCell *c = [t dequeueReusableCellWithIdentifier:@"n"];
   if (!c) c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"n"];
   c.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-  c.imageView.image = [WAIcons rowIcon:ip.row == 0 ? 6 : 15];
-  c.textLabel.text = ip.row == 0 ? WAT(@"All Media") : WAT(@"Contatti bloccati");
+  c.imageView.image = [WAIcons rowIcon:15];
+  c.textLabel.text = WAT(@"Contatti bloccati");
   return c;
 }
 - (void)actionSheet:(UIActionSheet *)a clickedButtonAtIndex:(NSInteger)i {
@@ -400,7 +403,7 @@ static NSArray *SwitchKeys(void) { return [NSArray arrayWithObjects:@"showPrevie
     return;
   }
   if (sec != 2) return;
-  UIViewController *v = ip.row == 0 ? (UIViewController *)[[MediaOverviewViewController alloc] init] : (UIViewController *)[[BlockedViewController alloc] init];
+  UIViewController *v = [[BlockedViewController alloc] init];
   [self.navigationController pushViewController:v animated:YES];
 }
 @end

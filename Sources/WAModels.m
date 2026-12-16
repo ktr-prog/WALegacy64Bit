@@ -1,3 +1,4 @@
+#import <objc/runtime.h>
 #import "WAModels.h"
 #import "WAPairing.h"
 #import "WAMedia.h"
@@ -11,6 +12,11 @@
 #import <Security/Security.h>
 
 @implementation WAMessage
+- (BOOL)isVideo {
+  if ([self.videoPath length]) return YES;
+  NSDictionary *d = self.pendingDl ? self.pendingDl : self.dlKeep;
+  return [[d objectForKey:@"kind"] isEqualToString:@"video"];
+}
 @synthesize lazyImagePath;
 static UIImage *LoadPhotoFile(NSString *fp) {
   int px = (int)MIN(1024, 260 * [UIScreen mainScreen].scale);               // as big as a bubble shows it (a photo in the chat is at most ~260 pt)
@@ -123,12 +129,28 @@ static NSString *const kMutedKeys = @"wa_mutedKeys";
 }
 - (WAMessage *)lastMessage { return [self.messages lastObject]; }
 - (NSDate *)lastDate { WAMessage *m = [self lastMessage]; return m ? m.date : [NSDate distantPast]; }
+// "Max reacted 😂 to: “…”" / "You reacted 😂 to: “…”" in the chat list, until something newer arrives.
+- (void)noteReaction:(NSString *)emoji by:(NSString *)who to:(WAMessage *)m {
+  if (![emoji length] || !m) return;
+  NSString *what = [m.text length] ? m.text : (m.kind == WAKindImage ? ([m isVideo] ? WAT(@"Video") : (m.sticker ? WAT(@"Sticker") : WAT(@"Foto"))) : (m.kind == WAKindAudio ? WAT(@"Messaggio vocale") : WAT(@"Messaggio")));
+  what = [[what componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]] componentsJoinedByString:@" "];
+  if ([what length] > 50) { NSRange r = [what rangeOfComposedCharacterSequencesForRange:NSMakeRange(0, 50)]; what = [[what substringToIndex:NSMaxRange(r)] stringByAppendingString:@"\u2026"]; }
+  BOOL mine = !who || [who isEqualToString:WAT(@"You")];
+  self.reactPreview = mine ? [NSString stringWithFormat:WAT(@"You reacted %@ to: \u201C%@\u201D"), emoji, what]
+                           : [NSString stringWithFormat:WAT(@"%@ reacted %@ to: \u201C%@\u201D"), [WAContacts decorate:who], emoji, what];
+  NSDate *now = [NSDate date], *lm = [self lastMessage].date;                       // later than the last message even if the phone's clock is behind the server's
+  self.reactDate = (lm && [lm compare:now] != NSOrderedAscending) ? [lm dateByAddingTimeInterval:1] : now;
+}
+- (BOOL)showsReaction {
+  WAMessage *m = [self lastMessage];
+  return [self.reactPreview length] && self.reactDate && (!m || !m.date || [self.reactDate compare:m.date] == NSOrderedDescending);
+}
 - (NSString *)preview {
   WAMessage *m = [self lastMessage];
   if ([self.reactPreview length] && self.reactDate && (!m || !m.date || [self.reactDate compare:m.date] == NSOrderedDescending)) return self.reactPreview;   // a reaction came after the last message
   if (!m) return @"";
   switch (m.kind) {
-    case WAKindImage: return m.videoPath ? WAT(@"Video") : (m.sticker ? WAT(@"Sticker") : WAT(@"Foto"));
+    case WAKindImage: return [m isVideo] ? WAT(@"Video") : (m.sticker ? WAT(@"Sticker") : WAT(@"Foto"));
     case WAKindLocation: return WAT(@"Location");
     case WAKindPoll: return [WAT(@"Sondaggio: ") stringByAppendingString:m.pollQuestion ? m.pollQuestion : @""];
     case WAKindContact: return [WAT(@"Contatto: ") stringByAppendingString:m.contactName ? m.contactName : @""];
@@ -571,6 +593,13 @@ static NSString *PersonPath(NSString *d) { return [WAPicDir() stringByAppendingP
     if (!m.readBy) m.readBy = [NSMutableArray array];
     if (![m.deliveredTo containsObject:phone]) [m.deliveredTo addObject:phone];
     if (read && ![m.readBy containsObject:phone]) [m.readBy addObject:phone];
+    // like WhatsApp: two grey ticks once EVERY member has it, blue once every member has read it
+    NSUInteger need = 0; for (NSString *mp in c.memberPhones) if ([mp length]) need++;
+    WAMsgState st = WAMsgSent;
+    if (!need) st = read ? WAMsgRead : WAMsgDelivered;                                // members not known yet: as before
+    else if ([m.readBy count] >= need) st = WAMsgRead;
+    else if ([m.deliveredTo count] >= need) st = WAMsgDelivered;
+    if (m.outgoing && (int)st > (int)m.state) [[WAConnection shared] setState:st forMessage:m inChat:c];
     [self scheduleSave];
     return;
   } }
@@ -630,16 +659,10 @@ static NSString *PersonPath(NSString *d) { return [WAPicDir() stringByAppendingP
     for (NSDictionary *r in m.reactions) if (![[r objectForKey:@"who"] isEqualToString:who]) [keep addObject:r];
     if ([emoji length]) [keep addObject:[NSDictionary dictionaryWithObjectsAndKeys:who, @"who", emoji, @"emoji", ([phone length] ? phone : @""), @"phone", nil]];
     m.reactions = keep;
-    if ([emoji length]) {                                                              // the chat list shows it until the next message
-      NSString *what0 = [m.text length] ? m.text : (m.kind == WAKindImage ? ([m.videoPath length] ? WAT(@"Video") : WAT(@"Foto")) : (m.kind == WAKindAudio ? WAT(@"Messaggio vocale") : WAT(@"Messaggio")));
-      if ([what0 length] > 50) what0 = [[what0 substringToIndex:50] stringByAppendingString:@"\u2026"];
-      BOOL mine = [who isEqualToString:WAT(@"You")];
-      c.reactPreview = [NSString stringWithFormat:WAT(@"%@ reacted %@ to: \u201C%@\u201D"), mine ? WAT(@"You") : [WAContacts decorate:who], emoji, what0];
-      c.reactDate = [NSDate date];
-    }
+    if ([emoji length]) [c noteReaction:emoji by:who to:m];                           // the chat list shows it until the next message
     // someone reacted to one of my messages: tell me, like WhatsApp ("Max reacted 😂 to: …")
     if ([emoji length] && m.outgoing && ![who isEqualToString:WAT(@"You")] && ![c isSilenced]) {
-      NSString *what = [m.text length] ? m.text : (m.kind == WAKindImage ? ([m.videoPath length] ? WAT(@"Video") : WAT(@"Foto")) : (m.kind == WAKindAudio ? WAT(@"Messaggio vocale") : WAT(@"Messaggio")));
+      NSString *what = [m.text length] ? m.text : (m.kind == WAKindImage ? ([m isVideo] ? WAT(@"Video") : WAT(@"Foto")) : (m.kind == WAKindAudio ? WAT(@"Messaggio vocale") : WAT(@"Messaggio")));
       if ([what length] > 60) what = [[what substringToIndex:60] stringByAppendingString:@"\u2026"];
       NSString *nm = [WAContacts decorate:who];
       NSString *body = [NSString stringWithFormat:WAT(@"%@ reacted %@ to: \u201C%@\u201D"), nm, emoji, what];
@@ -1085,6 +1108,21 @@ static NSString *const kWASessionOldFallback = @"waSessionFallback";   // plaint
 @implementation WAStatus
 @end
 
+// A tiny fingerprint of a picture (8x8 grey, coarse): the same photo saved twice matches, two different photos almost never do.
+NSString *WAImagePrint(UIImage *im) {
+  if (!im.CGImage) return @"-";
+  static char kPrint; NSString *cached = objc_getAssociatedObject(im, &kPrint); if (cached) return cached;
+  unsigned char px[64]; memset(px, 0, sizeof px);
+  CGColorSpaceRef cs = CGColorSpaceCreateDeviceGray();
+  CGContextRef c = CGBitmapContextCreate(px, 8, 8, 8, 8, cs, kCGImageAlphaNone); CGColorSpaceRelease(cs);
+  if (!c) return @"-";
+  CGContextSetInterpolationQuality(c, kCGInterpolationMedium);
+  CGContextDrawImage(c, CGRectMake(0, 0, 8, 8), im.CGImage); CGContextRelease(c);
+  NSMutableString *o = [NSMutableString stringWithCapacity:64]; int i;
+  for (i = 0; i < 64; i++) [o appendFormat:@"%c", 'a' + px[i] / 32];
+  objc_setAssociatedObject(im, &kPrint, o, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  return o;
+}
 @implementation WAStatusStore
 + (WAStatusStore *)shared {
   static WAStatusStore *s = nil;
@@ -1152,6 +1190,7 @@ static NSString *const kWASessionOldFallback = @"waSessionFallback";   // plaint
     if ([sid length] && [e.sid isEqualToString:sid]) return;
     if (!e.mine && [e.name isEqualToString:name] && [e.date isEqualToDate:d]) return;
     if (!e.mine && [phone length] && [e.phone isEqualToString:phone] && d && e.date && fabs([e.date timeIntervalSinceDate:d]) < 2) return;
+    if (!e.mine && d && e.date && fabs([e.date timeIntervalSinceDate:d]) < 1 && [(e.caption ? e.caption : @"") isEqualToString:(cap ? cap : @"")] && [WAImagePrint(e.image) isEqualToString:WAImagePrint(img)]) return;   // same second + same caption: the same status under a LID / another name
   }
   WAStatus *s = [[WAStatus alloc] init];
   s.name = name; s.caption = cap; s.image = img; s.date = d ? d : [NSDate date]; s.mine = [name isEqualToString:WAT(@"Tu")]; s.viewed = s.mine; s.sid = sid; s.phone = phone; s.videoPath = videoPath;
@@ -1316,7 +1355,7 @@ static NSString *WASentRel(WAChat *c, NSString *kind, NSString *file) {
 - (void)deliverIncoming:(WAMessage *)m inChat:(WAChat *)c {
   if (!m || !c) return;
   if (!m.outgoing && !m.senderName) m.senderName = c.name;
-  if (!m.outgoing) {
+  if (!m.outgoing && !c.isGroup) {                                              // (groups: one reply says nothing about the others)
     for (WAMessage *o in c.messages) if (o.outgoing && o.state >= WAMsgDelivered) o.state = WAMsgRead;   // a reply means the contact read our messages
   }
   [[WAStore shared] addMessage:m toChat:c];

@@ -1720,5 +1720,35 @@ WALegacy — неофициальное, независимое, бесплат�
 	<string>Очередь сообщений: после перерыва или ночи приложение загружает все пришедшие сообщения</string>
 	<key>Stati: i nuovi stati dei contatti arrivano di nuovo (il server li invia in un formato nuovo)</key>
 	<string>Статусы: новые статусы контактов снова приходят (сервер шлёт их в новом формате)</string>
+	<key>Swipe left to remove</key>
+	<string>Смахните влево, чтобы удалить</string>
+	<key>You reacted %@ to: “%@”</key>
+	<string>Вы отреагировали %1$@ на: «%2$@»</string>
+	<key>%@ reacted %@ to: “%@”</key>
+	<string>%1$@ отреагировал(а) %2$@ на: «%3$@»</string>
+	<key>You changed the group name to “%@”</key>
+	<string>Вы изменили название группы на «%@»</string>
+	<key>%@ changed the group name to “%@”</key>
+	<string>%1$@ изменил(а) название группы на «%2$@»</string>
+	<key>Someone</key>
+	<string>Кто-то</string>
+	<key>You joined</key>
+	<string>Вы присоединились</string>
+	<key>%@ joined</key>
+	<string>%@ присоединился(-ась)</string>
+	<key>You added %@</key>
+	<string>Вы добавили %@</string>
+	<key>%@ added %@</key>
+	<string>%1$@ добавил(а) %2$@</string>
+	<key>You left</key>
+	<string>Вы вышли</string>
+	<key>%@ left</key>
+	<string>%@ вышел(вышла)</string>
+	<key>You removed %@</key>
+	<string>Вы удалили %@</string>
+	<key>%@ removed you</key>
+	<string>%@ удалил(а) вас</string>
+	<key>%@ removed %@</key>
+	<string>%1$@ удалил(а) %2$@</string>
 </dict>
 </plist>

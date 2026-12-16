@@ -1718,5 +1718,35 @@ WALegacy resmi olmayan, bağımsız ve ücretsiz bir uygulamadır. WhatsApp LLC 
 	<string>Bekleyen mesajlar: bir ara veya geceden sonra uygulama bu sürede gelen tüm mesajları indirir</string>
 	<key>Stati: i nuovi stati dei contatti arrivano di nuovo (il server li invia in un formato nuovo)</key>
 	<string>Durumlar: kişilerinizin yeni durumları yine geliyor (sunucu artık yeni bir biçimde gönderiyor)</string>
+	<key>Swipe left to remove</key>
+	<string>Kaldırmak için sola kaydır</string>
+	<key>You reacted %@ to: “%@”</key>
+	<string>“%2$@” mesajına %1$@ ile tepki verdin</string>
+	<key>%@ reacted %@ to: “%@”</key>
+	<string>%1$@, “%3$@” mesajına %2$@ ile tepki verdi</string>
+	<key>You changed the group name to “%@”</key>
+	<string>Grup adını “%@” olarak değiştirdin</string>
+	<key>%@ changed the group name to “%@”</key>
+	<string>%1$@ grup adını “%2$@” olarak değiştirdi</string>
+	<key>Someone</key>
+	<string>Biri</string>
+	<key>You joined</key>
+	<string>Katıldın</string>
+	<key>%@ joined</key>
+	<string>%@ katıldı</string>
+	<key>You added %@</key>
+	<string>%@ kişisini ekledin</string>
+	<key>%@ added %@</key>
+	<string>%1$@, %2$@ kişisini ekledi</string>
+	<key>You left</key>
+	<string>Ayrıldın</string>
+	<key>%@ left</key>
+	<string>%@ ayrıldı</string>
+	<key>You removed %@</key>
+	<string>%@ kişisini çıkardın</string>
+	<key>%@ removed you</key>
+	<string>%@ seni çıkardı</string>
+	<key>%@ removed %@</key>
+	<string>%1$@, %2$@ kişisini çıkardı</string>
 </dict>
 </plist>

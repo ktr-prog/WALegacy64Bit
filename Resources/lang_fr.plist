@@ -1708,5 +1708,35 @@ En touchant « J’accepte » vous déclarez avoir lu et accepté ces conditions
 	<string>Messages en attente : après une pause ou une nuit, l'app télécharge tous les messages arrivés entre-temps</string>
 	<key>Stati: i nuovi stati dei contatti arrivano di nuovo (il server li invia in un formato nuovo)</key>
 	<string>Statuts : les nouveaux statuts de vos contacts arrivent de nouveau (le serveur les envoie dans un nouveau format)</string>
+	<key>Swipe left to remove</key>
+	<string>Balayez vers la gauche pour retirer</string>
+	<key>You reacted %@ to: “%@”</key>
+	<string>Vous avez réagi avec %1$@ à : « %2$@ »</string>
+	<key>%@ reacted %@ to: “%@”</key>
+	<string>%1$@ a réagi avec %2$@ à : « %3$@ »</string>
+	<key>You changed the group name to “%@”</key>
+	<string>Vous avez changé le nom du groupe en « %@ »</string>
+	<key>%@ changed the group name to “%@”</key>
+	<string>%1$@ a changé le nom du groupe en « %2$@ »</string>
+	<key>Someone</key>
+	<string>Quelqu’un</string>
+	<key>You joined</key>
+	<string>Vous avez rejoint le groupe</string>
+	<key>%@ joined</key>
+	<string>%@ a rejoint le groupe</string>
+	<key>You added %@</key>
+	<string>Vous avez ajouté %@</string>
+	<key>%@ added %@</key>
+	<string>%1$@ a ajouté %2$@</string>
+	<key>You left</key>
+	<string>Vous avez quitté le groupe</string>
+	<key>%@ left</key>
+	<string>%@ a quitté le groupe</string>
+	<key>You removed %@</key>
+	<string>Vous avez retiré %@</string>
+	<key>%@ removed you</key>
+	<string>%@ vous a retiré</string>
+	<key>%@ removed %@</key>
+	<string>%1$@ a retiré %2$@</string>
 </dict>
 </plist>

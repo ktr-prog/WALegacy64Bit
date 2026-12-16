@@ -752,9 +752,10 @@ static NSAttributedString *WATextExtras(NSAttributedString *src, WAMessage *m, U
   return hh;
 }
 
+static BOOL gVideoWanted;                    // (defined further down)
 - (void)inlineGlyph {
   UIGraphicsBeginImageContextWithOptions(CGSizeMake(16, 16), NO, 0); [[UIColor whiteColor] setFill];
-  if (gInlinePlayer.rate > 0) { [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(3, 2, 3.6f, 12) cornerRadius:1] fill]; [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(9.4f, 2, 3.6f, 12) cornerRadius:1] fill]; }
+  if (gInlinePlayer.rate > 0 || gVideoWanted) { [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(3, 2, 3.6f, 12) cornerRadius:1] fill]; [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(9.4f, 2, 3.6f, 12) cornerRadius:1] fill]; }
   else { UIBezierPath *b = [UIBezierPath bezierPath]; [b moveToPoint:CGPointMake(4, 2)]; [b addLineToPoint:CGPointMake(4, 14)]; [b addLineToPoint:CGPointMake(14, 8)]; [b closePath]; [b fill]; }
   UIImage *i = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
   [_inlineBtn setImage:i forState:UIControlStateNormal];
@@ -1275,6 +1276,8 @@ void WAStopInlineVideo(void) {
   [vc presentViewController:p animated:YES completion:^{ [p->_player play]; [p syncUI]; }];
 }
 - (BOOL)prefersStatusBarHidden { return YES; }
+- (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [[UIApplication sharedApplication] setStatusBarHidden:YES withAnimation:UIStatusBarAnimationFade]; }   // full screen: no clock/battery bar (the app manages the status bar itself)
+- (void)viewWillDisappear:(BOOL)animated { [super viewWillDisappear:animated]; [[UIApplication sharedApplication] setStatusBarHidden:NO withAnimation:UIStatusBarAnimationFade]; }
 - (void)viewDidLoad {
   [super viewDidLoad];
   self.view.backgroundColor = [UIColor blackColor];
