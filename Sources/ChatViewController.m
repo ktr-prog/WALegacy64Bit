@@ -770,7 +770,7 @@ static BOOL SameRun(WAMessage *a, WAMessage *b) {
   _unknownLabel.font = [UIFont systemFontOfSize:13.5f]; _unknownLabel.textAlignment = NSTextAlignmentCenter;
   _unknownLabel.textColor = WA_RGB(174, 174, 178); _unknownLabel.backgroundColor = [UIColor clearColor];
   _unknownLabel.text = WAT(@"This number is not in your contacts.");
-  [card addSubview:_unknownLabel];
+  [WAGlassContent(card) addSubview:_unknownLabel];                                 // (frosted view: into its content view)
   CGFloat bw = floorf((card.bounds.size.width - 16 * 2 - 10) / 2), by = 38, bh = 36;
   UIButton *(^pill)(NSString *, UIColor *, CGFloat, SEL) = ^UIButton *(NSString *t, UIColor *col, CGFloat x, SEL act) {
     UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom]; b.frame = CGRectMake(x, by, bw, bh);
@@ -778,7 +778,7 @@ static BOOL SameRun(WAMessage *a, WAMessage *b) {
     [b setTitle:t forState:UIControlStateNormal]; [b setTitleColor:col forState:UIControlStateNormal]; [b setTitleColor:[col colorWithAlphaComponent:0.5f] forState:UIControlStateHighlighted];
     b.titleLabel.font = [UIFont systemFontOfSize:15.5f weight:UIFontWeightSemibold];
     [b addTarget:self action:act forControlEvents:UIControlEventTouchUpInside];
-    [card addSubview:b]; return b;
+    [WAGlassContent(card) addSubview:b]; return b;
   };
   _blockBtn = pill(WAT(@"Block"), WA_RGB(255, 69, 58), 16, @selector(blockUnknown));
   _blockBtn.autoresizingMask = UIViewAutoresizingFlexibleRightMargin;
