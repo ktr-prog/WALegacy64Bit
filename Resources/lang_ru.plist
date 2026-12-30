@@ -1723,9 +1723,9 @@ WALegacy — неофициальное, независимое, бесплат�
 	<key>Swipe left to remove</key>
 	<string>Смахните влево, чтобы удалить</string>
 	<key>You reacted %@ to: “%@”</key>
-	<string>Вы отреагировали %1$@ на: «%2$@»</string>
+	<string>Вы отреагировали %1$@ на: «%2$@».</string>
 	<key>%@ reacted %@ to: “%@”</key>
-	<string>%1$@ отреагировал(а) %2$@ на: «%3$@»</string>
+	<string>%1$@ отреагировал(а) %2$@ на: «%3$@».</string>
 	<key>You changed the group name to “%@”</key>
 	<string>Вы изменили название группы на «%@»</string>
 	<key>%@ changed the group name to “%@”</key>
@@ -1750,5 +1750,29 @@ WALegacy — неофициальное, независимое, бесплат�
 	<string>%@ удалил(а) вас</string>
 	<key>%@ removed %@</key>
 	<string>%1$@ удалил(а) %2$@</string>
+	<key>Report bugs or logs to me on Discord: .uasset</key>
+	<string>Сообщайте об ошибках и присылайте логи в Discord: .uasset</string>
+	<key>Add</key>
+	<string>Добавить</string>
+	<key>Accent colour</key>
+	<string>Цвет акцента</string>
+	<key>Green</key>
+	<string>Зелёный</string>
+	<key>Blue</key>
+	<string>Синий</string>
+	<key>Purple</key>
+	<string>Фиолетовый</string>
+	<key>Pink</key>
+	<string>Розовый</string>
+	<key>Orange</key>
+	<string>Оранжевый</string>
+	<key>Teal</key>
+	<string>Бирюзовый</string>
+	<key>Red</key>
+	<string>Красный</string>
+	<key>Graphite</key>
+	<string>Графит</string>
+	<key>A few places (the tab bar, some buttons) change after restarting the app.</key>
+	<string>Некоторые элементы (панель вкладок, часть кнопок) изменятся после перезапуска приложения.</string>
 </dict>
 </plist>

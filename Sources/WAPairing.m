@@ -1,4 +1,5 @@
 #import "WAPairing.h"
+#import "WAReachability.h"
 #import "WABinary.h"
 #import "WANoise.h"
 #import "WAXed.h"
@@ -1336,7 +1337,8 @@ static NSString *ErrHint(NSString *e) {
   NSString *myLid = [[WASignal shared] lidAliasForUser:me];
   NSString *pn = Attr(node, @"sender_pn"); if (!pn) pn = Attr(node, @"participant_pn");
   BOOL mine = me && ([fromUser isEqualToString:me] || (myLid && [fromUser isEqualToString:myLid]) || ([pn length] && [UserOf(pn) isEqualToString:me]));
-  NSString *peer = mine ? ResolvePhone(Attr(node, @"recipient"), Attr(node, @"recipient_pn")) : ResolvePhone(from, pn);
+  NSString *rcpPn = Attr(node, @"recipient_pn"); if (![rcpPn length]) rcpPn = Attr(node, @"peer_recipient_pn");
+  NSString *peer = mine ? ResolvePhone(Attr(node, @"recipient"), rcpPn) : ResolvePhone(from, pn);
   if (mine && ![peer length]) peer = ResolvePhone(from, nil);
   double ts = [Attr(node, @"t") doubleValue];
   BOOL isGroup = [from rangeOfString:@"@g.us"].location != NSNotFound;
@@ -1396,7 +1398,14 @@ static NSString *ErrHint(NSString *e) {
       else { LiveLog(@"non-text content (protocol/reaction): ignored"); continue; }
     }
     NSString *chatUser = peer;
-    if (mine && dest) chatUser = ResolvePhone(dest, nil);
+    if (mine && dest) {                                                              // sent by me from another device (phone, WhatsApp Web): into that chat
+      BOOL destLid = [dest rangeOfString:@"@lid"].location != NSNotFound;
+      NSString *dl = destLid ? [[WASignal shared] userForLid:UserOf(dest)] : nil;
+      if (destLid && !dl && [rcpPn length]) { dl = UserOf(rcpPn); [[WASignal shared] setLidAlias:UserOf(dest) forUser:dl]; }   // learn the pair
+      if (destLid && !dl && [peer length] && ![peer isEqualToString:me] && [Attr(node, @"recipient") rangeOfString:@"@lid"].location == NSNotFound) dl = peer;
+      chatUser = destLid ? (dl ? dl : UserOf(dest)) : ResolvePhone(dest, nil);
+      if (destLid && !dl) LiveLog([NSString stringWithFormat:@"own message to %@: number not known yet", dest]);
+    }
     if (![chatUser length]) { LiveLog(@"sender without a number: message dropped"); continue; }
     NSString *name = [@"+" stringByAppendingString:chatUser];
     NSString *push = Attr(node, @"notify");
@@ -1569,8 +1578,12 @@ static NSDictionary *ParseMedia(NSData *m, int depth) {
     if (c && [stampId length] && ![text hasPrefix:@"\u26a0"]) {     // delivered again (offline replay, reconnect, a second address): nothing new, no notification
       NSUInteger n = [c.messages count], i, stop = n > 600 ? n - 600 : 0; BOOL dupe = NO;
       for (i = n; i > stop && !dupe; i--) { WAMessage *o = [c.messages objectAtIndex:i - 1]; if (![o.msgId isEqualToString:stampId]) continue;
-        if (o.kind == WAKindText && [o.text hasPrefix:@"\u26a0"]) { [c.messages removeObjectAtIndex:i - 1]; break; }   // the resent message replaces the "could not decrypt" note
+        if (!unsupMsg && ((o.kind == WAKindText && [o.text hasPrefix:@"\u26a0"]) || o.kind == WAKindUnsupported)) { [c.messages removeObjectAtIndex:i - 1]; break; }   // the real message (resent by the phone) replaces the "could not decrypt" / "not compatible" stand-in
         dupe = YES; }
+      NSData *mk = [media objectForKey:@"mediaKey"];                                // the same photo under another id (seen with some resends): within 2 min, not stickers
+      if (!dupe && [mk length] && ![[media objectForKey:@"sticker"] boolValue] && when) for (i = n; i > stop && !dupe; i--) {
+        WAMessage *o = [c.messages objectAtIndex:i - 1]; if (o.sticker || !o.date || fabs([o.date timeIntervalSinceDate:when]) > 120) continue;
+        NSDictionary *od = o.pendingDl ? o.pendingDl : o.dlKeep; if ([[od objectForKey:@"mediaKey"] isEqual:mk]) dupe = YES; }
       if (dupe) { LiveLog([NSString stringWithFormat:@"message %@ arrived again: ignored", stampId]); return; }
     }
     WAMessage *m;
@@ -1607,6 +1620,15 @@ static NSDictionary *ParseMedia(NSData *m, int depth) {
       if (mine) { cm.state = WAMsgSent; [[WAStore shared] addMessage:cm toChat:c]; } else [[WAConnection shared] deliverIncoming:cm inChat:c];
     }
     if (!isImg && !isAud && !isVid) return;
+    // like WhatsApp: no download storm. Old backlog items, and videos on mobile data (unless switched on), wait until the
+    // chat shows them (downloaded on sight); photos and voice notes from now come at once.
+    BOOL old = when && [[NSDate date] timeIntervalSinceDate:when] > 86400;
+    BOOL cell = [WAReachability shared].kind == WANetCellular;
+    BOOL vidWait = isVid && (cell ? ![WASettings flag:@"autoCell" def:NO] : ![WASettings flag:@"autoWifi" def:YES]);
+    if (old || vidWait) {
+      NSMutableDictionary *lz = [NSMutableDictionary dictionaryWithDictionary:media]; [lz setObject:[NSNumber numberWithBool:YES] forKey:@"lazy"];
+      m.pendingDl = lz; return;
+    }
     [self startMediaDownload:m chat:c media:media];
   });
 }
@@ -1614,8 +1636,13 @@ static NSDictionary *ParseMedia(NSData *m, int depth) {
 // Media downloads: at most 3 at a time (an offline backlog of photos used to start dozens at once and time out), retried
 // patiently, and remembered in the saved chats (m.pendingDl) so a failed photo is fetched again later instead of vanishing.
 static int sDlActive = 0; static NSMutableArray *sDlQueue;
-static void DlPump(void) {
-  while (sDlActive < 3 && [sDlQueue count]) { void (^b)(void) = [sDlQueue objectAtIndex:0]; [sDlQueue removeObjectAtIndex:0]; sDlActive++; b(); }
+static NSDate *sDlLastStart;
+static void DlPump(void) {                                                            // at most 2 at a time, started at least 0.4 s apart
+  if (sDlActive >= 2 || ![sDlQueue count]) return;
+  double since = sDlLastStart ? [[NSDate date] timeIntervalSinceDate:sDlLastStart] : 1;
+  if (since < 0.4) { static BOOL armed; if (!armed) { armed = YES; dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)((0.42 - since) * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ armed = NO; DlPump(); }); } return; }
+  void (^b)(void) = [sDlQueue objectAtIndex:0]; [sDlQueue removeObjectAtIndex:0]; sDlActive++; sDlLastStart = [NSDate date]; b();
+  DlPump();
 }
 - (void)startMediaDownload:(WAMessage *)m chat:(WAChat *)c media:(NSDictionary *)media {
   if (m.dlBusy) return;
@@ -1667,7 +1694,7 @@ static void DlPump(void) {
           if (wav) { plain = wav; ext = @"wav"; } else LiveLog(@"voice note: Opus decoding failed");
         }
       }
-      NSString *fn = WARelPathForFile([NSString stringWithFormat:@"rx_%@.%@", hx, ext]), *fp = [[WASettings documentsPath] stringByAppendingPathComponent:fn];   // Media/Received/...
+      NSString *fn = WARelPathInChat(c, [NSString stringWithFormat:@"rx_%@.%@", hx, ext]), *fp = [[WASettings documentsPath] stringByAppendingPathComponent:fn];   // Media/<chat>/...
       [plain writeToFile:fp atomically:YES];
       if (stkRaw) [stkRaw writeToFile:[[fp stringByDeletingPathExtension] stringByAppendingPathExtension:@"stk"] atomically:YES];   // original WebP, so the sticker can be sent again
       if (stkAnim) [stkAnim writeToFile:[[fp stringByDeletingPathExtension] stringByAppendingPathExtension:@"webp"] atomically:YES];
@@ -1728,7 +1755,13 @@ static void DlPump(void) {
 
 - (void)resumePendingMedia {
   dispatch_async(dispatch_get_main_queue(), ^{
-    for (WAChat *c in [WAStore shared].chats) for (WAMessage *m in c.messages) if (m.pendingDl && !m.dlBusy && ![m.mediaFile length] && ![[m.pendingDl objectForKey:@"lazy"] boolValue]) [self startMediaDownload:m chat:c media:m.pendingDl];
+    int n = 0;                                                                         // only the last day's, at most 20: the rest on sight
+    for (WAChat *c in [WAStore shared].chats) for (WAMessage *m in c.messages) {
+      if (!m.pendingDl || m.dlBusy || [m.mediaFile length] || [[m.pendingDl objectForKey:@"lazy"] boolValue]) continue;
+      if (n >= 20 || !m.date || [[NSDate date] timeIntervalSinceDate:m.date] > 86400) {
+        NSMutableDictionary *lz = [NSMutableDictionary dictionaryWithDictionary:m.pendingDl]; [lz setObject:[NSNumber numberWithBool:YES] forKey:@"lazy"]; m.pendingDl = lz; continue; }
+      n++; [self startMediaDownload:m chat:c media:m.pendingDl];
+    }
   });
 }
 
@@ -2230,12 +2263,24 @@ static NSString *NodeDump(NSDictionary *n, int d) {
   NSDictionary *media = ParseMedia(pt, 0);
   NSString *sid = Attr(node, @"id"), *sph = own ? nil : ResolvePhone(addr, pn);
   if (!own) LiveLog([NSString stringWithFormat:@"status received from %@ (%@)", who, media ? [media objectForKey:@"kind"] : @"text"]);
+  // the same status again (offline replay, a retry, a second address) while it is downloading or already saved: no second download
+  static NSMutableSet *sInFlight; static NSMutableSet *sMediaSeen;
+  @synchronized ([WAPairing class]) {
+    if (!sInFlight) { sInFlight = [NSMutableSet set]; sMediaSeen = [NSMutableSet set]; }
+    NSData *fsha = [media objectForKey:@"encSha"]; if (![fsha length]) fsha = [media objectForKey:@"mediaKey"];
+    if (([sid length] && [sInFlight containsObject:sid]) || ([fsha length] && [sMediaSeen containsObject:fsha])) { LiveLog([NSString stringWithFormat:@"status %@ again: already have it", sid]); return; }
+    if ([sid length]) [sInFlight addObject:sid];
+    if ([fsha length]) [sMediaSeen addObject:fsha];
+  }
+  if ([sid length]) { BOOL have = NO; for (WAStatus *e in [[WAStatusStore shared].items copy]) if ([e.sid isEqualToString:sid]) { have = YES; break; } if (have) return; }
+  NSData *fkey = [[media objectForKey:@"encSha"] length] ? [media objectForKey:@"encSha"] : [media objectForKey:@"mediaKey"];
+  void (^forget)(void) = ^{ @synchronized ([WAPairing class]) { if ([sid length]) [sInFlight removeObject:sid]; if ([fkey length]) [sMediaSeen removeObject:fkey]; } };   // failed: may come again
   if ([[media objectForKey:@"kind"] isEqualToString:@"image"]) {
     NSString *cap = [media objectForKey:@"caption"];
     dispatch_async(dispatch_get_main_queue(), ^{
       [WAMedia download:media completion:^(NSData *plain, NSString *err) {
         UIImage *im = plain ? [WAMedia scaledImageWithData:plain maxSide:900] : nil;
-        if (im) [[WAStatusStore shared] addFromName:who image:im caption:cap date:when sid:sid phone:sph]; else LiveLog([NSString stringWithFormat:@"status: download failed %@", err ? err : @""]);
+        if (im) [[WAStatusStore shared] addFromName:who image:im caption:cap date:when sid:sid phone:sph]; else { forget(); LiveLog([NSString stringWithFormat:@"status: download failed %@", err ? err : @""]); }
       }];
     });
     return;
@@ -2244,7 +2289,7 @@ static NSString *NodeDump(NSDictionary *n, int d) {
     NSString *cap = [media objectForKey:@"caption"]; NSData *thd = [media objectForKey:@"thumb"];
     dispatch_async(dispatch_get_main_queue(), ^{
       [WAMedia download:media completion:^(NSData *plain, NSString *err) {
-        if (![plain length]) { LiveLog([NSString stringWithFormat:@"video status: download failed %@", err ? err : @""]); return; }
+        if (![plain length]) { forget(); LiveLog([NSString stringWithFormat:@"video status: download failed %@", err ? err : @""]); return; }
         NSString *fp = WAPathForFile([NSString stringWithFormat:@"status_vid_%.0f_%u.mp4", [[NSDate date] timeIntervalSince1970] * 1000, arc4random() % 1000]);
         [plain writeToFile:fp atomically:YES];
         UIImage *th = [thd length] ? [UIImage imageWithData:thd] : nil;
@@ -3357,8 +3402,28 @@ static NSData *MsgConversation(NSString *text) { PBW *m = [PBW new]; [m bytes:1 
     LiveLog([NSString stringWithFormat:@"the recipient could NOT decrypt: retry (%@)", [self attrSummary:rn]]);
     [self handleRetryReceipt:node]; return;
   }
+  if ([type isEqualToString:@"read-self"] || [type isEqualToString:@"played-self"]) {   // I read these on another device (phone, WhatsApp Web): read here too
+    NSMutableArray *rids = [NSMutableArray array];
+    if (Attr(node, @"id")) [rids addObject:Attr(node, @"id")];
+    for (NSDictionary *it in [WABinary children:[WABinary child:node tag:@"list"] tag:@"item"]) if (Attr(it, @"id")) [rids addObject:Attr(it, @"id")];
+    if ([rids count]) dispatch_async(dispatch_get_main_queue(), ^{
+      NSSet *want = [NSSet setWithArray:rids];
+      for (WAChat *c in [WAStore shared].chats) {
+        if (c.unread <= 0) continue;
+        NSInteger n = [c.messages count], i, lastRead = -1;
+        for (i = n - 1; i >= 0 && i >= n - 300; i--) { WAMessage *m = [c.messages objectAtIndex:i]; if (!m.outgoing && [m.msgId length] && [want containsObject:m.msgId]) { lastRead = i; break; } }
+        if (lastRead < 0) continue;
+        NSInteger left = 0; for (i = lastRead + 1; i < n; i++) { WAMessage *m = [c.messages objectAtIndex:i]; if (!m.outgoing && m.kind != WAKindSystem) left++; }   // newer ones stay unread
+        if (left < c.unread) { c.unread = left; [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:c]; }
+      }
+      [UIApplication sharedApplication].applicationIconBadgeNumber = [[WAStore shared] totalUnread];
+      [[WAStore shared] scheduleSave];
+    });
+    LiveLog([NSString stringWithFormat:@"read on another device: %lu messages", (unsigned long)[rids count]]);
+    return;
+  }
   WAMsgState st = WAMsgDelivered;
-  if ([type isEqualToString:@"read"] || [type isEqualToString:@"played"] || [type isEqualToString:@"read-self"]) st = WAMsgRead;
+  if ([type isEqualToString:@"read"] || [type isEqualToString:@"played"]) st = WAMsgRead;
   else if ([type length] && ![type isEqualToString:@"delivery"]) return;       // retry, inactive, sender... are not delivery news
   if ([UserOf(Attr(node, @"from")) isEqualToString:UserOf(_jid)] && ![Attr(node, @"recipient") length]) return;
   NSMutableArray *ids = [NSMutableArray array];

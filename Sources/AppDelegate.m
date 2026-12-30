@@ -245,6 +245,7 @@ void WACheckForUpdate(BOOL force) {
   // Started in the background by the WALegacy Background Service: never start a new pairing there (the keychain may not be readable yet).
   if (a.applicationState != UIApplicationStateBackground) [self presentPairingIfNeeded];
   WAStartLog("didFinishLaunching: done");
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ WAMoveMediaIntoChatFolders(); });   // once: old Received/Sent folders into one folder per chat
   return YES;
 }
 - (void)presentPairingIfNeeded {

@@ -1693,9 +1693,9 @@ Al tocar “Acepto” declaras haber leído y aceptado estos términos.</string>
 	<key>Swipe left to remove</key>
 	<string>Desliza a la izquierda para quitar</string>
 	<key>You reacted %@ to: “%@”</key>
-	<string>Reaccionaste con %1$@ a: «%2$@»</string>
+	<string>Reaccionaste con %1$@ a: «%2$@».</string>
 	<key>%@ reacted %@ to: “%@”</key>
-	<string>%1$@ reaccionó con %2$@ a: «%3$@»</string>
+	<string>%1$@ reaccionó con %2$@ a: «%3$@».</string>
 	<key>You changed the group name to “%@”</key>
 	<string>Cambiaste el nombre del grupo a «%@»</string>
 	<key>%@ changed the group name to “%@”</key>
@@ -1720,5 +1720,29 @@ Al tocar “Acepto” declaras haber leído y aceptado estos términos.</string>
 	<string>%@ te eliminó</string>
 	<key>%@ removed %@</key>
 	<string>%1$@ eliminó a %2$@</string>
+	<key>Report bugs or logs to me on Discord: .uasset</key>
+	<string>Envíame errores o registros por Discord: .uasset</string>
+	<key>Add</key>
+	<string>Añadir</string>
+	<key>Accent colour</key>
+	<string>Color de acento</string>
+	<key>Green</key>
+	<string>Verde</string>
+	<key>Blue</key>
+	<string>Azul</string>
+	<key>Purple</key>
+	<string>Morado</string>
+	<key>Pink</key>
+	<string>Rosa</string>
+	<key>Orange</key>
+	<string>Naranja</string>
+	<key>Teal</key>
+	<string>Turquesa</string>
+	<key>Red</key>
+	<string>Rojo</string>
+	<key>Graphite</key>
+	<string>Grafito</string>
+	<key>A few places (the tab bar, some buttons) change after restarting the app.</key>
+	<string>Algunas partes (la barra de pestañas, algunos botones) cambian al reiniciar la app.</string>
 </dict>
 </plist>

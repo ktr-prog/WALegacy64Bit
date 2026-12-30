@@ -114,6 +114,7 @@ static NSURL *WithScheme(NSURL *u, NSString *http, NSString *https) {
 @end
 
 static NSString *WAVideoPreset(AVAsset *av);
+static void WATranscodeVideo(NSURL *src, NSString *dst, void (^done)(BOOL ok));
 static const CGFloat kBarH = 50;            // the floating input row, one line (it grows up to 5 lines)
 
 // The message field: a text view (Return makes a new line, as in Messages) with a placeholder.
@@ -168,7 +169,7 @@ static const CGFloat kBarH = 50;            // the floating input row, one line 
 - (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; }
 @end
 static const CGFloat kReplyH = 44;
-static const CGFloat kUnknownH = 46;
+static const CGFloat kUnknownH = 96;
 static const CGFloat kRightW = 124;       // video + call + picture container in the navigation bar
 
 // Chat picker for forwarding: your chats (not the address book), most recent first, with a search field.
@@ -523,16 +524,24 @@ static BOOL SameRun(WAMessage *a, WAMessage *b) {
       if (![x.replyText length] && [q.text length]) x.replyText = q.text;
     }
   }
-  while (i < n) {
-    WAMessage *m = [msgs objectAtIndex:i];
-    if ([m.msgId length] && m.kind != WAKindSystem) {                              // the same message twice (history + live): shown once
-      if ([seenIds containsObject:m.msgId]) { i++; continue; }
-      [seenIds addObject:m.msgId];
-    }
-    { NSDictionary *od = m.pendingDl ? m.pendingDl : m.dlKeep; NSData *mk = [od objectForKey:@"mediaKey"];   // the same photo saved twice under two ids (older builds): once
+  { // copies out BEFORE grouping (a copy inside a photo group showed the picture twice in the album)
+    NSMutableArray *f = [NSMutableArray arrayWithCapacity:n];
+    for (WAMessage *m in msgs) {
+      if ([m.msgId length] && m.kind != WAKindSystem) {                            // the same message twice (history + live): shown once
+        if ([seenIds containsObject:m.msgId]) continue;
+        [seenIds addObject:m.msgId];
+      }
+      NSDictionary *od = m.pendingDl ? m.pendingDl : m.dlKeep; NSData *mk = [od objectForKey:@"mediaKey"];   // the same photo saved twice under two ids: once
       if ([mk length] && !m.sticker && m.date) {                                  // stickers / a photo forwarded again later reuse the key: only a copy within 2 min counts
         BOOL twin = NO; for (NSArray *pr in mkSeen) if ([[pr objectAtIndex:0] isEqual:mk] && fabs([[pr objectAtIndex:1] timeIntervalSinceDate:m.date]) < 120) { twin = YES; break; }
-        if (twin) { i++; continue; } [mkSeen addObject:[NSArray arrayWithObjects:mk, m.date, nil]]; } }
+        if (twin) continue; [mkSeen addObject:[NSArray arrayWithObjects:mk, m.date, nil]];
+      }
+      [f addObject:m];
+    }
+    msgs = f; n = [f count];
+  }
+  while (i < n) {
+    WAMessage *m = [msgs objectAtIndex:i];
     NSDate *d = m.date ? m.date : [NSDate date];
     if (!prev || !SameDay(prev, d)) [a addObject:[WAMessage dateSeparator:d]];
     if (!m.outgoing && !m.senderPhone && !_chat.isGroup && [_chat.phone length] && m.kind == WAKindAudio) m.senderPhone = _chat.phone;   // thumbnail of the voice note
@@ -707,34 +716,37 @@ static BOOL SameRun(WAMessage *a, WAMessage *b) {
   [self.view addSubview:_replyBar];
 }
 
-// Top bar for numbers that are not in the address book: [message] [Save] [Block]
+// Numbers that are not in the address book: a frosted card under the header, like current WhatsApp —
+// the note, then two capsules [Block] (red) [Add] (green).
 - (void)buildUnknownBar {
   CGFloat w = self.view.bounds.size.width;
   _unknownBar = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, kUnknownH)];
-  _unknownBar.backgroundColor = WA_RGB(236, 239, 244);
-  _unknownBar.clipsToBounds = YES;
-  _unknownBar.hidden = YES;
+  _unknownBar.backgroundColor = [UIColor clearColor];
+  _unknownBar.clipsToBounds = YES; _unknownBar.hidden = YES;
   _unknownBar.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-  UIView *line = [[UIView alloc] initWithFrame:CGRectMake(0, kUnknownH - 1, w, 1)];
-  line.backgroundColor = WA_RGB(176, 182, 192);
-  line.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-  [_unknownBar addSubview:line];
-  _blockBtn = [WAUI glossyButton:WAT(@"Block") top:WA_RGB(236, 110, 98) bottom:WA_RGB(190, 40, 30) border:WA_RGB(130, 30, 24) frame:CGRectMake(w - 74, 8, 66, 30)];
-  _blockBtn.titleLabel.font = [UIFont boldSystemFontOfSize:14];
-  _blockBtn.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
-  [_blockBtn addTarget:self action:@selector(blockUnknown) forControlEvents:UIControlEventTouchUpInside];
-  [_unknownBar addSubview:_blockBtn];
-  _saveBtn = [WAUI glossyButton:WAT(@"Save") top:WA_RGB(120, 204, 120) bottom:WA_RGB(48, 144, 56) border:WA_RGB(30, 100, 40) frame:CGRectMake(w - 74 - 6 - 66, 8, 66, 30)];
-  _saveBtn.titleLabel.font = [UIFont boldSystemFontOfSize:14];
-  _saveBtn.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
-  [_saveBtn addTarget:self action:@selector(saveUnknown) forControlEvents:UIControlEventTouchUpInside];
-  [_unknownBar addSubview:_saveBtn];
-  _unknownLabel = [[UILabel alloc] initWithFrame:CGRectMake(10, 4, w - 74 - 6 - 66 - 20, 38)];
+  UIView *card = WAGlassView(CGRectMake(12, 6, w - 24, kUnknownH - 12), 20);
+  card.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+  [_unknownBar addSubview:card];
+  _unknownLabel = [[UILabel alloc] initWithFrame:CGRectMake(16, 10, card.bounds.size.width - 32, 20)];
   _unknownLabel.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-  _unknownLabel.numberOfLines = 2; _unknownLabel.font = [UIFont systemFontOfSize:12];
-  _unknownLabel.textColor = WA_RGB(70, 76, 88); _unknownLabel.backgroundColor = [UIColor clearColor];
+  _unknownLabel.numberOfLines = 1; _unknownLabel.adjustsFontSizeToFitWidth = YES; _unknownLabel.minimumScaleFactor = 0.8f;
+  _unknownLabel.font = [UIFont systemFontOfSize:13.5f]; _unknownLabel.textAlignment = NSTextAlignmentCenter;
+  _unknownLabel.textColor = WA_RGB(174, 174, 178); _unknownLabel.backgroundColor = [UIColor clearColor];
   _unknownLabel.text = WAT(@"This number is not in your contacts.");
-  [_unknownBar addSubview:_unknownLabel];
+  [card addSubview:_unknownLabel];
+  CGFloat bw = floorf((card.bounds.size.width - 16 * 2 - 10) / 2), by = 38, bh = 36;
+  UIButton *(^pill)(NSString *, UIColor *, CGFloat, SEL) = ^UIButton *(NSString *t, UIColor *col, CGFloat x, SEL act) {
+    UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom]; b.frame = CGRectMake(x, by, bw, bh);
+    b.layer.backgroundColor = WA_RGB(58, 58, 60).CGColor; b.layer.cornerRadius = bh / 2;   // layer colour: the dark theme leaves it alone
+    [b setTitle:t forState:UIControlStateNormal]; [b setTitleColor:col forState:UIControlStateNormal]; [b setTitleColor:[col colorWithAlphaComponent:0.5f] forState:UIControlStateHighlighted];
+    b.titleLabel.font = [UIFont systemFontOfSize:15.5f weight:UIFontWeightSemibold];
+    [b addTarget:self action:act forControlEvents:UIControlEventTouchUpInside];
+    [card addSubview:b]; return b;
+  };
+  _blockBtn = pill(WAT(@"Block"), WA_RGB(255, 69, 58), 16, @selector(blockUnknown));
+  _blockBtn.autoresizingMask = UIViewAutoresizingFlexibleRightMargin;
+  _saveBtn = pill(WAT(@"Add"), WABrandGreen(), card.bounds.size.width - 16 - bw, @selector(saveUnknown));
+  _saveBtn.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
   [self.view addSubview:_unknownBar];
 }
 
@@ -932,7 +944,11 @@ static UIImage *SearchGlyph(void) {
 static void WAFadeTabCapsule(UIViewController *vc, BOOL show) {
   UIView *cap = [vc.tabBarController.tabBar viewWithTag:7320]; if (!cap) return;
   [cap.layer removeAllAnimations];
-  if (!show) { cap.alpha = 0; return; }
+  if (!show) {                                                                       // out: fades with the first part of the slide (was cut off at once)
+    id<UIViewControllerTransitionCoordinator> tc = vc.transitionCoordinator;
+    if (tc && [tc isAnimated]) [UIView animateWithDuration:MIN(0.16, [tc transitionDuration] * 0.45) delay:0 options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionBeginFromCurrentState animations:^{ cap.alpha = 0; } completion:nil];
+    else cap.alpha = 0;
+    return; }
   [UIView animateWithDuration:0.18 animations:^{ cap.alpha = 1; }];
 }
 - (void)viewWillAppear:(BOOL)animated {
@@ -1421,11 +1437,54 @@ static BOOL sSwipeDeleting;
 
 static BOOL Owned(WAChat *c, WAMessage *m) { return m.kind == WAKindAlbum ? ([m.albumItems count] && [c.messages containsObject:[m.albumItems objectAtIndex:0]]) : [c.messages containsObject:m]; }
 
+// Every item of a big album (the bubble shows 4 tiles, "+N" on the last): photos AND videos, each opens on its own.
+@interface WAAlbumGridViewController : UICollectionViewController
+@property (nonatomic, strong) NSArray *items;
+@property (nonatomic, copy) void (^open)(WAMessage *m);
+@end
+@implementation WAAlbumGridViewController
+- (void)viewDidLoad {
+  [super viewDidLoad];
+  self.title = [NSString stringWithFormat:@"%lu", (unsigned long)[self.items count]];
+  self.collectionView.backgroundColor = [UIColor blackColor];
+  [self.collectionView registerClass:[UICollectionViewCell class] forCellWithReuseIdentifier:@"g"];
+  self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(close)];
+  UICollectionViewFlowLayout *fl = (UICollectionViewFlowLayout *)self.collectionViewLayout;
+  CGFloat side = floorf((self.view.bounds.size.width - 2 * 2) / 3);
+  fl.itemSize = CGSizeMake(side, side); fl.minimumInteritemSpacing = 2; fl.minimumLineSpacing = 2;
+}
+- (void)close { [self dismissViewControllerAnimated:YES completion:nil]; }
+- (NSInteger)collectionView:(UICollectionView *)cv numberOfItemsInSection:(NSInteger)s { return [self.items count]; }
+- (UICollectionViewCell *)collectionView:(UICollectionView *)cv cellForItemAtIndexPath:(NSIndexPath *)ip {
+  UICollectionViewCell *c = [cv dequeueReusableCellWithReuseIdentifier:@"g" forIndexPath:ip];
+  UIImageView *iv = (UIImageView *)[c.contentView viewWithTag:1];
+  if (!iv) { iv = [[UIImageView alloc] initWithFrame:c.contentView.bounds]; iv.tag = 1; iv.contentMode = UIViewContentModeScaleAspectFill; iv.clipsToBounds = YES; iv.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight; [c.contentView addSubview:iv];
+    UIImageView *pl = [[UIImageView alloc] initWithImage:WAGlyph(@"play", 26, [UIColor whiteColor])]; pl.tag = 2; pl.center = CGPointMake(c.contentView.bounds.size.width / 2, c.contentView.bounds.size.height / 2);
+    pl.layer.shadowColor = [UIColor blackColor].CGColor; pl.layer.shadowOpacity = 0.6f; pl.layer.shadowRadius = 3; pl.layer.shadowOffset = CGSizeZero; [c.contentView addSubview:pl]; }
+  WAMessage *m = [self.items objectAtIndex:ip.item]; [m ensureImage];
+  iv.image = m.image; [c.contentView viewWithTag:2].hidden = ![m isVideo];
+  return c;
+}
+- (void)collectionView:(UICollectionView *)cv didSelectItemAtIndexPath:(NSIndexPath *)ip {
+  WAMessage *m = [self.items objectAtIndex:ip.item]; void (^op)(WAMessage *) = self.open;
+  if ([m isVideo]) { [self dismissViewControllerAnimated:YES completion:^{ if (op) op(m); }]; return; }   // videos play in the chat's player
+  NSMutableArray *imgs = [NSMutableArray array]; NSUInteger start = 0;
+  for (WAMessage *it in self.items) { [it ensureImage]; if ([it isVideo] || !it.image) continue; if (it == m) start = [imgs count]; [imgs addObject:it.image]; }
+  if ([imgs count]) [self.navigationController pushViewController:[[PhotoPagerViewController alloc] initWithImages:imgs index:start] animated:YES];
+}
+@end
+
 - (void)openAlbum:(WAMessage *)al {
   NSIndexPath *ip = [_table indexPathForRowAtPoint:_lastTap];
   WAMessageCell *cell = ip ? (WAMessageCell *)[_table cellForRowAtIndexPath:ip] : nil;
   int tile = [cell respondsToSelector:@selector(tileIndexAtPoint:inView:)] ? [cell tileIndexAtPoint:_lastTap inView:_table] : 0;
   if (tile < 0) tile = 0;
+  if ([al.albumItems count] > 4 && tile >= 3) {                                   // the "+N" tile: everything, videos included
+    WAAlbumGridViewController *g = [[WAAlbumGridViewController alloc] initWithCollectionViewLayout:[[UICollectionViewFlowLayout alloc] init]];
+    g.items = al.albumItems; __weak ChatViewController *ws = self; g.open = ^(WAMessage *m) { [ws openMessage:m]; };
+    [self presentViewController:[[UINavigationController alloc] initWithRootViewController:g] animated:YES completion:nil];
+    return;
+  }
   WAMessage *hit = [al.albumItems objectAtIndex:MIN((NSUInteger)tile, [al.albumItems count] - 1)];
   if ([hit.videoPath length]) { [self openMessage:hit]; return; }
   NSMutableArray *imgs = [NSMutableArray array]; NSUInteger start = 0;
@@ -1743,7 +1802,7 @@ static NSString *Snippet(WAMessage *m) {
   CGFloat ph = 290, py = host.bounds.size.height - sb - ph - 8;
   UIView *panel = WAGlassView(CGRectMake(8, py, W - 16, ph), 20); panel.userInteractionEnabled = YES;
   UIScrollView *sv = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 0, W - 16, ph)];
-  [((UIVisualEffectView *)panel).contentView addSubview:sv];
+  [WAGlassContent(panel) addSubview:sv];
   if (![list count]) {
     UILabel *l = [[UILabel alloc] initWithFrame:CGRectInset(sv.bounds, 20, 20)]; l.numberOfLines = 0; l.textAlignment = NSTextAlignmentCenter;
     l.textColor = [UIColor colorWithWhite:1 alpha:0.7f]; l.font = [UIFont systemFontOfSize:15];
@@ -1831,20 +1890,23 @@ static NSString *Snippet(WAMessage *m) {
     next();
     return;
   }
-  // video: convert (960x540) into Documents, then send
+  // video: convert (bitrate from the length, up to 720p) into the chat's folder, then send
   NSURL *src = [[a defaultRepresentation] url];
-  AVURLAsset *av = [AVURLAsset URLAssetWithURL:src options:nil];
-  NSString *dst = WAPathForFile([NSString stringWithFormat:@"vid_%.0f.mp4", [[NSDate date] timeIntervalSince1970] * 1000]);
+  NSString *dst = WAPathInChat(_chat, [NSString stringWithFormat:@"vid_%.0f.mp4", [[NSDate date] timeIntervalSince1970] * 1000]);
   [[NSFileManager defaultManager] removeItemAtPath:dst error:nil];
-  AVAssetExportSession *ex = [[AVAssetExportSession alloc] initWithAsset:av presetName:WAVideoPreset(av)];
-  if (!ex) { next(); return; }
-  ex.outputURL = [NSURL fileURLWithPath:dst]; ex.outputFileType = AVFileTypeMPEG4; ex.shouldOptimizeForNetworkUse = YES;
-  [ex exportAsynchronouslyWithCompletionHandler:^{
-    dispatch_async(dispatch_get_main_queue(), ^{
-      if (ex.status == AVAssetExportSessionStatusCompleted) [self sendVideoFileAtPath:dst]; else [WAUI alert:WAT(@"Impossibile preparare uno dei video.")];
-      next();
-    });
-  }];
+  WATranscodeVideo(src, dst, ^(BOOL ok) {
+    if (ok) { [self sendVideoFileAtPath:dst]; next(); return; }
+    AVURLAsset *av = [AVURLAsset URLAssetWithURL:src options:nil];                    // fallback: Apple's preset
+    AVAssetExportSession *ex = [[AVAssetExportSession alloc] initWithAsset:av presetName:WAVideoPreset(av)];
+    if (!ex) { next(); return; }
+    ex.outputURL = [NSURL fileURLWithPath:dst]; ex.outputFileType = AVFileTypeMPEG4; ex.shouldOptimizeForNetworkUse = YES;
+    [ex exportAsynchronouslyWithCompletionHandler:^{
+      dispatch_async(dispatch_get_main_queue(), ^{
+        if (ex.status == AVAssetExportSessionStatusCompleted) [self sendVideoFileAtPath:dst]; else [WAUI alert:WAT(@"Impossibile preparare uno dei video.")];
+        next();
+      });
+    }];
+  });
 }
 
 - (void)pick:(UIImagePickerControllerSourceType)t {
@@ -1925,7 +1987,67 @@ static NSString *Snippet(WAMessage *m) {
   }
 }
 // Copies the picked video into Documents, grabs a poster frame and sends it as a video bubble.
-// Sent videos: 960 x 540 H.264 (WhatsApp's standard quality is about this; "medium" was only ~360p and looked smeared).
+// Sent videos, like WhatsApp: H.264 at a bitrate picked from the length so the file stays under the send limit
+// (up to 720p and ~3 Mbit/s for short clips, smaller and leaner for long ones), AAC sound. NO = could not convert.
+static const double kWAVideoMaxBytes = 14.0 * 1024 * 1024;
+static void WATranscodeVideo(NSURL *src, NSString *dst, void (^done)(BOOL ok)) {
+  AVURLAsset *as = [AVURLAsset URLAssetWithURL:src options:nil];
+  AVAssetTrack *vt = [[as tracksWithMediaType:AVMediaTypeVideo] firstObject], *at = [[as tracksWithMediaType:AVMediaTypeAudio] firstObject];
+  double dur = CMTimeGetSeconds(as.duration);
+  if (!vt || !(dur > 0)) { done(NO); return; }
+  double budget = kWAVideoMaxBytes * 8 * 0.9 / dur - (at ? 96000 : 0);               // bits per second left for the picture
+  double vbr = MIN(3000000, MAX(350000, budget));
+  CGFloat longSide = vbr >= 1800000 ? 1280 : (vbr >= 1000000 ? 960 : (vbr >= 600000 ? 848 : 640));
+  CGSize ns = vt.naturalSize; CGFloat big = MAX(ns.width, ns.height), sc = MIN(1, longSide / MAX(big, 1));
+  int w = ((int)roundf(ns.width * sc)) & ~1, h = ((int)roundf(ns.height * sc)) & ~1;    // even sizes for H.264
+  if (w < 16 || h < 16) { done(NO); return; }
+  NSError *err = nil;
+  AVAssetReader *rd = [AVAssetReader assetReaderWithAsset:as error:&err];
+  [[NSFileManager defaultManager] removeItemAtPath:dst error:NULL];
+  AVAssetWriter *wr = [AVAssetWriter assetWriterWithURL:[NSURL fileURLWithPath:dst] fileType:AVFileTypeMPEG4 error:&err];
+  if (!rd || !wr) { done(NO); return; }
+  wr.shouldOptimizeForNetworkUse = YES;
+  AVAssetReaderTrackOutput *vo = [AVAssetReaderTrackOutput assetReaderTrackOutputWithTrack:vt outputSettings:[NSDictionary dictionaryWithObject:[NSNumber numberWithInt:kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange] forKey:(id)kCVPixelBufferPixelFormatTypeKey]];
+  vo.alwaysCopiesSampleData = NO;
+  NSDictionary *comp = [NSDictionary dictionaryWithObjectsAndKeys:[NSNumber numberWithDouble:vbr], AVVideoAverageBitRateKey, AVVideoProfileLevelH264HighAutoLevel, AVVideoProfileLevelKey, [NSNumber numberWithInt:60], AVVideoMaxKeyFrameIntervalKey, nil];
+  AVAssetWriterInput *vi = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeVideo outputSettings:[NSDictionary dictionaryWithObjectsAndKeys:AVVideoCodecH264, AVVideoCodecKey, [NSNumber numberWithInt:w], AVVideoWidthKey, [NSNumber numberWithInt:h], AVVideoHeightKey, AVVideoScalingModeResizeAspectFill, AVVideoScalingModeKey, comp, AVVideoCompressionPropertiesKey, nil]];
+  vi.transform = vt.preferredTransform; vi.expectsMediaDataInRealTime = NO;            // portrait stays portrait
+  if (![rd canAddOutput:vo] || ![wr canAddInput:vi]) { done(NO); return; }
+  [rd addOutput:vo]; [wr addInput:vi];
+  AVAssetReaderTrackOutput *ao = nil; AVAssetWriterInput *ai = nil;
+  if (at) {
+    int ch = 2; CMAudioFormatDescriptionRef fd = (__bridge CMAudioFormatDescriptionRef)[at.formatDescriptions firstObject];
+    const AudioStreamBasicDescription *asbd = fd ? CMAudioFormatDescriptionGetStreamBasicDescription(fd) : NULL; if (asbd && asbd->mChannelsPerFrame == 1) ch = 1;
+    AudioChannelLayout lay; memset(&lay, 0, sizeof lay); lay.mChannelLayoutTag = ch == 1 ? kAudioChannelLayoutTag_Mono : kAudioChannelLayoutTag_Stereo;
+    ao = [AVAssetReaderTrackOutput assetReaderTrackOutputWithTrack:at outputSettings:[NSDictionary dictionaryWithObjectsAndKeys:[NSNumber numberWithInt:kAudioFormatLinearPCM], AVFormatIDKey, [NSNumber numberWithInt:ch], AVNumberOfChannelsKey, [NSNumber numberWithInt:44100], AVSampleRateKey, nil]];
+    ai = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeAudio outputSettings:[NSDictionary dictionaryWithObjectsAndKeys:[NSNumber numberWithInt:kAudioFormatMPEG4AAC], AVFormatIDKey, [NSNumber numberWithInt:ch], AVNumberOfChannelsKey, [NSNumber numberWithInt:44100], AVSampleRateKey, [NSNumber numberWithInt:ch == 1 ? 64000 : 96000], AVEncoderBitRateKey, [NSData dataWithBytes:&lay length:sizeof lay], AVChannelLayoutKey, nil]];
+    ai.expectsMediaDataInRealTime = NO;
+    if ([rd canAddOutput:ao] && [wr canAddInput:ai]) { [rd addOutput:ao]; [wr addInput:ai]; } else { ao = nil; ai = nil; }
+  }
+  if (![rd startReading] || ![wr startWriting]) { done(NO); return; }
+  [wr startSessionAtSourceTime:kCMTimeZero];
+  dispatch_group_t g = dispatch_group_create();
+  dispatch_queue_t vq = dispatch_queue_create("wa.vtx.v", DISPATCH_QUEUE_SERIAL), aq = dispatch_queue_create("wa.vtx.a", DISPATCH_QUEUE_SERIAL);
+  void (^pump)(AVAssetReaderOutput *, AVAssetWriterInput *, dispatch_queue_t) = ^(AVAssetReaderOutput *o, AVAssetWriterInput *in, dispatch_queue_t q) {
+    dispatch_group_enter(g);
+    __block BOOL fin = NO;
+    [in requestMediaDataWhenReadyOnQueue:q usingBlock:^{
+      while (!fin && [in isReadyForMoreMediaData]) {
+        @autoreleasepool {
+          CMSampleBufferRef sb = [o copyNextSampleBuffer];
+          if (!sb || rd.status != AVAssetReaderStatusReading) { if (sb) CFRelease(sb); fin = YES; [in markAsFinished]; dispatch_group_leave(g); break; }
+          BOOL okA = [in appendSampleBuffer:sb]; CFRelease(sb);
+          if (!okA) { fin = YES; [in markAsFinished]; dispatch_group_leave(g); break; }
+        }
+      }
+    }];
+  };
+  pump(vo, vi, vq); if (ao) pump(ao, ai, aq);
+  dispatch_group_notify(g, dispatch_get_main_queue(), ^{
+    if (rd.status == AVAssetReaderStatusFailed || wr.status == AVAssetWriterStatusFailed) { [rd cancelReading]; [wr cancelWriting]; done(NO); return; }
+    [wr finishWritingWithCompletionHandler:^{ dispatch_async(dispatch_get_main_queue(), ^{ done(wr.status == AVAssetWriterStatusCompleted); }); }];
+  });
+}
 static NSString *WAVideoPreset(AVAsset *av) {
   NSArray *ok = [AVAssetExportSession exportPresetsCompatibleWithAsset:av];
   if ([ok containsObject:AVAssetExportPreset960x540]) return AVAssetExportPreset960x540;
@@ -1934,8 +2056,14 @@ static NSString *WAVideoPreset(AVAsset *av) {
 }
 - (void)sendVideoAtURL:(NSURL *)url {
   if (!url) return;
-  NSString *dst = WAPathForFile([NSString stringWithFormat:@"vid_%.0f.mp4", [[NSDate date] timeIntervalSince1970] * 1000]);
+  NSString *dst = WAPathInChat(_chat, [NSString stringWithFormat:@"vid_%.0f.mp4", [[NSDate date] timeIntervalSince1970] * 1000]);
   [[NSFileManager defaultManager] removeItemAtPath:dst error:nil];
+  WATranscodeVideo(url, dst, ^(BOOL ok) {
+    if (ok) { [self sendVideoFileAtPath:dst]; return; }
+    [self sendVideoAtURLWithPreset:url to:dst];                                     // could not convert this one: Apple's preset as before
+  });
+}
+- (void)sendVideoAtURLWithPreset:(NSURL *)url to:(NSString *)dst {
   AVURLAsset *av = [AVURLAsset URLAssetWithURL:url options:nil];
   AVAssetExportSession *ex = [[AVAssetExportSession alloc] initWithAsset:av presetName:WAVideoPreset(av)];
   if (!ex) {                                                                       // cannot convert: send the file as it is
@@ -2244,7 +2372,7 @@ static CGFloat sRecX = 0; static BOOL sRecCancel = NO; static UILabel *sRecHint 
   AVAudioSession *s = [AVAudioSession sharedInstance];
   [s setCategory:AVAudioSessionCategoryPlayAndRecord error:nil];
   [s setActive:YES error:nil];
-  _recPath = WAPathForFile([NSString stringWithFormat:@"vn_%.0f.wav", [[NSDate date] timeIntervalSince1970]]);
+  _recPath = WAPathInChat(_chat, [NSString stringWithFormat:@"vn_%.0f.wav", [[NSDate date] timeIntervalSince1970]]);
   NSDictionary *set = [NSDictionary dictionaryWithObjectsAndKeys:
     [NSNumber numberWithInt:kAudioFormatLinearPCM], AVFormatIDKey,
     [NSNumber numberWithFloat:16000.0], AVSampleRateKey,
@@ -2356,8 +2484,8 @@ static NSArray *Emojis(void) {
     [b setBackgroundImage:WAPixel([UIColor colorWithWhite:1 alpha:0.12f]) forState:UIControlStateHighlighted];
     [b addTarget:self action:@selector(menuPicked:) forControlEvents:UIControlEventTouchUpInside];
     if ([b respondsToSelector:@selector(contentView)]) {}
-    [((UIVisualEffectView *)menu).contentView addSubview:b];
-    if (i) { UIView *sep = [[UIView alloc] initWithFrame:CGRectMake(0, i * rh, mw, 0.5f)]; sep.backgroundColor = [UIColor colorWithWhite:1 alpha:0.15f]; [((UIVisualEffectView *)menu).contentView addSubview:sep]; }
+    [WAGlassContent(menu) addSubview:b];
+    if (i) { UIView *sep = [[UIView alloc] initWithFrame:CGRectMake(0, i * rh, mw, 0.5f)]; sep.backgroundColor = [UIColor colorWithWhite:1 alpha:0.15f]; [WAGlassContent(menu) addSubview:sep]; }
   }
   // tapback bar: six quick ones and + for every emoji
   NSArray *em = Emojis();
@@ -2377,7 +2505,7 @@ static NSArray *Emojis(void) {
       b.backgroundColor = [UIColor colorWithWhite:1 alpha:0.12f]; b.layer.cornerRadius = 21;
       [b addTarget:self action:@selector(reactAny) forControlEvents:UIControlEventTouchUpInside];
     }
-    [((UIVisualEffectView *)bar).contentView addSubview:b];
+    [WAGlassContent(bar) addSubview:b];
   }
   // places: bar above the message, menu below; everything moves up if the menu would leave the screen
   CGFloat top = st + 8, bottom = H - sbm - 8;

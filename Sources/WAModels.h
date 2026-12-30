@@ -220,7 +220,12 @@ typedef void (^WAContactsBlock)(NSArray *contacts);
 @property (nonatomic, copy) NSString *videoPath;           // full path of the video file (video statuses); image = poster frame
 @end
 
+NSString *WAChatFolder(WAChat *c);
+NSString *WARelPathInChat(WAChat *c, NSString *name);
+NSString *WAPathInChat(WAChat *c, NSString *name);
+void WAMoveMediaIntoChatFolders(void);
 NSString *WAImagePrint(UIImage *im);
+BOOL WAImageSimilar(UIImage *a, UIImage *b);
 @interface WAStatusStore : NSObject
 @property (nonatomic, strong) NSMutableArray *items;   // newest first, expired items removed
 + (WAStatusStore *)shared;
@@ -233,6 +238,8 @@ NSString *WAImagePrint(UIImage *im);
 - (void)addFromName:(NSString *)name image:(UIImage *)img caption:(NSString *)cap date:(NSDate *)d sid:(NSString *)sid phone:(NSString *)phone;
 - (void)addFromName:(NSString *)name image:(UIImage *)img caption:(NSString *)cap date:(NSDate *)d sid:(NSString *)sid phone:(NSString *)phone video:(NSString *)videoPath;
 - (void)addFromName:(NSString *)name image:(UIImage *)img caption:(NSString *)cap date:(NSDate *)d;   // a contact's status (received)
+- (NSArray *)statusesForPhone:(NSString *)phone;     // that person's current statuses, oldest first (for the ring in the chat list)
+- (int)ringForPhone:(NSString *)phone;               // 0 none, 1 all seen (grey ring), 2 something new (green ring)
 @end
 
 // Call history (Calls tab). Persisted in NSUserDefaults.

@@ -795,7 +795,7 @@ static NSUInteger WAImageCost(UIImage *im) { return im ? (NSUInteger)(im.size.wi
   if (m.sticker) return src;
   if ([m.videoPath length]) {                                              // videos: the stored thumbnail is tiny, so show a real frame of the file once it is on the phone
     static NSCache *pc = nil; static NSMutableSet *pbusy = nil, *pnone = nil;
-    if (!pc) { pc = [[NSCache alloc] init]; pc.countLimit = 20; pc.totalCostLimit = 16 * 1024 * 1024; pbusy = [NSMutableSet set]; pnone = [NSMutableSet set]; }
+    if (!pc) { pc = [[NSCache alloc] init]; pc.countLimit = WAIsSlowDevice() ? 10 : 20; pc.totalCostLimit = (WAIsSlowDevice() ? 8 : 16) * 1024 * 1024; pbusy = [NSMutableSet set]; pnone = [NSMutableSet set]; }
     NSString *vp = [m.videoPath isAbsolutePath] ? m.videoPath : [[WASettings documentsPath] stringByAppendingPathComponent:m.videoPath];
     UIImage *ph = [pc objectForKey:vp]; if (ph) return ph;
     if (![pnone containsObject:vp] && ![pbusy containsObject:vp] && [[NSFileManager defaultManager] fileExistsAtPath:vp]) {
@@ -819,7 +819,7 @@ static NSUInteger WAImageCost(UIImage *im) { return im ? (NSUInteger)(im.size.wi
   if ([m.lazyImagePath length]) return src;                                         // the grey stand-in: never cached, the real photo replaces it
   if (MAX(src.size.width, src.size.height) <= MAX(sz.width, sz.height) * 1.3) return src;
   static NSCache *cache = nil; static NSMutableSet *busy = nil;
-  if (!cache) { cache = [[NSCache alloc] init]; cache.countLimit = 80; cache.totalCostLimit = 32 * 1024 * 1024; busy = [NSMutableSet set]; }   // limited by memory (was 400 pictures: hundreds of MB)
+  if (!cache) { cache = [[NSCache alloc] init]; cache.countLimit = WAIsSlowDevice() ? 40 : 80; cache.totalCostLimit = (WAIsSlowDevice() ? 16 : 32) * 1024 * 1024; busy = [NSMutableSet set]; }   // limited by memory (was 400 pictures: hundreds of MB)
   NSString *key = [NSString stringWithFormat:@"%p|%p|%.0f|%.0f", m, src, sz.width, sz.height];   // per picture too: the small preview's rendering never stands in for the downloaded photo
   target.accessibilityLabel = key;
   UIImage *hit = [cache objectForKey:key]; if (hit) return hit;

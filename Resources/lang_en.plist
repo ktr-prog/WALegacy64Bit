@@ -1523,9 +1523,9 @@ By tapping “Accept” you declare that you have read and accepted these terms.
 	<key>Swipe left to remove</key>
 	<string>Swipe left to remove</string>
 	<key>You reacted %@ to: “%@”</key>
-	<string>You reacted %1$@ to: “%2$@”</string>
+	<string>You reacted %1$@ to: “%2$@”.</string>
 	<key>%@ reacted %@ to: “%@”</key>
-	<string>%1$@ reacted %2$@ to: “%3$@”</string>
+	<string>%1$@ reacted %2$@ to: “%3$@”.</string>
 	<key>You changed the group name to “%@”</key>
 	<string>You changed the group name to “%@”</string>
 	<key>%@ changed the group name to “%@”</key>
@@ -1550,5 +1550,29 @@ By tapping “Accept” you declare that you have read and accepted these terms.
 	<string>%@ removed you</string>
 	<key>%@ removed %@</key>
 	<string>%1$@ removed %2$@</string>
+	<key>Report bugs or logs to me on Discord: .uasset</key>
+	<string>Report bugs or logs to me on Discord: .uasset</string>
+	<key>Add</key>
+	<string>Add</string>
+	<key>Accent colour</key>
+	<string>Accent colour</string>
+	<key>Green</key>
+	<string>Green</string>
+	<key>Blue</key>
+	<string>Blue</string>
+	<key>Purple</key>
+	<string>Purple</string>
+	<key>Pink</key>
+	<string>Pink</string>
+	<key>Orange</key>
+	<string>Orange</string>
+	<key>Teal</key>
+	<string>Teal</string>
+	<key>Red</key>
+	<string>Red</string>
+	<key>Graphite</key>
+	<string>Graphite</string>
+	<key>A few places (the tab bar, some buttons) change after restarting the app.</key>
+	<string>A few places (the tab bar, some buttons) change after restarting the app.</string>
 </dict>
 </plist>

@@ -663,11 +663,16 @@ static NSString *StatusAgo(NSDate *d);
   [[WAStatusStore shared] purgeExpired];
   NSMutableArray *a = [NSMutableArray array], *b = [NSMutableArray array];
   NSMutableDictionary *by = [NSMutableDictionary dictionary];
+  NSMutableArray *kept = [NSMutableArray array];
   NSMutableSet *seen = [NSMutableSet set];                      // across ALL rows: the same status saved twice (other id / other name) shows once
   for (WAStatus *s in [WAStatusStore shared].items) {          // items are newest first
-    NSString *fk = [NSString stringWithFormat:@"%@|%.0f|%@|%@", s.mine ? @"me" : @"o", [s.date timeIntervalSince1970], [s.caption length] ? s.caption : @"", WAImagePrint(s.image)];
-    if (([s.sid length] && [seen containsObject:s.sid]) || [seen containsObject:fk]) continue;
-    if ([s.sid length]) [seen addObject:s.sid]; [seen addObject:fk];
+    if ([s.sid length] && [seen containsObject:s.sid]) continue;
+    if ([s.sid length]) [seen addObject:s.sid];
+    { BOOL twin = NO;                                                // the same picture saved twice under another id / address (within 2 min, same caption)
+      for (WAStatus *o in kept) if (o.mine == s.mine && o.date && s.date && fabs([o.date timeIntervalSinceDate:s.date]) < 120
+                                    && [(o.caption ? o.caption : @"") isEqualToString:(s.caption ? s.caption : @"")]
+                                    && (([o.videoPath length] > 0) == ([s.videoPath length] > 0)) && WAImageSimilar(o.image, s.image)) { twin = YES; break; }
+      if (twin) continue; [kept addObject:s]; }
     if (s.mine) { [a insertObject:s atIndex:0]; continue; }     // mine: oldest first for playback
     if ([s.name hasPrefix:@"+"]) {                              // saved under a raw LID number: show the real name now that we may know it
       NSString *d = [s.name substringFromIndex:1], *real = [[WASignal shared] userForLid:d]; if ([real length]) d = real;
@@ -687,9 +692,6 @@ static NSString *StatusAgo(NSDate *d);
       if (ph && [by objectForKey:nk]) { g = [by objectForKey:nk]; [by setObject:g forKey:k]; }
     }
     if (!g) { g = [NSMutableArray array]; [by setObject:g forKey:k]; [by setObject:g forKey:[@"n:" stringByAppendingString:(s.name ? s.name : @"?")]]; [b addObject:g]; }   // groups ordered by newest status
-    BOOL dup = NO;                                               // the same status twice (live + history, or under two addresses)
-    for (WAStatus *o in g) if (([s.sid length] && [o.sid isEqualToString:s.sid]) || (o.date && s.date && fabs([o.date timeIntervalSinceDate:s.date]) < 1.5 && ((!o.caption && !s.caption) || [o.caption isEqualToString:s.caption]))) { dup = YES; break; }
-    if (dup) continue;
     [g insertObject:s atIndex:0];
   }
   for (NSMutableArray *g in b) {                                 // the whole row under the best name: a saved contact before "~push name" before "+number"

@@ -585,6 +585,9 @@ static NSString *PersonPath(NSString *d) { return [WAPicDir() stringByAppendingP
   return c;
 }
 - (void)noteReceiptFor:(NSString *)mid phone:(NSString *)phone read:(BOOL)read {
+  { NSString *me = [WASettings string:@"wa_myphone" def:@""];                     // my own devices (phone, other Web clients) are not "read by"
+    NSString *pl = [[WASignal shared] userForLid:phone];
+    if ([phone length] && [me length] && ([phone isEqualToString:me] || [pl isEqualToString:me] || [[[WASignal shared] lidAliasForUser:me] isEqualToString:phone])) return; }
   if (![mid length] || ![phone length]) return;
   for (WAChat *c in self.chats) { if (!c.isGroup) continue; for (NSInteger i = (NSInteger)[c.messages count] - 1; i >= 0; i--) {
     WAMessage *m = [c.messages objectAtIndex:i];
@@ -659,7 +662,11 @@ static NSString *PersonPath(NSString *d) { return [WAPicDir() stringByAppendingP
     for (NSDictionary *r in m.reactions) if (![[r objectForKey:@"who"] isEqualToString:who]) [keep addObject:r];
     if ([emoji length]) [keep addObject:[NSDictionary dictionaryWithObjectsAndKeys:who, @"who", emoji, @"emoji", ([phone length] ? phone : @""), @"phone", nil]];
     m.reactions = keep;
-    if ([emoji length]) [c noteReaction:emoji by:who to:m];                           // the chat list shows it until the next message
+    if ([emoji length]) {                                                             // the chat list shows it until the next message, under the saved name
+      NSString *nw = who, *rp = phone; { NSString *real = [[WASignal shared] userForLid:rp]; if ([real length]) rp = real; }
+      if (![who isEqualToString:WAT(@"You")] && [rp length]) { NSString *cn = [WAContacts nameForPhone:rp]; if ([cn length]) nw = cn; }
+      [c noteReaction:emoji by:nw to:m];
+    }
     // someone reacted to one of my messages: tell me, like WhatsApp ("Max reacted 😂 to: …")
     if ([emoji length] && m.outgoing && ![who isEqualToString:WAT(@"You")] && ![c isSilenced]) {
       NSString *what = [m.text length] ? m.text : (m.kind == WAKindImage ? ([m isVideo] ? WAT(@"Video") : WAT(@"Foto")) : (m.kind == WAKindAudio ? WAT(@"Messaggio vocale") : WAT(@"Messaggio")));
@@ -859,7 +866,7 @@ static NSString *WPPath(NSString *cid) {
 }
 // ---- tidy app folder: loose files go into sub-folders by kind -------------------------------------------------------
 NSString *WAFolderForFile(NSString *name) {
-  if ([name hasPrefix:@"rx_"]) return @"Media/Received";
+  if ([name hasPrefix:@"rx_"]) return @"Media/Received";                           // (old layout: only for finding files; new ones go into the chat's folder)
   if ([name hasPrefix:@"tx_"] || [name hasPrefix:@"vid_"]) return @"Media/Sent";
   if ([name hasPrefix:@"vn_"]) return @"Media/Voice Notes";
   if ([name hasPrefix:@"status_"]) return @"Media/Status";
@@ -873,6 +880,59 @@ NSString *WARelPathForFile(NSString *name) {
   return [f stringByAppendingPathComponent:name];
 }
 NSString *WAPathForFile(NSString *name) { return [[WASettings documentsPath] stringByAppendingPathComponent:WARelPathForFile(name)]; }
+// Media of a chat in ONE folder named after the chat: Documents/Media/<chat name>/ (photos, videos, voice notes together).
+NSString *WAChatFolder(WAChat *c) {
+  NSString *n = [c.name length] ? c.name : ([c.phone length] ? [@"+" stringByAppendingString:c.phone] : @"Chat");
+  NSCharacterSet *bad = [NSCharacterSet characterSetWithCharactersInString:@"/\\:*?\"<>|\n\r\t"];
+  n = [[[n componentsSeparatedByCharactersInSet:bad] componentsJoinedByString:@"-"] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+  while ([n hasPrefix:@"."]) n = [n substringFromIndex:1];
+  if ([n length] > 60) n = [n substringToIndex:[n rangeOfComposedCharacterSequenceAtIndex:60].location];
+  if (![n length]) n = @"Chat";
+  return [@"Media" stringByAppendingPathComponent:n];
+}
+NSString *WARelPathInChat(WAChat *c, NSString *name) {
+  if (!c) return WARelPathForFile(name);
+  NSString *f = WAChatFolder(c);
+  [[NSFileManager defaultManager] createDirectoryAtPath:[[WASettings documentsPath] stringByAppendingPathComponent:f] withIntermediateDirectories:YES attributes:nil error:NULL];
+  return [f stringByAppendingPathComponent:name];
+}
+NSString *WAPathInChat(WAChat *c, NSString *name) { return [[WASettings documentsPath] stringByAppendingPathComponent:WARelPathInChat(c, name)]; }
+// Once: files of the old Media/Received, Media/Sent and Media/Voice Notes folders into their chat's folder (paths updated).
+void WAMoveMediaIntoChatFolders(void) {
+  if ([[NSUserDefaults standardUserDefaults] boolForKey:@"wa_media_perchat"]) return;
+  NSFileManager *fm = [NSFileManager defaultManager]; NSString *docs = [WASettings documentsPath];
+  NSArray *old = [NSArray arrayWithObjects:@"Media/Received/", @"Media/Sent/", @"Media/Voice Notes/", nil];
+  NSUInteger moved = 0;
+  NSString *(^move)(NSString *, WAChat *) = ^NSString *(NSString *p, WAChat *c) {      // returns the new path in the same form (absolute / relative)
+    if (![p length]) return p;
+    BOOL rel = ![p isAbsolutePath]; NSString *abs = rel ? [docs stringByAppendingPathComponent:p] : p;
+    NSString *r = [abs hasPrefix:docs] ? [abs substringFromIndex:[docs length] + 1] : nil; if (!r) return p;
+    BOOL inOld = NO; for (NSString *o in old) if ([r hasPrefix:o]) { inOld = YES; break; }
+    if (!inOld && [r hasPrefix:@"Media/"] && [r rangeOfString:@"/Sent/"].location != NSNotFound) inOld = YES;   // Media/<chat>/Sent/Photos|Videos|Audio
+    if (!inOld || ![fm fileExistsAtPath:abs]) return p;
+    NSString *nr = WARelPathInChat(c, [abs lastPathComponent]), *na = [docs stringByAppendingPathComponent:nr];
+    if ([fm fileExistsAtPath:na] || [fm moveItemAtPath:abs toPath:na error:NULL]) {
+      for (NSString *side in [NSArray arrayWithObjects:[abs stringByAppendingString:@".jpg"], [[abs stringByDeletingPathExtension] stringByAppendingPathExtension:@"stk"], [[abs stringByDeletingPathExtension] stringByAppendingPathExtension:@"webp"], nil])   // thumbnails / sticker originals go along
+        if ([fm fileExistsAtPath:side]) [fm moveItemAtPath:side toPath:[[na stringByDeletingLastPathComponent] stringByAppendingPathComponent:[side lastPathComponent]] error:NULL];
+      return rel ? nr : na;
+    }
+    return p;
+  };
+  for (WAChat *c in [WAStore shared].chats) for (WAMessage *m in c.messages) {
+    NSString *a = m.mediaFile, *b = m.videoPath, *d = m.audioPath;
+    if ([a length]) { NSString *x = move(a, c); if (![x isEqualToString:a]) { m.mediaFile = x; moved++; } }
+    if ([b length]) { NSString *x = move(b, c); if (![x isEqualToString:b]) { m.videoPath = x; moved++; } }
+    if ([d length] && ![d hasPrefix:@"ipod-library:"]) { NSString *x = move(d, c); if (![x isEqualToString:d]) { m.audioPath = x; moved++; } }
+  }
+  [[WAStore shared] saveNow];
+  { NSString *media = [docs stringByAppendingPathComponent:@"Media"];             // the old folders, once empty, go away
+    NSMutableArray *dirs = [NSMutableArray arrayWithObjects:@"Received", @"Sent", @"Voice Notes", nil];
+    for (NSString *chatDir in [fm contentsOfDirectoryAtPath:media error:NULL]) for (NSString *k in [NSArray arrayWithObjects:@"Sent/Photos", @"Sent/Videos", @"Sent/Audio", @"Sent", nil]) [dirs addObject:[chatDir stringByAppendingPathComponent:k]];
+    for (NSString *d in dirs) { NSString *full = [media stringByAppendingPathComponent:d]; NSArray *left = [fm contentsOfDirectoryAtPath:full error:NULL];
+      if (left && ![[left filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"NOT (SELF BEGINSWITH '.')"]] count]) [fm removeItemAtPath:full error:NULL]; } }
+  [[NSUserDefaults standardUserDefaults] setBool:YES forKey:@"wa_media_perchat"]; [[NSUserDefaults standardUserDefaults] synchronize];
+  NSLog(@"media: %lu files moved into chat folders", (unsigned long)moved);
+}
 // An existing file for a stored path (absolute, or relative to Documents): as stored, else where tidying moved it. nil if gone.
 NSString *WAFindFile(NSString *p) {
   if (![p length]) return nil;
@@ -1119,9 +1179,16 @@ NSString *WAImagePrint(UIImage *im) {
   CGContextSetInterpolationQuality(c, kCGInterpolationMedium);
   CGContextDrawImage(c, CGRectMake(0, 0, 8, 8), im.CGImage); CGContextRelease(c);
   NSMutableString *o = [NSMutableString stringWithCapacity:64]; int i;
-  for (i = 0; i < 64; i++) [o appendFormat:@"%c", 'a' + px[i] / 32];
+  for (i = 0; i < 64; i++) [o appendFormat:@"%c", '0' + px[i] / 4];         // 64 levels; compare with WAImageSimilar (tolerant: JPEG vs fresh copy)
   objc_setAssociatedObject(im, &kPrint, o, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   return o;
+}
+// The same picture (re-encoded, rescaled): the 8x8 grey prints differ only a little on average.
+BOOL WAImageSimilar(UIImage *a, UIImage *b) {
+  NSString *pa = WAImagePrint(a), *pb = WAImagePrint(b);
+  if ([pa length] != 64 || [pb length] != 64) return [pa isEqualToString:pb];
+  int sum = 0, i; for (i = 0; i < 64; i++) sum += abs((int)[pa characterAtIndex:i] - (int)[pb characterAtIndex:i]);
+  return sum <= 64 * 2;                                                             // mean difference of 2 of 64 levels
 }
 @implementation WAStatusStore
 + (WAStatusStore *)shared {
@@ -1190,7 +1257,9 @@ NSString *WAImagePrint(UIImage *im) {
     if ([sid length] && [e.sid isEqualToString:sid]) return;
     if (!e.mine && [e.name isEqualToString:name] && [e.date isEqualToDate:d]) return;
     if (!e.mine && [phone length] && [e.phone isEqualToString:phone] && d && e.date && fabs([e.date timeIntervalSinceDate:d]) < 2) return;
-    if (!e.mine && d && e.date && fabs([e.date timeIntervalSinceDate:d]) < 1 && [(e.caption ? e.caption : @"") isEqualToString:(cap ? cap : @"")] && [WAImagePrint(e.image) isEqualToString:WAImagePrint(img)]) return;   // same second + same caption: the same status under a LID / another name
+    if (!e.mine && d && e.date && fabs([e.date timeIntervalSinceDate:d]) < 120 && [(e.caption ? e.caption : @"") isEqualToString:(cap ? cap : @"")]
+        && (([videoPath length] > 0) == ([e.videoPath length] > 0)) && WAImageSimilar(e.image, img)) {   // the same picture again (another id / address): once
+      NSLog(@"status %@ is a copy of %@: not added", sid, e.sid); return; }
   }
   WAStatus *s = [[WAStatus alloc] init];
   s.name = name; s.caption = cap; s.image = img; s.date = d ? d : [NSDate date]; s.mine = [name isEqualToString:WAT(@"Tu")]; s.viewed = s.mine; s.sid = sid; s.phone = phone; s.videoPath = videoPath;
@@ -1203,6 +1272,34 @@ NSString *WAImagePrint(UIImage *im) {
   [UIImageJPEGRepresentation(img, 0.8) writeToFile:p atomically:YES]; s.path = p;
   [self.items addObject:s]; [self sort]; [self persist];
   [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:nil];
+}
+// phone -> that person's statuses (oldest first, copies left out); rebuilt at most every 2 s, so a scrolling chat list stays cheap
+- (NSDictionary *)statusIndex {
+  static NSDictionary *idx; static NSDate *built; static NSUInteger builtCount;
+  if (idx && built && [[NSDate date] timeIntervalSinceDate:built] < 2 && builtCount == [self.items count]) return idx;
+  NSMutableDictionary *d = [NSMutableDictionary dictionary]; NSMutableSet *sids = [NSMutableSet set];
+  for (WAStatus *st in [self.items reverseObjectEnumerator]) {                       // items are newest first
+    if (st.mine || [[NSDate date] timeIntervalSinceDate:st.date] > 86400) continue;
+    if ([st.sid length]) { if ([sids containsObject:st.sid]) continue; [sids addObject:st.sid]; }
+    NSString *ph = st.phone; { NSString *real = [[WASignal shared] userForLid:ph]; if ([real length]) ph = real; }
+    if (![ph length] && [st.name hasPrefix:@"+"]) ph = [st.name substringFromIndex:1];
+    if (![ph length]) continue;
+    NSMutableArray *a = [d objectForKey:ph]; if (!a) { a = [NSMutableArray array]; [d setObject:a forKey:ph]; }
+    BOOL twin = NO; for (WAStatus *o in a) if (fabs([o.date timeIntervalSinceDate:st.date]) < 120 && [(o.caption ? o.caption : @"") isEqualToString:(st.caption ? st.caption : @"")] && WAImageSimilar(o.image, st.image)) { twin = YES; break; }
+    if (!twin) [a addObject:st];
+  }
+  idx = d; built = [NSDate date]; builtCount = [self.items count];
+  return idx;
+}
+- (NSArray *)statusesForPhone:(NSString *)phone {
+  if (![phone length]) return nil;
+  NSString *real = [[WASignal shared] userForLid:phone]; if ([real length]) phone = real;
+  return [[self statusIndex] objectForKey:phone];
+}
+- (int)ringForPhone:(NSString *)phone {
+  NSArray *a = [self statusesForPhone:phone]; if (![a count]) return 0;
+  for (WAStatus *st in a) if (!st.viewed) return 2;
+  return 1;
 }
 - (void)deleteStatus:(WAStatus *)s {
   if (!s) return;
@@ -1260,9 +1357,8 @@ NSString *WAImagePrint(UIImage *im) {
 static NSString *WASentRel(WAChat *c, NSString *kind, NSString *file) {
   NSString *who = [[[c.name length] ? c.name : @"Chat" stringByReplacingOccurrencesOfString:@"/" withString:@"-"] stringByReplacingOccurrencesOfString:@":" withString:@"-"];
   who = [who stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]; if (![who length] || [who hasPrefix:@"."]) who = @"Chat";
-  NSString *rel = [[[@"Media" stringByAppendingPathComponent:who] stringByAppendingPathComponent:@"Sent"] stringByAppendingPathComponent:kind];
-  [[NSFileManager defaultManager] createDirectoryAtPath:[[WASettings documentsPath] stringByAppendingPathComponent:rel] withIntermediateDirectories:YES attributes:nil error:NULL];
-  return [rel stringByAppendingPathComponent:file];
+  (void)who; (void)kind;
+  return WARelPathInChat(c, file);                                                 // everything of a chat in its one folder (no Sent/Photos, Sent/Videos…)
 }
 - (void)sendMessage:(WAMessage *)m inChat:(WAChat *)c {
   if (!m || !c) return;
@@ -1289,11 +1385,11 @@ static NSString *WASentRel(WAChat *c, NSString *kind, NSString *file) {
       NSData *raw = [NSData dataWithContentsOfFile:m.stickerSrc];
       if (!raw || [raw length] > 1000 * 1024) { [WAUI alert:[WAT(@"Sticker non leggibile.") stringByAppendingFormat:@" (%@)", raw ? [NSString stringWithFormat:@"%lu KB", (unsigned long)([raw length] / 1024)] : @"file mancante"]]; return; }
       BOOL anim = memmem([raw bytes], [raw length], "ANMF", 4) != NULL;
-      NSString *base = WAPathForFile([NSString stringWithFormat:@"tx_%@", m.msgId]);
+      NSString *base = WAPathInChat(c, [NSString stringWithFormat:@"tx_%@", m.msgId]);
       if (m.image) [UIImagePNGRepresentation(m.image) writeToFile:[base stringByAppendingPathExtension:@"png"] atomically:YES];
       [raw writeToFile:[base stringByAppendingPathExtension:@"stk"] atomically:YES];
       if (anim) [raw writeToFile:[base stringByAppendingPathExtension:@"webp"] atomically:YES];
-      m.mediaFile = WARelPathForFile([NSString stringWithFormat:@"tx_%@.png", m.msgId]);
+      m.mediaFile = WARelPathInChat(c, [NSString stringWithFormat:@"tx_%@.png", m.msgId]);
       float sc = m.image ? 512.0f / MAX(m.image.size.width, m.image.size.height) : 1.0f;
       NSMutableDictionary *md = [NSMutableDictionary dictionaryWithObjectsAndKeys:@"sticker", @"kind", raw, @"data", @"image/webp", @"mime", [NSNumber numberWithInt:(int)(m.image.size.width * sc)], @"width", [NSNumber numberWithInt:(int)(m.image.size.height * sc)], @"height", [NSNumber numberWithBool:anim], @"animated", nil];
       queued = [[WAPairing live] sendMedia:md toUser:user group:gj msgId:m.msgId];
@@ -1311,8 +1407,7 @@ static NSString *WASentRel(WAChat *c, NSString *kind, NSString *file) {
       if ([vd length] > 14 * 1024 * 1024) { [WAUI alert:WAT(@"Video troppo grande (massimo 14 MB per ora).")]; return; }
       double secs = 0; { AVURLAsset *as = [AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:m.videoPath] options:nil]; secs = CMTimeGetSeconds(as.duration); if (secs != secs || secs < 0) secs = 0; }
       m.mediaFile = [m.videoPath hasPrefix:[[WASettings documentsPath] stringByAppendingString:@"/"]] ? [m.videoPath substringFromIndex:[[WASettings documentsPath] length] + 1] : [m.videoPath lastPathComponent];
-      { NSString *keep = [[WASettings documentsPath] stringByAppendingPathComponent:WASentRel(c, @"Videos", [NSString stringWithFormat:@"WA-%@.mp4", m.msgId])];     // a copy in the chat's Sent folder
-        if (![[NSFileManager defaultManager] fileExistsAtPath:keep]) [[NSFileManager defaultManager] copyItemAtPath:m.videoPath toPath:keep error:NULL]; }
+      // (the video already lies in the chat's folder: no second copy)
       if (m.image) [UIImageJPEGRepresentation(m.image, 0.7) writeToFile:[m.videoPath stringByAppendingString:@".jpg"] atomically:YES];
       UIImage *th = [WAUI scaled:m.image max:90]; NSData *tj = th ? UIImageJPEGRepresentation(th, 0.6) : nil;
       NSMutableDictionary *md = [NSMutableDictionary dictionaryWithObjectsAndKeys:@"video", @"kind", vd, @"data", @"video/mp4", @"mime", [NSNumber numberWithInt:(int)(secs + 0.5)], @"seconds", [NSNumber numberWithInt:(int)m.image.size.width], @"width", [NSNumber numberWithInt:(int)m.image.size.height], @"height", nil];
@@ -1330,7 +1425,7 @@ static NSString *WASentRel(WAChat *c, NSString *kind, NSString *file) {
     } else if (m.kind == WAKindAudio && [m.audioPath hasPrefix:@"/"]) {
       m.mediaFile = [m.audioPath hasPrefix:[[WASettings documentsPath] stringByAppendingString:@"/"]] ? [m.audioPath substringFromIndex:[[WASettings documentsPath] length] + 1] : [m.audioPath lastPathComponent];
       { NSString *keep = [[WASettings documentsPath] stringByAppendingPathComponent:WASentRel(c, @"Audio", [NSString stringWithFormat:@"WA-%@.wav", m.msgId])];
-        if (![[NSFileManager defaultManager] fileExistsAtPath:keep]) [[NSFileManager defaultManager] copyItemAtPath:m.audioPath toPath:keep error:NULL]; }
+        if (![[keep stringByDeletingLastPathComponent] isEqualToString:[m.audioPath stringByDeletingLastPathComponent]] && ![[NSFileManager defaultManager] fileExistsAtPath:keep]) [[NSFileManager defaultManager] copyItemAtPath:m.audioPath toPath:keep error:NULL]; }   // already in the chat's folder: no copy
       NSString *ap = m.audioPath, *mid = m.msgId; int secs = (int)(m.duration + 0.5); BOOL vo = m.viewOnce;    // Opus encoding takes a while: never on the main thread
       dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
         NSData *au = [NSData dataWithContentsOfFile:ap];
@@ -1359,10 +1454,7 @@ static NSString *WASentRel(WAChat *c, NSString *kind, NSString *file) {
     for (WAMessage *o in c.messages) if (o.outgoing && o.state >= WAMsgDelivered) o.state = WAMsgRead;   // a reply means the contact read our messages
   }
   [[WAStore shared] addMessage:m toChat:c];
-  if (m.kind == WAKindUnsupported && [UIApplication sharedApplication].applicationState == UIApplicationStateActive) {
-    UIAlertView *a = [[UIAlertView alloc] initWithTitle:nil message:WAT(@"This message is not compatible with this WhatsApp version.") delegate:nil cancelButtonTitle:@"OK" otherButtonTitles:nil];
-    [a show];
-  }
+  if (m.kind == WAKindUnsupported) return;              // a stand-in (the phone often sends the real message right after): no alert, no notification
   if ([c isSilenced]) return;                           // muted chats: no sound, no notification, no banner
   UIApplication *app = [UIApplication sharedApplication];
   if (app.applicationState != UIApplicationStateActive) {

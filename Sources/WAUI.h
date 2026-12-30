@@ -60,8 +60,14 @@ UIColor *WAGreen(void);
 UIColor *WAIncomingGray(void);
 UIColor *WASecondaryText(void);
 UIView *WAGlassView(CGRect frame, CGFloat radius);
+BOOL WAIsSlowDevice(void);
+UIView *WAGlassContent(UIView *v);              // A7/A8 or 1 GB RAM: no live blur
 UIButton *WAGlassButton(CGRect frame, UIImage *glyph);
 UIColor *WABrandGreen(void);
+int WAAccentIndex(void);
+void WASetAccentIndex(int i);
+NSArray *WAAccentNames(void);
+UIColor *WAAccentSwatch(int i);
 UIImage *WAGlyph(NSString *name, CGFloat size, UIColor *color);
 UIImage *WASendGlyph(CGFloat size);
 UIImage *WAMessageBubble(UIColor *fill, BOOL right);

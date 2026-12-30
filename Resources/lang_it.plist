@@ -211,9 +211,9 @@ Avviane una dai pulsanti telefono o video in alto in una chat.</string>
 	<key>Swipe left to remove</key>
 	<string>Scorri a sinistra per rimuovere</string>
 	<key>You reacted %@ to: “%@”</key>
-	<string>Hai reagito con %1$@ a: “%2$@”</string>
+	<string>Hai reagito con %1$@ a: “%2$@”.</string>
 	<key>%@ reacted %@ to: “%@”</key>
-	<string>%1$@ ha reagito con %2$@ a: “%3$@”</string>
+	<string>%1$@ ha reagito con %2$@ a: “%3$@”.</string>
 	<key>You changed the group name to “%@”</key>
 	<string>Hai cambiato il nome del gruppo in “%@”</string>
 	<key>%@ changed the group name to “%@”</key>
@@ -238,5 +238,29 @@ Avviane una dai pulsanti telefono o video in alto in una chat.</string>
 	<string>%@ ti ha rimosso</string>
 	<key>%@ removed %@</key>
 	<string>%1$@ ha rimosso %2$@</string>
+	<key>Report bugs or logs to me on Discord: .uasset</key>
+	<string>Segnalami bug o log su Discord: .uasset</string>
+	<key>Add</key>
+	<string>Aggiungi</string>
+	<key>Accent colour</key>
+	<string>Colore principale</string>
+	<key>Green</key>
+	<string>Verde</string>
+	<key>Blue</key>
+	<string>Blu</string>
+	<key>Purple</key>
+	<string>Viola</string>
+	<key>Pink</key>
+	<string>Rosa</string>
+	<key>Orange</key>
+	<string>Arancione</string>
+	<key>Teal</key>
+	<string>Verde acqua</string>
+	<key>Red</key>
+	<string>Rosso</string>
+	<key>Graphite</key>
+	<string>Grafite</string>
+	<key>A few places (the tab bar, some buttons) change after restarting the app.</key>
+	<string>Alcuni punti (la barra delle schede, alcuni pulsanti) cambiano dopo il riavvio dell’app.</string>
 </dict>
 </plist>

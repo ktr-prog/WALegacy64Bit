@@ -8,12 +8,14 @@
 #import "ChatViewController.h"
 #import <QuartzCore/QuartzCore.h>
 #import "MediaViewControllers.h"
+#import "ExtraViewControllers.h"
 #import <objc/runtime.h>
 
 #pragma mark - Chat list cell
 
 @interface WAChatCell : UITableViewCell
 - (void)configureWithChat:(WAChat *)ch;
+@property (nonatomic, copy) void (^onAvatar)(void);       // set while the person has a status: the picture opens it
 + (UIImage *)pinGlyph;
 + (UIImage *)muteGlyph;
 @end
@@ -29,6 +31,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   return t ? t : im;
 }
 @implementation WAChatCell {
+  CAShapeLayer *_ring;
   UIImageView *_avatar, *_tick;
   UILabel *_name, *_preview, *_date, *_badge, *_mute;
   UIImageView *_pvIcon, *_chev;
@@ -39,6 +42,10 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   if (self) {
     _avatar = [[UIImageView alloc] init];
     _avatar.layer.cornerRadius = 26.5f; _avatar.clipsToBounds = YES; _avatar.contentMode = UIViewContentModeScaleAspectFill;
+    _ring = [CAShapeLayer layer]; _ring.fillColor = [UIColor clearColor].CGColor; _ring.lineWidth = 2.2f; _ring.hidden = YES;   // status ring, as in WhatsApp
+    [self.contentView.layer addSublayer:_ring];
+    _avatar.userInteractionEnabled = YES;
+    [_avatar addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(avatarTapped:)]];
     self.backgroundColor = [UIColor blackColor];
     UIView *sel = [[UIView alloc] init]; sel.backgroundColor = WA_RGB(44, 44, 46); self.selectedBackgroundView = sel;
     _tick = [[UIImageView alloc] init]; _tick.contentMode = UIViewContentModeScaleAspectFit;
@@ -61,12 +68,37 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   return self;
 }
 
+// The preview starts on the FIRST line: no leading spaces, and a very long word (a link) may break anywhere
+// (it used to jump whole to line 2, leaving line 1 with only the tick / camera icon).
+static NSString *WABreakableLine(NSString *t) {
+  t = [t stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+  if ([t length] < 18) return t;
+  NSMutableString *o = [NSMutableString stringWithCapacity:[t length] + 16]; NSUInteger run = 0;
+  for (NSUInteger i = 0; i < [t length]; ) {
+    NSRange r = [t rangeOfComposedCharacterSequenceAtIndex:i]; NSString *ch = [t substringWithRange:r];
+    [o appendString:ch]; i = NSMaxRange(r);
+    if ([ch rangeOfCharacterFromSet:[NSCharacterSet whitespaceCharacterSet]].location != NSNotFound) run = 0;
+    else if (++run >= 10) { [o appendString:@"\u200B"]; run = 0; }                  // invisible break chance
+  }
+  return o;
+}
+- (void)avatarTapped:(UITapGestureRecognizer *)g {
+  if (self.onAvatar) { self.onAvatar(); return; }
+  UITableView *tv = (UITableView *)self.superview; while (tv && ![tv isKindOfClass:[UITableView class]]) tv = (UITableView *)tv.superview;   // no status: a normal tap on the row
+  NSIndexPath *ip = [tv indexPathForCell:self]; if (ip && [tv.delegate respondsToSelector:@selector(tableView:didSelectRowAtIndexPath:)]) [tv.delegate tableView:tv didSelectRowAtIndexPath:ip];
+}
+- (void)setStatusRing:(int)ring {
+  _ring.hidden = (ring == 0);
+  if (ring) { _ring.strokeColor = (ring == 2 ? WABrandGreen() : WA_RGB(99, 99, 102)).CGColor; _ring.lineWidth = ring == 2 ? 2.4f : 1.6f; }
+  _avatar.transform = ring ? CGAffineTransformMakeScale(46.0f / 53, 46.0f / 53) : CGAffineTransformIdentity;   // the picture a bit smaller inside the ring
+}
 - (void)configureWithChat:(WAChat *)ch {
   WAMessage *last = [ch lastMessage];
+  [self setStatusRing:(!ch.isGroup && [ch.phone length]) ? [[WAStatusStore shared] ringForPhone:ch.phone] : 0];
   _avatar.image = ch.groupPhoto ? WAThumb(ch.groupPhoto, 53) : [WAUI avatarForName:ch.name size:53];
   _name.text = [WAContacts decorate:[[ch.name stringByReplacingOccurrencesOfString:@"\n" withString:@" "] stringByReplacingOccurrencesOfString:@"\r" withString:@" "]];
   { NSAttributedString *na = [WAUI emojiAttributed:_name.text font:_name.font color:_name.textColor ? _name.textColor : [UIColor whiteColor]]; if (na) _name.attributedText = na; }   // new emoji in names as pictures
-  _preview.text = [[[ch preview] stringByReplacingOccurrencesOfString:@"\n" withString:@" "] stringByReplacingOccurrencesOfString:@"\r" withString:@" "];
+  _preview.text = WABreakableLine([[[ch preview] stringByReplacingOccurrencesOfString:@"\n" withString:@" "] stringByReplacingOccurrencesOfString:@"\r" withString:@" "]);
   _name.numberOfLines = 1; _preview.numberOfLines = 2;
   UIImage *pi = nil;
   if (last) switch (last.kind) {
@@ -149,7 +181,9 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   [super layoutSubviews];
   CGFloat w = self.contentView.bounds.size.width, h = self.contentView.bounds.size.height;
   CGFloat ah = 53, ay = floorf((h - ah) / 2), tx = 83.5f, rm = 14;
-  _avatar.frame = CGRectMake(18, ay, ah, ah);
+  _avatar.bounds = CGRectMake(0, 0, ah, ah); _avatar.center = CGPointMake(18 + ah / 2, ay + ah / 2);
+  _ring.frame = self.contentView.bounds;
+  _ring.path = [UIBezierPath bezierPathWithOvalInRect:CGRectInset(CGRectMake(18, ay, ah, ah), 0.8f, 0.8f)].CGPath;
   CGFloat dw = MIN(110, ceilf([_date.text sizeWithAttributes:[NSDictionary dictionaryWithObject:_date.font forKey:NSFontAttributeName]].width) + 2);
   _date.frame = CGRectMake(w - rm - dw, roundf(24.8f - _date.font.ascender), dw, ceilf(_date.font.lineHeight));
   _name.frame = CGRectMake(tx, roundf(24.8f - _name.font.ascender), MAX(20, _date.frame.origin.x - 8 - tx), ceilf(_name.font.lineHeight));
@@ -587,7 +621,16 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
   WAChatCell *c = (WAChatCell *)[t dequeueReusableCellWithIdentifier:@"chat"];
   if (!c) c = [[WAChatCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"chat"];
-  if ((NSUInteger)ip.row < [_visible count]) [c configureWithChat:[_visible objectAtIndex:ip.row]];
+  if ((NSUInteger)ip.row < [_visible count]) {
+    WAChat *ch = [_visible objectAtIndex:ip.row];
+    [c configureWithChat:ch];
+    NSArray *sts = (!ch.isGroup && [ch.phone length]) ? [[WAStatusStore shared] statusesForPhone:ch.phone] : nil;
+    __weak UIViewController *wself = self;
+    c.onAvatar = [sts count] ? ^{                                                // the ring: tap the picture to watch that person's status
+      NSUInteger st = 0; for (NSUInteger q = 0; q < [sts count]; q++) if (![[sts objectAtIndex:q] viewed]) { st = q; break; }
+      [wself presentViewController:[[StatusPlayerViewController alloc] initWithStatuses:sts startIndex:st] animated:YES completion:nil];
+    } : nil;
+  }
   return c;
 }
 
@@ -1253,9 +1296,14 @@ static UIImage *AvatarWithBadge(UIImage *av, NSString *emoji) {
   if (!c) { c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"r"]; c.selectionStyle = UITableViewCellSelectionStyleNone; c.textLabel.font = [UIFont boldSystemFontOfSize:19]; c.detailTextLabel.font = [UIFont systemFontOfSize:14]; }
   NSDictionary *r = [_m.reactions objectAtIndex:ip.row];
   NSString *who = [r objectForKey:@"who"]; BOOL me = [who isEqualToString:WAT(@"You")];
-  UIImage *ph = me ? [WASettings profilePhoto] : [WAStore personPhotoForPhone:[r objectForKey:@"phone"]];
-  c.imageView.image = AvatarWithBadge(ph ? ph : [WAUI avatarForName:who size:48], [r objectForKey:@"emoji"]);
-  c.textLabel.text = me ? WAT(@"Tu") : [WAContacts decorate:who];
+  NSString *rp = [r objectForKey:@"phone"]; { NSString *real = [[WASignal shared] userForLid:rp]; if ([real length]) rp = real; }   // LID -> number
+  if (![rp length] && [who hasPrefix:@"+"]) { rp = [who substringFromIndex:1]; NSString *real = [[WASignal shared] userForLid:rp]; if ([real length]) rp = real; }
+  UIImage *ph = me ? [WASettings profilePhoto] : [WAStore personPhotoForPhone:rp];
+  if (!ph && me) ph = [WAStore personPhotoForPhone:[WASettings string:@"wa_myphone" def:@""]];   // my WhatsApp picture, as under "You"
+  NSString *shown = who;                                                           // the name as it is NOW (saved contact > push name > number)
+  if (!me && [rp length]) { NSString *cn = [WAContacts nameForPhone:rp]; if (![cn length]) { NSString *pn = [WAContacts pushNameForPhone:rp]; if ([pn length]) cn = [pn hasPrefix:@"~"] ? pn : [@"~" stringByAppendingString:pn]; } if ([cn length]) shown = cn; }
+  c.imageView.image = AvatarWithBadge(ph ? ph : [WAUI avatarForName:shown size:48], [r objectForKey:@"emoji"]);
+  c.textLabel.text = me ? WAT(@"Tu") : [WAContacts decorate:shown];
   c.detailTextLabel.text = me ? WAT(@"Swipe left to remove") : WAT(@"Reazione");
   c.textLabel.textColor = [UIColor whiteColor]; c.detailTextLabel.textColor = WASecondaryText(); c.backgroundColor = [UIColor blackColor];
   c.accessoryView = nil; c.selectionStyle = UITableViewCellSelectionStyleNone;
@@ -1272,10 +1320,12 @@ static UIImage *AvatarWithBadge(UIImage *av, NSString *emoji) {
   self = [super initWithStyle:UITableViewStyleGrouped];
   if (self) {
     _m = m; self.title = WAT(@"Info messaggio");
-    _read = [m.readBy copy];
-    NSMutableArray *d = [NSMutableArray array];
-    for (NSString *p in m.deliveredTo) if (![m.readBy containsObject:p]) [d addObject:p];
-    _deliv = d;
+    NSString *me = [WASettings string:@"wa_myphone" def:@""], *myLid = [me length] ? [[WASignal shared] lidAliasForUser:me] : nil;
+    BOOL (^isMe)(NSString *) = ^BOOL(NSString *p) { NSString *r = [[WASignal shared] userForLid:p]; return [me length] && ([p isEqualToString:me] || [r isEqualToString:me] || [p isEqualToString:myLid]); };   // my phone / other Web clients
+    NSMutableArray *r = [NSMutableArray array], *d = [NSMutableArray array];
+    for (NSString *p in m.readBy) if (!isMe(p)) [r addObject:p];
+    for (NSString *p in m.deliveredTo) if (![m.readBy containsObject:p] && !isMe(p)) [d addObject:p];
+    _read = r; _deliv = d;
     _unavail = ![_read count] && ![_deliv count] && [[NSDate date] timeIntervalSinceDate:m.date] > 6 * 3600;      // old messages: the receipts were never recorded
   }
   return self;

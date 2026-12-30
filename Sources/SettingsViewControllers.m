@@ -335,14 +335,14 @@ static const int kCustNav[6][3] = {{22, 22, 24}, {109, 132, 162}, {44, 120, 70},
 @implementation WAChatSettingsViewController {
   BOOL _look;
 }
-- (NSInteger)realSec:(NSInteger)s { return _look ? 3 : s; }
+- (NSInteger)realSec:(NSInteger)s { return _look ? 3 : (s == 2 ? 4 : (s == 3 ? 2 : s)); }   // 0 notifications, 1 media, 4 accent colour, 2 blocked
 - (id)initAppearance { self = [self init]; if (self) { _look = YES; self.title = WAT(@"Aspetto"); } return self; }
 - (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self.tableView reloadData]; }
 - (id)init { self = [super initWithStyle:UITableViewStyleGrouped]; if (self) self.title = WAT(@"Chats"); return self; }
 static NSArray *SwitchKeys(void) { return [NSArray arrayWithObjects:@"showPreview", @"inAppSounds", @"autoWifi", @"autoCell", @"optimized", @"keepAlive", nil]; }
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return _look ? 1 : 3; }
-- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { static const int n[4] = {3, 3, 1, 5}; return n[[self realSec:s]]; }   /* "All Media" row removed */
-- (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s { s = [self realSec:s]; return s == 0 ? WAT(@"Notifiche") : (s == 1 ? WAT(@"Cloud e media") : (s == 3 ? WAT(@"Aspetto") : nil)); }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return _look ? 1 : 4; }
+- (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { static const int n[5] = {3, 3, 1, 5, 1}; return n[[self realSec:s]]; }   /* "All Media" row removed */
+- (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s { s = [self realSec:s]; return s == 0 ? WAT(@"Notifiche") : (s == 1 ? WAT(@"Cloud e media") : ((s == 3 || s == 4) ? WAT(@"Aspetto") : nil)); }
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s { s = [self realSec:s]; return s == 1 ? WAT(@"I download ottimizzati riducono la qualità dei media su reti lente.") : (s == 0 ? WAT(@"Mantiene l\u2019app collegata per ricevere messaggi e chiamate anche con lo schermo spento o dopo aver premuto Home. Usa un po\u2019 pi\u00f9 di batteria.") : nil); }
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)ip {
   NSInteger sec = [self realSec:ip.section];
@@ -357,6 +357,14 @@ static NSArray *SwitchKeys(void) { return [NSArray arrayWithObjects:@"showPrevie
     NSArray *titles = [NSArray arrayWithObjects:WAT(@"Mostra anteprima"), WAT(@"Suoni in-app"), WAT(@"Download automatico (Wi-Fi)"), WAT(@"Download automatico (cellulare)"), WAT(@"Download ottimizzati"), WAT(@"Resta attiva in background"), nil];
     c.textLabel.text = [titles objectAtIndex:tag]; c.textLabel.font = [UIFont boldSystemFontOfSize:15];
     UISwitch *sw = (UISwitch *)c.accessoryView; sw.tag = tag; sw.on = [WASettings flag:[SwitchKeys() objectAtIndex:tag] def:(tag != 3 && tag != 4)];   // mobile auto-download and data saving: off until switched on
+    return c;
+  }
+  if (sec == 4) {                                                                    // accent colour: bubbles, buttons, badges
+    UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
+    c.accessoryType = UITableViewCellAccessoryDisclosureIndicator; c.textLabel.font = [UIFont boldSystemFontOfSize:15];
+    c.textLabel.text = WAT(@"Accent colour"); c.detailTextLabel.text = [WAAccentNames() objectAtIndex:WAAccentIndex()];
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(22, 22), NO, 0); [WAAccentSwatch(WAAccentIndex()) setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(1, 1, 20, 20)] fill];
+    c.imageView.image = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
     return c;
   }
   if (sec == 3) {
@@ -376,6 +384,15 @@ static NSArray *SwitchKeys(void) { return [NSArray arrayWithObjects:@"showPrevie
   return c;
 }
 - (void)actionSheet:(UIActionSheet *)a clickedButtonAtIndex:(NSInteger)i {
+  if (a.tag == 4404) {
+    if (i == a.cancelButtonIndex || i < 0 || i > 7) return;
+    WASetAccentIndex((int)i);
+    [WAUI applyThemeEverywhere];
+    [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:nil];   // lists and chats redraw in the new colour
+    [self.tableView reloadData];
+    [WAUI alert:WAT(@"A few places (the tab bar, some buttons) change after restarting the app.")];
+    return;
+  }
   if ((a.tag == 4402 || a.tag == 4403) && i != a.cancelButtonIndex) { [WAUI setBubbleColorIndex:(int)i outgoing:a.tag == 4402]; [self.tableView reloadData]; return; }
   if (a.tag != 4401 || i == a.cancelButtonIndex) return;
   [[NSUserDefaults standardUserDefaults] setInteger:i forKey:@"wa_navcolor"]; [[NSUserDefaults standardUserDefaults] synchronize];
@@ -391,6 +408,12 @@ static NSArray *SwitchKeys(void) { return [NSArray arrayWithObjects:@"showPrevie
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
   [t deselectRowAtIndexPath:ip animated:YES];
   NSInteger sec = [self realSec:ip.section];
+  if (sec == 4) {
+    UIActionSheet *a = [[UIActionSheet alloc] initWithTitle:WAT(@"Accent colour") delegate:self cancelButtonTitle:nil destructiveButtonTitle:nil otherButtonTitles:nil];
+    for (NSString *n in WAAccentNames()) [a addButtonWithTitle:n];
+    a.cancelButtonIndex = [a addButtonWithTitle:WAT(@"Annulla")]; a.tag = 4404; [a showInView:self.view];
+    return;
+  }
   if (sec == 3) {
     if (ip.row == 0) [self.navigationController pushViewController:[[WAWallpaperViewController alloc] initWithChatId:nil] animated:YES];
     else if (ip.row == 4) [self.navigationController pushViewController:[[WABubbleStyleViewController alloc] init] animated:YES];
@@ -763,6 +786,11 @@ NSArray *WALatestNewsSlide(void) {
   _header = [[WAMeHeader alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width, 96)];
   _header.autoresizingMask = UIViewAutoresizingFlexibleWidth;
   self.tableView.tableHeaderView = WATitleHeader(WAT(@"You"), _header, self.view.bounds.size.width);   // big title + the profile card, like WhatsApp
+  { UILabel *fl = [[UILabel alloc] initWithFrame:CGRectMake(0, 0, self.view.bounds.size.width, 54)];   // plain line at the very end (not a button, not a link)
+    fl.text = WAT(@"Report bugs or logs to me on Discord: .uasset"); fl.textAlignment = NSTextAlignmentCenter;
+    fl.font = [UIFont systemFontOfSize:13]; fl.textColor = WASecondaryText(); fl.backgroundColor = [UIColor clearColor];
+    fl.numberOfLines = 2; fl.userInteractionEnabled = NO; fl.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    self.tableView.tableFooterView = fl; }
   if (@available(iOS 11.0, *)) { self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever; self.tableView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentAlways; }
   [WAUI darkOverscrollFor:self.tableView];
   [[NSNotificationCenter defaultCenter] addObserver:_header selector:@selector(reload) name:WAStoreChanged object:nil];

@@ -1,3 +1,4 @@
+#import <sys/sysctl.h>
 #import "WAUI.h"
 #import <CoreText/CoreText.h>
 #import <QuartzCore/QuartzCore.h>
@@ -219,9 +220,9 @@ static NSString *sCurChat = nil;
 }
 + (UIImage *)bubbleIndex:(int)i outgoing:(BOOL)out round:(BOOL)round {
   {                                                                  // iMessage: green out, dark grey in, whatever preset was chosen
-    static UIImage *im[2];
-    if (!im[out ? 1 : 0]) im[out ? 1 : 0] = WAMessageBubble(out ? WAGreen() : WAIncomingGray(), out);
-    if (1) return im[out ? 1 : 0];
+    static UIImage *im[2][8]; int ac = out ? WAAccentIndex() : 0;                  // my bubbles in the accent colour
+    if (!im[out ? 1 : 0][ac]) im[out ? 1 : 0][ac] = WAMessageBubble(out ? WAGreen() : WAIncomingGray(), out);
+    if (1) return im[out ? 1 : 0][ac];
   }
   static UIImage *cache[2][2][10];
   int rs = round ? 1 : 0;
@@ -1063,13 +1064,55 @@ BOOL WAFlatUIKit(void) {
 
 #pragma mark - iMessage look: true black, green, glass
 
-UIColor *WABrandGreen(void) { return WA_RGB(33, 192, 99); }   // WhatsApp's own green (#21C063): buttons, badges, unread times
-UIColor *WAGreen(void) { return WA_RGB(25, 134, 56); }        // SMS green, a shade darker so white text reads well
+// Accent colour (You > Chats > Accent colour): bright shade for buttons, badges, unread times; darker one for my bubbles (white text reads well)
+static const int kAccent[8][6] = {
+  {33, 192, 99,   25, 134, 56},     // green (WhatsApp)
+  {10, 132, 255,  0, 98, 204},      // blue
+  {175, 82, 222,  122, 56, 168},    // purple
+  {255, 55, 95,   196, 36, 76},     // pink
+  {255, 149, 0,   196, 100, 0},     // orange
+  {48, 176, 199,  20, 122, 142},    // teal
+  {255, 69, 58,   192, 40, 32},     // red
+  {152, 152, 157, 72, 72, 76},      // graphite
+};
+static int gAccent = -1;
+int WAAccentIndex(void) {
+  if (gAccent < 0) { NSInteger v = [[NSUserDefaults standardUserDefaults] integerForKey:@"wa_accent"]; gAccent = (v >= 0 && v < 8) ? (int)v : 0; }
+  return gAccent;
+}
+void WASetAccentIndex(int i) {
+  if (i < 0 || i > 7) i = 0; gAccent = i;
+  [[NSUserDefaults standardUserDefaults] setInteger:i forKey:@"wa_accent"]; [[NSUserDefaults standardUserDefaults] synchronize];
+}
+NSArray *WAAccentNames(void) { return [NSArray arrayWithObjects:WAT(@"Green"), WAT(@"Blue"), WAT(@"Purple"), WAT(@"Pink"), WAT(@"Orange"), WAT(@"Teal"), WAT(@"Red"), WAT(@"Graphite"), nil]; }
+UIColor *WAAccentSwatch(int i) { if (i < 0 || i > 7) i = 0; return WA_RGB(kAccent[i][0], kAccent[i][1], kAccent[i][2]); }
+UIColor *WABrandGreen(void) { const int *q = kAccent[WAAccentIndex()]; return WA_RGB(q[0], q[1], q[2]); }
+UIColor *WAGreen(void) { const int *q = kAccent[WAAccentIndex()]; return WA_RGB(q[3], q[4], q[5]); }
 UIColor *WAIncomingGray(void) { return WA_RGB(38, 38, 41); }
 UIColor *WASecondaryText(void) { return WA_RGB(142, 142, 147); }
 
 // The floating controls: translucent dark, like the keyboard's suggestion bar, with a hairline rim.
+// A7/A8 iPhones and iPads, or 1 GB of RAM: live blur (with rounded clipping) is redrawn offscreen on every frame there and makes
+// scrolling stutter. Those get the same look as a solid fill.
+UIView *WAGlassContent(UIView *v) { return [v isKindOfClass:[UIVisualEffectView class]] ? ((UIVisualEffectView *)v).contentView : v; }   // where to add subviews
+BOOL WAIsSlowDevice(void) {
+  static int slow = -1;
+  if (slow < 0) {
+    char m[64] = {0}; size_t n = sizeof m; sysctlbyname("hw.machine", m, &n, NULL, 0);
+    NSString *hw = [NSString stringWithUTF8String:m];
+    slow = ([hw hasPrefix:@"iPhone6,"] || [hw hasPrefix:@"iPhone7,"] || [hw hasPrefix:@"iPod7,"] || [hw hasPrefix:@"iPad4,"] || [hw hasPrefix:@"iPad5,1"] || [hw hasPrefix:@"iPad5,2"]
+            || [NSProcessInfo processInfo].physicalMemory <= 1100ull * 1024 * 1024) ? 1 : 0;
+  }
+  return slow == 1;
+}
 UIView *WAGlassView(CGRect frame, CGFloat radius) {
+  if (WAIsSlowDevice()) {                                                             // same look, no live blur
+    UIView *p = [[UIView alloc] initWithFrame:frame];
+    p.layer.backgroundColor = [UIColor colorWithWhite:0.15f alpha:0.96f].CGColor; p.layer.cornerRadius = radius;
+    p.layer.borderWidth = 0.5f; p.layer.borderColor = [[UIColor colorWithWhite:1 alpha:0.12f] CGColor];
+    p.userInteractionEnabled = NO;
+    return p;
+  }
   UIVisualEffectView *v = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
   v.frame = frame;
   { UIView *tint = [[UIView alloc] initWithFrame:v.bounds]; tint.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -1113,6 +1156,7 @@ UIImage *WAGlyph(NSString *name, CGFloat size, UIColor *color) {
   UIBezierPath *p = [UIBezierPath bezierPath];
   p.lineWidth = 2.2f; p.lineCapStyle = kCGLineCapRound; p.lineJoinStyle = kCGLineJoinRound;
   if ([name isEqualToString:@"back"]) { [p moveToPoint:CGPointMake(15, 4)]; [p addLineToPoint:CGPointMake(7, 12)]; [p addLineToPoint:CGPointMake(15, 20)]; p.lineWidth = 2.6f; [p stroke]; }
+  else if ([name isEqualToString:@"play"]) { [p moveToPoint:CGPointMake(7.5f, 4.5f)]; [p addLineToPoint:CGPointMake(7.5f, 19.5f)]; [p addLineToPoint:CGPointMake(20, 12)]; [p closePath]; [p fill]; }
   else if ([name isEqualToString:@"close"]) { [p moveToPoint:CGPointMake(6, 6)]; [p addLineToPoint:CGPointMake(18, 18)]; [p moveToPoint:CGPointMake(18, 6)]; [p addLineToPoint:CGPointMake(6, 18)]; [p stroke]; }
   else if ([name isEqualToString:@"plus"]) { [p moveToPoint:CGPointMake(12, 4)]; [p addLineToPoint:CGPointMake(12, 20)]; [p moveToPoint:CGPointMake(4, 12)]; [p addLineToPoint:CGPointMake(20, 12)]; [p stroke]; }
   else if ([name isEqualToString:@"video"]) {
@@ -1377,18 +1421,20 @@ static const CGFloat kWACenters5[5] = {0.122f, 0.2896f, 0.510f, 0.7127f, 0.877f}
 // a thin specular line that is bright along the top and bottom (#5B5B5B) and fades out towards the round ends.
 - (UIView *)glass {
   // frosted: the list blurs behind it, tinted with WhatsApp's sampled greys (78% so the frost shows)
-  UIVisualEffectView *v = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
+  BOOL slow = WAIsSlowDevice();                                                      // old devices: solid capsule, no live blur
+  UIView *v = slow ? [[UIView alloc] init] : [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
   v.userInteractionEnabled = NO; v.clipsToBounds = YES;
-  CAGradientLayer *g = [CAGradientLayer layer]; g.name = @"fill"; g.opacity = 0.55f;
+  CALayer *gHost = slow ? v.layer : ((UIVisualEffectView *)v).contentView.layer;
+  CAGradientLayer *g = [CAGradientLayer layer]; g.name = @"fill"; g.opacity = slow ? 0.97f : 0.55f;
   int lv[11] = {48, 45, 41, 39, 35, 37, 40, 41, 45, 49, 55}; float at[11] = {0, 0.03f, 0.045f, 0.07f, 0.13f, 0.5f, 0.92f, 0.95f, 0.97f, 0.985f, 1};
   NSMutableArray *cs = [NSMutableArray array], *ls = [NSMutableArray array]; int i;
   for (i = 0; i < 11; i++) { [cs addObject:(id)[WA_RGB(lv[i], lv[i], lv[i]) CGColor]]; [ls addObject:[NSNumber numberWithFloat:at[i]]]; }
-  g.colors = cs; g.locations = ls; [v.contentView.layer addSublayer:g];
+  g.colors = cs; g.locations = ls; [gHost addSublayer:g];
   CAGradientLayer *rim = [CAGradientLayer layer]; rim.name = @"rim";
   rim.colors = [NSArray arrayWithObjects:(id)[[UIColor colorWithWhite:1 alpha:0.24f] CGColor], (id)[[UIColor colorWithWhite:1 alpha:0.03f] CGColor], (id)[[UIColor colorWithWhite:1 alpha:0.0f] CGColor], (id)[[UIColor colorWithWhite:1 alpha:0.03f] CGColor], (id)[[UIColor colorWithWhite:1 alpha:0.21f] CGColor], nil];
   rim.locations = [NSArray arrayWithObjects:[NSNumber numberWithFloat:0], [NSNumber numberWithFloat:0.25f], [NSNumber numberWithFloat:0.5f], [NSNumber numberWithFloat:0.75f], [NSNumber numberWithFloat:1], nil];
   CAShapeLayer *line = [CAShapeLayer layer]; line.fillColor = [[UIColor clearColor] CGColor]; line.strokeColor = [[UIColor whiteColor] CGColor]; line.lineWidth = 1.2f;
-  rim.mask = line; [v.contentView.layer addSublayer:rim];
+  rim.mask = line; [gHost addSublayer:rim];
   return v;
 }
 - (void)layoutGlass:(UIView *)v {
@@ -1769,8 +1815,8 @@ void WAShowGlassMenu(UIView *host, CGRect anchor, NSArray *titles, void (^pick)(
     NSString *tt = [titles objectAtIndex:i]; BOOL red = [tt hasPrefix:WAT(@"Elimina")] || [tt hasPrefix:@"Delete"] || [tt hasPrefix:@"L\u00F6schen"];
     [b setTitleColor:red ? WA_RGB(255, 69, 58) : [UIColor whiteColor] forState:UIControlStateNormal]; [b setTitleColor:[UIColor colorWithWhite:1 alpha:0.5f] forState:UIControlStateHighlighted];
     [b addTarget:o action:@selector(chose:) forControlEvents:UIControlEventTouchUpInside];
-    [((UIVisualEffectView *)menu).contentView addSubview:b];
-    if (i) { UIView *sep = [[UIView alloc] initWithFrame:CGRectMake(0, i * rh, mw, 0.5f)]; sep.backgroundColor = [UIColor colorWithWhite:1 alpha:0.15f]; [((UIVisualEffectView *)menu).contentView addSubview:sep]; }
+    [WAGlassContent(menu) addSubview:b];
+    if (i) { UIView *sep = [[UIView alloc] initWithFrame:CGRectMake(0, i * rh, mw, 0.5f)]; sep.backgroundColor = [UIColor colorWithWhite:1 alpha:0.15f]; [WAGlassContent(menu) addSubview:sep]; }
   }
   CGFloat x = MIN(host.bounds.size.width - 12 - mw, MAX(12, CGRectGetMaxX(anchor) - mw));
   BOOL above = CGRectGetMidY(anchor) > host.bounds.size.height / 2;

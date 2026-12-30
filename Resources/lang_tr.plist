@@ -1721,9 +1721,9 @@ WALegacy resmi olmayan, bağımsız ve ücretsiz bir uygulamadır. WhatsApp LLC 
 	<key>Swipe left to remove</key>
 	<string>Kaldırmak için sola kaydır</string>
 	<key>You reacted %@ to: “%@”</key>
-	<string>“%2$@” mesajına %1$@ ile tepki verdin</string>
+	<string>“%2$@” mesajına %1$@ ile tepki verdin.</string>
 	<key>%@ reacted %@ to: “%@”</key>
-	<string>%1$@, “%3$@” mesajına %2$@ ile tepki verdi</string>
+	<string>%1$@, “%3$@” mesajına %2$@ ile tepki verdi.</string>
 	<key>You changed the group name to “%@”</key>
 	<string>Grup adını “%@” olarak değiştirdin</string>
 	<key>%@ changed the group name to “%@”</key>
@@ -1748,5 +1748,29 @@ WALegacy resmi olmayan, bağımsız ve ücretsiz bir uygulamadır. WhatsApp LLC 
 	<string>%@ seni çıkardı</string>
 	<key>%@ removed %@</key>
 	<string>%1$@, %2$@ kişisini çıkardı</string>
+	<key>Report bugs or logs to me on Discord: .uasset</key>
+	<string>Hataları veya kayıtları Discord'da bana bildir: .uasset</string>
+	<key>Add</key>
+	<string>Ekle</string>
+	<key>Accent colour</key>
+	<string>Vurgu rengi</string>
+	<key>Green</key>
+	<string>Yeşil</string>
+	<key>Blue</key>
+	<string>Mavi</string>
+	<key>Purple</key>
+	<string>Mor</string>
+	<key>Pink</key>
+	<string>Pembe</string>
+	<key>Orange</key>
+	<string>Turuncu</string>
+	<key>Teal</key>
+	<string>Turkuaz</string>
+	<key>Red</key>
+	<string>Kırmızı</string>
+	<key>Graphite</key>
+	<string>Grafit</string>
+	<key>A few places (the tab bar, some buttons) change after restarting the app.</key>
+	<string>Bazı yerler (sekme çubuğu, bazı düğmeler) uygulama yeniden başlatılınca değişir.</string>
 </dict>
 </plist>
