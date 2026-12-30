@@ -546,13 +546,13 @@ static BOOL SameRun(WAMessage *a, WAMessage *b) {
   if (n > _winLimit) { msgs = [msgs subarrayWithRange:NSMakeRange(n - _winLimit, _winLimit)]; n = _winLimit; }
   NSMutableSet *used = [NSMutableSet set], *seenIds = [NSMutableSet set]; NSMutableArray *mkSeen = [NSMutableArray array];
   { // a quote that only came with a number (or nothing): name it after the quoted message when that one is here
-    NSMutableDictionary *byId = [NSMutableDictionary dictionary];
-    for (WAMessage *x in _chat.messages) if ([x.msgId length]) [byId setObject:x forKey:x.msgId];
+    NSMutableDictionary *byId = nil;                                                 // built only if a quote needs naming (was: every redraw, whole history)
     for (WAMessage *x in msgs) {
       if ([x.text length] && [x.text rangeOfString:@"@"].location != NSNotFound && x.kind == WAKindText) { NSString *rt = [WAPairing resolveMentions:x.text]; if (![rt isEqualToString:x.text]) x.text = rt; }   // @numbers -> @names
       if ([x.replyText length] && [x.replyText rangeOfString:@"@"].location != NSNotFound) x.replyText = [WAPairing resolveMentions:x.replyText];
       if (![x.replyId length] || x.replyStatus) continue;
       if ([x.replyName length] && ![x.replyName hasPrefix:@"+"] && ![x.replyName hasPrefix:@"~"]) continue;
+      if (!byId) { byId = [NSMutableDictionary dictionary]; for (WAMessage *y in _chat.messages) if ([y.msgId length]) [byId setObject:y forKey:y.msgId]; }
       WAMessage *q = [byId objectForKey:x.replyId];
       NSString *byPart = [x.replyParticipant length] ? [WAContacts nameForPhone:x.replyParticipant] : nil;
       if (!q) { if ([byPart length]) x.replyName = byPart; continue; }

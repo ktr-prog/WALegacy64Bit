@@ -41,7 +41,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
   self = [super initWithStyle:style reuseIdentifier:rid];
   if (self) {
     _avatar = [[UIImageView alloc] init];
-    _avatar.layer.cornerRadius = 26.5f; _avatar.clipsToBounds = YES; _avatar.contentMode = UIViewContentModeScaleAspectFill;
+    _avatar.contentMode = UIViewContentModeScaleAspectFill;                       // round picture drawn once (WARoundImage): no clipping per frame
     _ring = [CAShapeLayer layer]; _ring.fillColor = [UIColor clearColor].CGColor; _ring.lineWidth = 2.2f; _ring.hidden = YES;   // status ring, as in WhatsApp
     [self.contentView.layer addSublayer:_ring];
     _avatar.userInteractionEnabled = YES;
@@ -59,7 +59,7 @@ static UIImage *WAThumb(UIImage *im, CGFloat pt) {
     _chev = [[UIImageView alloc] init]; _chev.contentMode = UIViewContentModeCenter; [self.contentView addSubview:_chev];   // the pin, on the second line
     _badge = [[UILabel alloc] init];
     _badge.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold]; _badge.textColor = [UIColor blackColor]; _badge.textAlignment = NSTextAlignmentCenter;
-    _badge.layer.backgroundColor = [WABrandGreen() CGColor]; _badge.backgroundColor = [UIColor clearColor]; _badge.layer.cornerRadius = 8.5f; _badge.clipsToBounds = YES; _badge.layer.shouldRasterize = YES; _badge.layer.rasterizationScale = [UIScreen mainScreen].scale;
+    _badge.layer.backgroundColor = [WABrandGreen() CGColor]; _badge.backgroundColor = [UIColor clearColor]; _badge.layer.cornerRadius = 8.5f;   // a layer background is drawn rounded without clipping (no offscreen pass)
     _mute = [[UILabel alloc] init]; _mute.backgroundColor = [UIColor clearColor]; _mute.font = [UIFont systemFontOfSize:13];
     _mute.text = @"\U0001F515";
     _pvIcon = [[UIImageView alloc] init]; _pvIcon.contentMode = UIViewContentModeScaleAspectFit; _pvIcon.hidden = YES;
@@ -95,7 +95,7 @@ static NSString *WABreakableLine(NSString *t) {
 - (void)configureWithChat:(WAChat *)ch {
   WAMessage *last = [ch lastMessage];
   [self setStatusRing:(!ch.isGroup && [ch.phone length]) ? [[WAStatusStore shared] ringForPhone:ch.phone] : 0];
-  _avatar.image = ch.groupPhoto ? WAThumb(ch.groupPhoto, 53) : [WAUI avatarForName:ch.name size:53];
+  _avatar.image = WARoundImage(ch.groupPhoto ? WAThumb(ch.groupPhoto, 53) : [WAUI avatarForName:ch.name size:53], 53);
   _name.text = [WAContacts decorate:[[ch.name stringByReplacingOccurrencesOfString:@"\n" withString:@" "] stringByReplacingOccurrencesOfString:@"\r" withString:@" "]];
   { NSAttributedString *na = [WAUI emojiAttributed:_name.text font:_name.font color:_name.textColor ? _name.textColor : [UIColor whiteColor]]; if (na) _name.attributedText = na; }   // new emoji in names as pictures
   _preview.text = WABreakableLine([[[ch preview] stringByReplacingOccurrencesOfString:@"\n" withString:@" "] stringByReplacingOccurrencesOfString:@"\r" withString:@" "]);
@@ -216,7 +216,7 @@ static NSString *WABreakableLine(NSString *t) {
   self = [super initWithStyle:UITableViewCellStyleDefault reuseIdentifier:rid];
   if (self) {
     // same look as the Updates rows: round 53pt picture, 15.5 semibold name, grey 13.5 line, grey time
-    _av = [[UIImageView alloc] init]; _av.layer.cornerRadius = 26.5f; _av.clipsToBounds = YES; _av.contentMode = UIViewContentModeScaleAspectFill;
+    _av = [[UIImageView alloc] init]; _av.contentMode = UIViewContentModeScaleAspectFill;   // round picture drawn once (WARoundImage)
     _nm = [[UILabel alloc] init]; _nm.backgroundColor = [UIColor clearColor]; _nm.numberOfLines = 1; _nm.lineBreakMode = NSLineBreakByTruncatingTail;
     _nm.font = [UIFont systemFontOfSize:[WAUI fs:15.5f] weight:UIFontWeightSemibold];
     _sub = [[UILabel alloc] init]; _sub.backgroundColor = [UIColor clearColor]; _sub.numberOfLines = 1; _sub.lineBreakMode = NSLineBreakByTruncatingTail;
@@ -494,7 +494,7 @@ static NSString *WABreakableLine(NSString *t) {
 
 - (void)scheduleReload {
   [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(reload) object:nil];
-  [self performSelector:@selector(reload) withObject:nil afterDelay:0.35];
+  [self performSelector:@selector(reload) withObject:nil afterDelay:(self.isViewLoaded && self.view.window) ? 0.35 : 2.0];   // hidden behind an open chat: less often (it reloads on appearing anyway)
 }
 
 - (void)reload {
@@ -868,7 +868,7 @@ static NSString *WABreakableLine(NSString *t) {
   BOOL video = [[e objectForKey:@"video"] boolValue];
   int dur = (int)[[e objectForKey:@"duration"] doubleValue];
   { WAChat *cc = [[WAStore shared] chatNamed:name create:NO]; UIImage *ph = cc.groupPhoto;           // the real profile picture when we have it
-    c.av.image = ph ? WAThumb(ph, 53) : [WAUI avatarForName:name size:53]; }
+    c.av.image = WARoundImage(ph ? WAThumb(ph, 53) : [WAUI avatarForName:name size:53], 53); }
   c.nm.text = [WAContacts decorate:name];
   BOOL inc = [[e objectForKey:@"incoming"] boolValue], missed = [[e objectForKey:@"missed"] boolValue];
   // whole phrases, so German keeps "Audioanruf" with a capital A

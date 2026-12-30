@@ -61,7 +61,8 @@ UIColor *WAIncomingGray(void);
 UIColor *WASecondaryText(void);
 UIView *WAGlassView(CGRect frame, CGFloat radius);
 BOOL WAIsSlowDevice(void);
-UIView *WAGlassContent(UIView *v);              // A7/A8 or 1 GB RAM: no live blur
+UIView *WAGlassContent(UIView *v);
+UIImage *WARoundImage(UIImage *im, CGFloat pt);   // round picture, cached (no clipping needed)              // A7/A8 or 1 GB RAM: no live blur
 UIButton *WAGlassButton(CGRect frame, UIImage *glyph);
 UIColor *WABrandGreen(void);
 int WAAccentIndex(void);

@@ -12,6 +12,8 @@
 #import <Security/Security.h>
 
 @implementation WAMessage
+unsigned long gWAMsgIdGen;                                                          // bumped when any message gets / changes its id (index below)
+- (void)setMsgId:(NSString *)v { if (v == _msgId || [v isEqualToString:_msgId]) return; _msgId = [v copy]; gWAMsgIdGen++; }
 - (BOOL)isVideo {
   if ([self.videoPath length]) return YES;
   NSDictionary *d = self.pendingDl ? self.pendingDl : self.dlKeep;
@@ -388,8 +390,10 @@ static int sSaveGen = 0; static BOOL sSaveBusy = NO, sSaveAgain = NO;
 }
 - (void)updateState:(WAMsgState)st forMsgId:(NSString *)mid {
   if (![mid length]) return;
-  for (WAChat *c in self.chats) for (WAMessage *m in c.messages) {
-    if (m.outgoing && [m.msgId isEqualToString:mid]) { if ((int)st > (int)m.state) [[WAConnection shared] setState:st forMessage:m inChat:c]; return; }
+  WAChat *c = nil; WAMessage *m = [self messageWithId:mid chat:&c];
+  if (m && c && m.outgoing) { if ((int)st > (int)m.state) [[WAConnection shared] setState:st forMessage:m inChat:c]; return; }
+  if (m && !m.outgoing) for (WAChat *c2 in self.chats) for (WAMessage *m2 in c2.messages) {   // rare: an incoming copy with the same id came first
+    if (m2.outgoing && [m2.msgId isEqualToString:mid]) { if ((int)st > (int)m2.state) [[WAConnection shared] setState:st forMessage:m2 inChat:c2]; return; }
   }
 }
 - (void)resetForLogout {
@@ -589,7 +593,8 @@ static NSString *PersonPath(NSString *d) { return [WAPicDir() stringByAppendingP
     NSString *pl = [[WASignal shared] userForLid:phone];
     if ([phone length] && [me length] && ([phone isEqualToString:me] || [pl isEqualToString:me] || [[[WASignal shared] lidAliasForUser:me] isEqualToString:phone])) return; }
   if (![mid length] || ![phone length]) return;
-  for (WAChat *c in self.chats) { if (!c.isGroup) continue; for (NSInteger i = (NSInteger)[c.messages count] - 1; i >= 0; i--) {
+  WAChat *ic = nil; [self messageWithId:mid chat:&ic];                               // only the chat that has it (index), not all of them
+  for (WAChat *c in (ic ? [NSArray arrayWithObject:ic] : [NSArray array])) { if (!c.isGroup) continue; for (NSInteger i = (NSInteger)[c.messages count] - 1; i >= 0; i--) {
     WAMessage *m = [c.messages objectAtIndex:i];
     if (![m.msgId isEqualToString:mid]) continue;
     if (!m.deliveredTo) m.deliveredTo = [NSMutableArray array];
@@ -609,7 +614,8 @@ static NSString *PersonPath(NSString *d) { return [WAPicDir() stringByAppendingP
 }
 - (void)applyEditToMessageId:(NSString *)mid text:(NSString *)text {
   if (![mid length] || ![text length]) return;
-  for (WAChat *c in self.chats) for (WAMessage *m in c.messages) {
+  WAChat *c0 = nil; WAMessage *m0 = [self messageWithId:mid chat:&c0];
+  for (WAChat *c in (c0 ? [NSArray arrayWithObject:c0] : [NSArray array])) for (WAMessage *m in [NSArray arrayWithObject:m0]) {
     if (![m.msgId isEqualToString:mid] || m.kind == WAKindSystem) continue;
     if (!m.outgoing && [m.text length] && ![m.text isEqualToString:text] && ![m.prevText length]) m.prevText = m.text;   // the first version stays visible, struck through
     m.text = text;
@@ -621,12 +627,12 @@ static NSString *PersonPath(NSString *d) { return [WAPicDir() stringByAppendingP
 }
 - (void)applyReaction:(NSString *)emoji toMessageId:(NSString *)mid who:(NSString *)who { [self applyReaction:emoji toMessageId:mid who:who phone:nil]; }
 - (WAMessage *)pollMessageWithId:(NSString *)mid {
-  if (![mid length]) return nil;
-  for (WAChat *c in self.chats) for (WAMessage *m in c.messages) if (m.kind == WAKindPoll && [m.msgId isEqualToString:mid]) return m;
-  return nil;
+  WAMessage *m = [self messageWithId:mid chat:NULL];
+  return m.kind == WAKindPoll ? m : nil;
 }
 - (void)applyPollVote:(NSArray *)idxs voter:(NSString *)key name:(NSString *)name toMessageId:(NSString *)mid {
-  for (WAChat *c in self.chats) for (WAMessage *m in c.messages) {
+  WAChat *c0 = nil; WAMessage *m0 = [self messageWithId:mid chat:&c0];
+  for (WAChat *c in (c0 ? [NSArray arrayWithObject:c0] : [NSArray array])) for (WAMessage *m in [NSArray arrayWithObject:m0]) {
     if (m.kind != WAKindPoll || ![m.msgId isEqualToString:mid]) continue;
     if (!m.pollVotes) m.pollVotes = [NSMutableDictionary dictionary];
     [m.pollVotes setObject:[NSDictionary dictionaryWithObjectsAndKeys:(name ? name : @""), @"name", (idxs ? idxs : [NSArray array]), @"opts", nil] forKey:key];
@@ -650,13 +656,33 @@ static NSString *PersonPath(NSString *d) { return [WAPicDir() stringByAppendingP
   BOOL ok = [[WAPairing live] sendPollVote:now forPoll:m toUser:user group:gj];
   if (!ok) [WAUI alert:WAT(@"Non sei connesso: il voto \u00e8 salvato solo su questo telefono.")];
 }
+// id -> (message, chat): receipts, reactions, edits and votes find their message at once instead of scanning every chat
+// (a reconnect brings hundreds of receipts; each used to walk all messages on the main thread). Rebuilt when messages come
+// or go or an id changes.
+extern unsigned long gWAMsgIdGen;
+static NSMutableDictionary *sIdIdx; static NSUInteger sIdIdxSig; static unsigned long sIdIdxGen;
+- (WAMessage *)messageWithId:(NSString *)mid chat:(WAChat **)oc {
+  if (oc) *oc = nil;
+  if (![mid length]) return nil;
+  NSUInteger sig = [self.chats count]; for (WAChat *c in self.chats) sig = sig * 31 + [c.messages count];
+  if (!sIdIdx || sig != sIdIdxSig || gWAMsgIdGen != sIdIdxGen) {
+    NSMutableDictionary *d = [NSMutableDictionary dictionaryWithCapacity:sIdIdx ? [sIdIdx count] + 64 : 4096];
+    for (WAChat *c in self.chats) for (WAMessage *m in c.messages) if ([m.msgId length] && m.kind != WAKindSystem && ![d objectForKey:m.msgId]) [d setObject:[NSArray arrayWithObjects:m, c, nil] forKey:m.msgId];   // the first one, as before
+    sIdIdx = d; sIdIdxSig = sig; sIdIdxGen = gWAMsgIdGen;
+  }
+  NSArray *e = [sIdIdx objectForKey:mid]; if (!e) return nil;
+  if (oc) *oc = [e objectAtIndex:1];
+  return [e objectAtIndex:0];
+}
 - (BOOL)hasMessageId:(NSString *)mid {
-  for (WAChat *c in self.chats) for (WAMessage *m in c.messages) if ([m.msgId isEqualToString:mid]) return YES;
+  if ([self messageWithId:mid chat:NULL]) return YES;
+  for (WAChat *c in self.chats) for (WAMessage *m in c.messages) if (m.kind == WAKindSystem && [m.msgId isEqualToString:mid]) return YES;   // (notices are not in the index)
   return NO;
 }
 - (void)applyReaction:(NSString *)emoji toMessageId:(NSString *)mid who:(NSString *)who phone:(NSString *)phone {
   if (![mid length]) return;
-  for (WAChat *c in self.chats) for (WAMessage *m in c.messages) {
+  WAChat *c0 = nil; WAMessage *m0 = [self messageWithId:mid chat:&c0];
+  for (WAChat *c in (c0 ? [NSArray arrayWithObject:c0] : [NSArray array])) for (WAMessage *m in [NSArray arrayWithObject:m0]) {
     if (![m.msgId isEqualToString:mid]) continue;
     NSMutableArray *keep = [NSMutableArray array];
     for (NSDictionary *r in m.reactions) if (![[r objectForKey:@"who"] isEqualToString:who]) [keep addObject:r];

@@ -1094,6 +1094,21 @@ UIColor *WASecondaryText(void) { return WA_RGB(142, 142, 147); }
 // The floating controls: translucent dark, like the keyboard's suggestion bar, with a hairline rim.
 // A7/A8 iPhones and iPads, or 1 GB of RAM: live blur (with rounded clipping) is redrawn offscreen on every frame there and makes
 // scrolling stutter. Those get the same look as a solid fill.
+// The picture already round (aspect-filled, drawn once at screen scale and kept with the image): list rows and bubbles show it
+// without cornerRadius + clipping, which made iOS render every row offscreen while scrolling. Looks identical.
+UIImage *WARoundImage(UIImage *im, CGFloat pt) {
+  if (!im || pt <= 0) return im;
+  static char kRound; NSMutableDictionary *have = objc_getAssociatedObject(im, &kRound);   // kept WITH the source picture: goes when it goes
+  NSNumber *key = [NSNumber numberWithFloat:pt];
+  UIImage *r = [have objectForKey:key]; if (r) return r;
+  UIGraphicsBeginImageContextWithOptions(CGSizeMake(pt, pt), NO, [UIScreen mainScreen].scale);
+  [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, pt, pt)] addClip];
+  CGSize is = im.size; CGFloat sc = MAX(pt / MAX(is.width, 1), pt / MAX(is.height, 1));
+  [im drawInRect:CGRectMake((pt - is.width * sc) / 2, (pt - is.height * sc) / 2, is.width * sc, is.height * sc)];
+  r = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
+  if (r) { if (!have) { have = [NSMutableDictionary dictionary]; objc_setAssociatedObject(im, &kRound, have, OBJC_ASSOCIATION_RETAIN_NONATOMIC); } [have setObject:r forKey:key]; }
+  return r ? r : im;
+}
 UIView *WAGlassContent(UIView *v) { return [v isKindOfClass:[UIVisualEffectView class]] ? ((UIVisualEffectView *)v).contentView : v; }   // where to add subviews
 BOOL WAIsSlowDevice(void) {
   static int slow = -1;
@@ -1106,13 +1121,6 @@ BOOL WAIsSlowDevice(void) {
   return slow == 1;
 }
 UIView *WAGlassView(CGRect frame, CGFloat radius) {
-  if (WAIsSlowDevice()) {                                                             // same look, no live blur
-    UIView *p = [[UIView alloc] initWithFrame:frame];
-    p.layer.backgroundColor = [UIColor colorWithWhite:0.15f alpha:0.96f].CGColor; p.layer.cornerRadius = radius;
-    p.layer.borderWidth = 0.5f; p.layer.borderColor = [[UIColor colorWithWhite:1 alpha:0.12f] CGColor];
-    p.userInteractionEnabled = NO;
-    return p;
-  }
   UIVisualEffectView *v = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
   v.frame = frame;
   { UIView *tint = [[UIView alloc] initWithFrame:v.bounds]; tint.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -1421,11 +1429,10 @@ static const CGFloat kWACenters5[5] = {0.122f, 0.2896f, 0.510f, 0.7127f, 0.877f}
 // a thin specular line that is bright along the top and bottom (#5B5B5B) and fades out towards the round ends.
 - (UIView *)glass {
   // frosted: the list blurs behind it, tinted with WhatsApp's sampled greys (78% so the frost shows)
-  BOOL slow = WAIsSlowDevice();                                                      // old devices: solid capsule, no live blur
-  UIView *v = slow ? [[UIView alloc] init] : [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
+  UIView *v = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleDark]];
   v.userInteractionEnabled = NO; v.clipsToBounds = YES;
-  CALayer *gHost = slow ? v.layer : ((UIVisualEffectView *)v).contentView.layer;
-  CAGradientLayer *g = [CAGradientLayer layer]; g.name = @"fill"; g.opacity = slow ? 0.97f : 0.55f;
+  CALayer *gHost = ((UIVisualEffectView *)v).contentView.layer;
+  CAGradientLayer *g = [CAGradientLayer layer]; g.name = @"fill"; g.opacity = 0.55f;
   int lv[11] = {48, 45, 41, 39, 35, 37, 40, 41, 45, 49, 55}; float at[11] = {0, 0.03f, 0.045f, 0.07f, 0.13f, 0.5f, 0.92f, 0.95f, 0.97f, 0.985f, 1};
   NSMutableArray *cs = [NSMutableArray array], *ls = [NSMutableArray array]; int i;
   for (i = 0; i < 11; i++) { [cs addObject:(id)[WA_RGB(lv[i], lv[i], lv[i]) CGColor]]; [ls addObject:[NSNumber numberWithFloat:at[i]]]; }

@@ -629,7 +629,7 @@ NSString *WAClipText(WAMessage *m, NSString *t) {
     _sys = [[UILabel alloc] init];
     _sys.font = [UIFont systemFontOfSize:[WAUI fs:12]]; _sys.textColor = [UIColor whiteColor]; _sys.textAlignment = NSTextAlignmentCenter;
     _sys.backgroundColor = [UIColor colorWithRed:0.31 green:0.35 blue:0.43 alpha:0.7];
-    _sys.layer.cornerRadius = 10; _sys.clipsToBounds = YES; _sys.layer.shouldRasterize = YES; _sys.layer.rasterizationScale = [UIScreen mainScreen].scale;
+    _sys.layer.cornerRadius = 10;                                                   // (no background is shown: no clipping / rasterizing needed)
     for (UIView *v in [NSArray arrayWithObjects:_bubble, _quoteBar, _quoteThumb, _quoteName, _quoteText, _icon, _text, _lpCard, _pic, _play, _action, _audioHolder, _time, _check, _react, _sys, nil])
       [self.contentView addSubview:v];
     for (UIImageView *tv in _tiles) [self.contentView insertSubview:tv aboveSubview:_bubble];
@@ -896,9 +896,9 @@ static NSUInteger WAImageCost(UIImage *im) { return im ? (NSUInteger)(im.size.wi
   CGFloat bw = c.width + (isText ? 28 : 16) + tw, bh = c.height + qh + 16 + (voice || m.timeInline ? 0 : 14);    // voice notes: one compact line, no time row
   BOOL hasAv = (m.showSender && !m.outgoing);
   CGFloat bx = m.outgoing ? w - bw - 10 : (hasAv ? 44 : 10);
-  if (!_avatar) { _avatar = [[UIImageView alloc] init]; _avatar.layer.cornerRadius = 15; _avatar.layer.masksToBounds = YES; _avatar.layer.shouldRasterize = YES; _avatar.layer.rasterizationScale = [UIScreen mainScreen].scale; _avatar.contentMode = UIViewContentModeScaleAspectFill; [self.contentView addSubview:_avatar]; }
+  if (!_avatar) { _avatar = [[UIImageView alloc] init]; _avatar.contentMode = UIViewContentModeScaleAspectFill; [self.contentView addSubview:_avatar]; }
   _avatar.hidden = !hasAv;
-  if (hasAv) { UIImage *pi = [m.senderPhone length] ? [WAStore personPhotoForPhone:m.senderPhone] : nil; _avatar.image = pi ? pi : [WAUI avatarForName:(m.senderName ? m.senderName : @"?") size:30]; _avatar.frame = CGRectMake(8, 4, 30, 30); }
+  if (hasAv) { UIImage *pi = [m.senderPhone length] ? [WAStore personPhotoForPhone:m.senderPhone] : nil; _avatar.image = WARoundImage(pi ? pi : [WAUI avatarForName:(m.senderName ? m.senderName : @"?") size:30], 30); _avatar.frame = CGRectMake(8, 4, 30, 30); }   // round once, not clipped per frame
   bx = floorf(bx); bw = ceilf(bw); bh = ceilf(bh);          // whole pixels: a fractional stretched image shows light hairlines
   _bubble.frame = CGRectMake(bx, 4, bw, bh);
   BOOL jumbo = WAJumbo(m);
