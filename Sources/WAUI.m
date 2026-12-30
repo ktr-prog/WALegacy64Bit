@@ -89,6 +89,10 @@ static void ThemeWalk(UIViewController *vc, UIColor *tint, int depth) {
   if (vc.presentedViewController) ThemeWalk(vc.presentedViewController, tint, depth + 1);
 }
 + (void)applyThemeEverywhere {
+  { UIColor *g = WAGreen();                                                          // controls made from now on: the new accent colour
+    [[UIToolbar appearance] setTintColor:g]; [[UISearchBar appearance] setTintColor:g]; [[UISegmentedControl appearance] setTintColor:g];
+    [[UISwitch appearance] setOnTintColor:g]; [[UIProgressView appearance] setProgressTintColor:g];
+    for (UIView *v in [WAAccentViews() allObjects]) v.layer.backgroundColor = [WABrandGreen() CGColor]; }   // and the ones on screen
   UIColor *tint = [self navTint];
   [[UINavigationBar appearance] setTintColor:tint];
   for (UIWindow *w in [UIApplication sharedApplication].windows) ThemeWalk(w.rootViewController, tint, 0);
@@ -1765,15 +1769,15 @@ void WATopShade(UIViewController *vc, BOOL show) {
   s.alpha = show ? 1 : 0;
 }
 
+NSHashTable *WAAccentViews(void) { static NSHashTable *t; if (!t) t = [NSHashTable weakObjectsHashTable]; return t; }   // views filled with the accent colour
 UIButton *WAHeaderCircle(UIView *header, NSString *glyph, int slot, BOOL green, id target, SEL action) {
   CGFloat d = 42, y = 8, x = slot < 0 ? 18 : header.bounds.size.width - 18 - d - slot * 53.5f;   // WhatsApp: 42pt, 18pt in, centres 53.5pt apart
   UIButton *b;
-  if (green) {
+  if (green) {                                                                       // the accent disc (the + of the chat list): follows a new accent colour at once
     b = [UIButton buttonWithType:UIButtonTypeCustom]; b.frame = CGRectMake(x, y, d, d);
-    UIGraphicsBeginImageContextWithOptions(CGSizeMake(d, d), NO, 0); [WABrandGreen() setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(0, 0, d, d)] fill];
-    UIImage *disc = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
-    [b setBackgroundImage:disc forState:UIControlStateNormal];
+    b.layer.backgroundColor = [WABrandGreen() CGColor]; b.layer.cornerRadius = d / 2;
     [b setImage:WAGlyph(glyph, 24, [UIColor whiteColor]) forState:UIControlStateNormal];
+    [WAAccentViews() addObject:b];
   } else {
     UIImage *art = [[UIImage imageNamed:glyph] imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];   // e.g. hdr_camera (the filled camera)
     b = WAGlassButton(CGRectMake(x, y, d, d), art ? art : WAGlyph(glyph, 24, [UIColor whiteColor]));

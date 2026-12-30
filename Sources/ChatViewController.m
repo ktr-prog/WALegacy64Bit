@@ -460,10 +460,14 @@ static PhotoPagerViewController *WAAlbumPager(NSArray *items, WAMessage *hit) {
   UICollectionViewCell *c = [cv dequeueReusableCellWithReuseIdentifier:@"g" forIndexPath:ip];
   UIImageView *iv = (UIImageView *)[c.contentView viewWithTag:1];
   if (!iv) { iv = [[UIImageView alloc] initWithFrame:c.contentView.bounds]; iv.tag = 1; iv.contentMode = UIViewContentModeScaleAspectFill; iv.clipsToBounds = YES; iv.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight; [c.contentView addSubview:iv];
-    UIImageView *pl = [[UIImageView alloc] initWithImage:WAGlyph(@"play", 26, [UIColor whiteColor])]; pl.tag = 2; pl.center = CGPointMake(c.contentView.bounds.size.width / 2, c.contentView.bounds.size.height / 2);
-    pl.layer.shadowColor = [UIColor blackColor].CGColor; pl.layer.shadowOpacity = 0.6f; pl.layer.shadowRadius = 3; pl.layer.shadowOffset = CGSizeZero; [c.contentView addSubview:pl]; }
+    UIImageView *pl = [[UIImageView alloc] initWithImage:[WAUI playBadge]]; pl.tag = 2; pl.frame = CGRectMake(0, 0, 40, 40);   // the chat's play badge
+    pl.center = CGPointMake(c.contentView.bounds.size.width / 2, c.contentView.bounds.size.height / 2); [c.contentView addSubview:pl]; }
   WAMessage *m = [self.items objectAtIndex:ip.item]; [m ensureImage];
   iv.image = m.image; [c.contentView viewWithTag:2].hidden = ![m isVideo];
+  c.tag = ip.item;
+  NSString *vp = [m isVideo] ? WAFindFile(m.videoPath) : nil;
+  if (vp) { __weak UICollectionViewCell *wc = c; NSInteger want = ip.item; CGFloat side = c.contentView.bounds.size.width * [UIScreen mainScreen].scale;
+    WAVideoPoster(vp, side, ^(UIImage *img) { if (wc.tag == want) iv.image = img; }); }    // sharp frame from the file (the sent preview is tiny)
   return c;
 }
 - (void)collectionView:(UICollectionView *)cv didSelectItemAtIndexPath:(NSIndexPath *)ip {

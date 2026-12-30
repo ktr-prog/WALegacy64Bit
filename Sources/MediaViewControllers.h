@@ -4,6 +4,9 @@
 @end
 
 // Swipe left/right through several photos (album), each one zoomable; "Salva" saves the one on screen.
+// A frame of a video file as a picture (longest side maxSide px), made in the background and kept; done on the main thread.
+void WAVideoPoster(NSString *path, CGFloat maxSide, void (^done)(UIImage *img));
+
 @interface PhotoPagerViewController : UIViewController
 - (id)initWithImages:(NSArray *)images index:(NSUInteger)index;
 // photos AND videos of an album: videos[i] is the video file (or NSNull for a photo); a video page shows its picture with a
@@ -13,6 +16,7 @@
 
 @interface PhotoViewerViewController : UIViewController
 - (id)initWithImage:(UIImage *)image;
+- (void)setDisplayImage:(UIImage *)image;         // swap in a sharper picture (a video's real frame)
 @property (nonatomic, copy) NSString *caption;
 @end
 

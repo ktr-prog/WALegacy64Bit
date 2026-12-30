@@ -68,7 +68,8 @@ UIColor *WABrandGreen(void);
 int WAAccentIndex(void);                 // preset 0..7, or -1 for a custom colour
 uint32_t WAAccentRGB(void);
 void WASetAccentRGB(uint32_t rgb);
-UIColor *WAAccentTone(CGFloat t);         // accent towards white (t>0) or black (t<0)
+UIColor *WAAccentTone(CGFloat t);
+NSHashTable *WAAccentViews(void);         // views whose layer background is the accent (recoloured on change)         // accent towards white (t>0) or black (t<0)
 void WASetAccentIndex(int i);
 NSArray *WAAccentNames(void);
 UIColor *WAAccentSwatch(int i);

@@ -140,7 +140,7 @@ static NSString *WABreakableLine(NSString *t) {
   _date.text = last ? [WAUI listDate:[ch lastDate]] : @"";
   _date.textColor = ch.unread > 0 ? WABrandGreen() : WASecondaryText();             // WhatsApp: the time turns green while unread
   _date.font = [UIFont systemFontOfSize:[WAUI fs:15] weight:(ch.unread > 0 ? UIFontWeightMedium : UIFontWeightRegular)];
-  _badge.hidden = (ch.unread <= 0);
+  _badge.hidden = (ch.unread <= 0); _badge.layer.backgroundColor = [WABrandGreen() CGColor];   // (rows made before a colour change too)
   _badge.text = ch.unread > 0 ? (ch.unread > 999 ? @"999+" : [NSString stringWithFormat:@"%ld", (long)ch.unread]) : @"";
   _chev.image = ch.pinned > 0 ? [WAChatCell pinGlyph] : nil; _chev.hidden = (ch.pinned <= 0);
   _mute.hidden = !ch.muted; _mute.text = nil; _mute.attributedText = nil;
@@ -332,6 +332,7 @@ static NSString *WABreakableLine(NSString *t) {
   [super viewWillAppear:animated]; [self reload];
   [self.navigationController setNavigationBarHidden:YES animated:animated];
   _onScreen = YES; WATopShade(self, YES);
+  _search.tintColor = WABrandGreen();                                               // accent colour may have changed meanwhile
 }
 - (void)viewWillDisappear:(BOOL)animated {
   [super viewWillDisappear:animated]; WATopShade(self, NO); _onScreen = NO;

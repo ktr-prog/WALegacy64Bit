@@ -86,6 +86,7 @@
   if (self) _img = image;
   return self;
 }
+- (void)setDisplayImage:(UIImage *)image { if (!image) return; _img = image; _iv.image = image; }
 
 // Pinch to zoom (1x - 4x), double tap toggles zoom, pan while zoomed. The image is always re-centred.
 - (void)viewDidLoad {
@@ -139,6 +140,23 @@
 
 @interface PhotoPagerViewController () <UIScrollViewDelegate>
 @end
+void WAVideoPoster(NSString *path, CGFloat maxSide, void (^done)(UIImage *img)) {
+  if (![path length] || !done) return;
+  static NSCache *cache; static dispatch_queue_t q;
+  if (!cache) { cache = [[NSCache alloc] init]; cache.countLimit = 40; cache.totalCostLimit = 24 * 1024 * 1024; q = dispatch_queue_create("wa.poster", DISPATCH_QUEUE_SERIAL); }
+  NSString *key = [NSString stringWithFormat:@"%@|%.0f", path, maxSide];
+  UIImage *hit = [cache objectForKey:key]; if (hit) { done(hit); return; }
+  dispatch_async(q, ^{ @autoreleasepool {
+    AVAssetImageGenerator *g = [AVAssetImageGenerator assetImageGeneratorWithAsset:[AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:path] options:nil]];
+    g.appliesPreferredTrackTransform = YES; g.maximumSize = CGSizeMake(maxSide, maxSide);
+    g.requestedTimeToleranceBefore = kCMTimeZero; g.requestedTimeToleranceAfter = CMTimeMake(1, 2);
+    CGImageRef cg = [g copyCGImageAtTime:CMTimeMake(1, 10) actualTime:NULL error:NULL];
+    UIImage *im = cg ? [UIImage imageWithCGImage:cg] : nil; if (cg) CGImageRelease(cg);
+    if (im) { [cache setObject:im forKey:key cost:(NSUInteger)(im.size.width * im.size.height * 4)]; }
+    dispatch_async(dispatch_get_main_queue(), ^{ if (im) done(im); });
+  } });
+}
+
 @implementation PhotoPagerViewController {
   NSArray *_imgs, *_vids; NSUInteger _start; UIScrollView *_pager; NSMutableArray *_kids; BOOL _laidOut, _autoplay, _appeared;
 }
@@ -169,10 +187,12 @@
   for (NSUInteger i = 0; i < [_imgs count]; i++) {
     PhotoViewerViewController *k = [[PhotoViewerViewController alloc] initWithImage:[_imgs objectAtIndex:i]];
     [self addChildViewController:k]; [_pager addSubview:k.view]; [k didMoveToParentViewController:self]; [_kids addObject:k];
-    if ([self isVideoAt:i]) {                                                       // a video: its picture with a big play button
-      UIButton *pb = [UIButton buttonWithType:UIButtonTypeCustom]; pb.frame = CGRectMake(0, 0, 84, 84); pb.tag = (NSInteger)i;
-      pb.layer.backgroundColor = [UIColor colorWithWhite:0 alpha:0.55f].CGColor; pb.layer.cornerRadius = 42; pb.layer.borderWidth = 2.5f; pb.layer.borderColor = [UIColor whiteColor].CGColor;
-      [pb setImage:WAGlyph(@"play", 40, [UIColor whiteColor]) forState:UIControlStateNormal]; pb.imageEdgeInsets = UIEdgeInsetsMake(0, 5, 0, 0);
+    if ([self isVideoAt:i]) {                                                       // a video: its frame (sharp, from the file) with the chat's play badge
+      UIButton *pb = [UIButton buttonWithType:UIButtonTypeCustom]; pb.frame = CGRectMake(0, 0, 52, 52); pb.tag = (NSInteger)i;
+      [pb setImage:[WAUI playBadge] forState:UIControlStateNormal]; pb.adjustsImageWhenHighlighted = YES;
+      NSString *vp = [self videoAt:i];
+      if ([vp length]) { __weak PhotoViewerViewController *wk = k; CGFloat side = MIN(1280, MAX([UIScreen mainScreen].bounds.size.width, [UIScreen mainScreen].bounds.size.height) * [UIScreen mainScreen].scale);
+        WAVideoPoster(vp, side, ^(UIImage *img) { [wk setDisplayImage:img]; }); }
       pb.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
       pb.center = CGPointMake(k.view.bounds.size.width / 2, k.view.bounds.size.height / 2);
       [pb addTarget:self action:@selector(playTapped:) forControlEvents:UIControlEventTouchUpInside];

@@ -1,4 +1,5 @@
 #import "WAPairing.h"
+#import <AVFoundation/AVFoundation.h>
 #import "WAReachability.h"
 #import "WABinary.h"
 #import "WANoise.h"
@@ -1699,12 +1700,18 @@ static void DlPump(void) {                                                      
       if (stkRaw) [stkRaw writeToFile:[[fp stringByDeletingPathExtension] stringByAppendingPathExtension:@"stk"] atomically:YES];   // original WebP, so the sticker can be sent again
       if (stkAnim) [stkAnim writeToFile:[[fp stringByDeletingPathExtension] stringByAppendingPathExtension:@"webp"] atomically:YES];
       UIImage *dim = nil; if (isImg) dim = isStk ? [UIImage imageWithData:plain] : [WAMedia scaledImageWithData:plain maxSide:1024];
+      UIImage *vposter = nil;                                                         // a video: a sharp frame from the file instead of the tiny sent preview
+      if (isVid) { @autoreleasepool {
+        AVAssetImageGenerator *g = [AVAssetImageGenerator assetImageGeneratorWithAsset:[AVURLAsset URLAssetWithURL:[NSURL fileURLWithPath:fp] options:nil]];
+        g.appliesPreferredTrackTransform = YES; g.maximumSize = CGSizeMake(720, 720);
+        CGImageRef cg = [g copyCGImageAtTime:CMTimeMake(1, 10) actualTime:NULL error:NULL];
+        if (cg) { vposter = [UIImage imageWithCGImage:cg]; CGImageRelease(cg); } } }
       NSUInteger plen = [plain length];
       dispatch_async(dispatch_get_main_queue(), ^{
       if (m.pendingDl) { NSMutableDictionary *k = [NSMutableDictionary dictionaryWithDictionary:m.pendingDl]; [k removeObjectForKey:@"lazy"]; m.dlKeep = k; }
       m.mediaFile = fn; m.pendingDl = nil; relSlot();
       if (isImg) { if (dim) m.image = dim; }
-      else if (isVid) { m.videoPath = fp; if (m.image) [UIImageJPEGRepresentation(m.image, 0.7) writeToFile:[fp stringByAppendingString:@".jpg"] atomically:YES]; }
+      else if (isVid) { m.videoPath = fp; if (vposter) m.image = vposter; if (m.image) [UIImageJPEGRepresentation(m.image, 0.8) writeToFile:[fp stringByAppendingString:@".jpg"] atomically:YES]; }
       else { m.audioPath = fp; m.audioView = nil; }
       LiveLog([NSString stringWithFormat:@"media downloaded and decrypted (%lu bytes)", (unsigned long)plen]);
       [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:c];
