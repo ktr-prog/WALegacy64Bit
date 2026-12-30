@@ -1,6 +1,7 @@
 #import "MediaViewControllers.h"
 #import <AudioToolbox/AudioToolbox.h>
 #import "WAUI.h"
+#import "WAViews.h"
 #import "WAModels.h"
 #import "WAPairing.h"
 #import "WACallManager.h"
@@ -139,9 +140,24 @@
 @interface PhotoPagerViewController () <UIScrollViewDelegate>
 @end
 @implementation PhotoPagerViewController {
-  NSArray *_imgs; NSUInteger _start; UIScrollView *_pager; NSMutableArray *_kids; BOOL _laidOut;
+  NSArray *_imgs, *_vids; NSUInteger _start; UIScrollView *_pager; NSMutableArray *_kids; BOOL _laidOut, _autoplay, _appeared;
 }
-- (id)initWithImages:(NSArray *)images index:(NSUInteger)index { self = [super init]; if (self) { _imgs = images; _start = index; } return self; }
+- (id)initWithImages:(NSArray *)images index:(NSUInteger)index { return [self initWithImages:images index:index videos:nil autoplay:NO]; }
+- (id)initWithImages:(NSArray *)images index:(NSUInteger)index videos:(NSArray *)videos autoplay:(BOOL)autoplay {
+  self = [super init]; if (self) { _imgs = images; _start = index; _vids = ([videos count] == [images count]) ? videos : nil; _autoplay = autoplay; } return self;
+}
+- (NSString *)videoAt:(NSUInteger)i { id v = i < [_vids count] ? [_vids objectAtIndex:i] : nil; return [v isKindOfClass:[NSString class]] ? v : nil; }
+- (BOOL)isVideoAt:(NSUInteger)i { return i < [_vids count] && ![[_vids objectAtIndex:i] isKindOfClass:[NSNull class]]; }
+- (void)playAt:(NSUInteger)i {
+  NSString *p = [self videoAt:i];
+  if (![p length] || ![[NSFileManager defaultManager] fileExistsAtPath:p]) { [WAUI alert:WAT(@"The video is still loading.")]; return; }
+  [WAVideoPlayer play:p from:self];                                                 // full screen, no message: cannot be shrunk into the chat
+}
+- (void)playTapped:(UIButton *)b { [self playAt:(NSUInteger)b.tag]; }
+- (void)viewDidAppear:(BOOL)animated {
+  [super viewDidAppear:animated];
+  if (!_appeared) { _appeared = YES; if (_autoplay && [self isVideoAt:_start]) [self playAt:_start]; }
+}
 - (void)viewDidLoad {
   [super viewDidLoad];
   self.view.backgroundColor = [UIColor blackColor];
@@ -153,6 +169,15 @@
   for (NSUInteger i = 0; i < [_imgs count]; i++) {
     PhotoViewerViewController *k = [[PhotoViewerViewController alloc] initWithImage:[_imgs objectAtIndex:i]];
     [self addChildViewController:k]; [_pager addSubview:k.view]; [k didMoveToParentViewController:self]; [_kids addObject:k];
+    if ([self isVideoAt:i]) {                                                       // a video: its picture with a big play button
+      UIButton *pb = [UIButton buttonWithType:UIButtonTypeCustom]; pb.frame = CGRectMake(0, 0, 84, 84); pb.tag = (NSInteger)i;
+      pb.layer.backgroundColor = [UIColor colorWithWhite:0 alpha:0.55f].CGColor; pb.layer.cornerRadius = 42; pb.layer.borderWidth = 2.5f; pb.layer.borderColor = [UIColor whiteColor].CGColor;
+      [pb setImage:WAGlyph(@"play", 40, [UIColor whiteColor]) forState:UIControlStateNormal]; pb.imageEdgeInsets = UIEdgeInsetsMake(0, 5, 0, 0);
+      pb.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
+      pb.center = CGPointMake(k.view.bounds.size.width / 2, k.view.bounds.size.height / 2);
+      [pb addTarget:self action:@selector(playTapped:) forControlEvents:UIControlEventTouchUpInside];
+      [k.view addSubview:pb];
+    }
   }
   self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(done)];      // Done left, Save right
   self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:WAT(@"Salva") style:UIBarButtonItemStyleBordered target:self action:@selector(saveCurrent)];
@@ -170,7 +195,17 @@
 - (NSUInteger)current { CGFloat w = _pager.bounds.size.width; return w > 0 ? MIN((NSUInteger)(_pager.contentOffset.x / w + 0.5), [_imgs count] - 1) : 0; }
 - (void)updateTitle { self.title = [NSString stringWithFormat:WAT(@"%lu di %lu"), (unsigned long)[self current] + 1, (unsigned long)[_imgs count]]; }
 - (void)scrollViewDidScroll:(UIScrollView *)sv { [self updateTitle]; }
-- (void)saveCurrent { UIImageWriteToSavedPhotosAlbum([_imgs objectAtIndex:[self current]], self, @selector(image:didFinishSavingWithError:contextInfo:), NULL); }
+- (void)saveCurrent {
+  NSUInteger i = [self current];
+  if ([self isVideoAt:i]) {                                                         // a video page saves the video
+    NSString *p = [self videoAt:i];
+    if ([p length] && UIVideoAtPathIsCompatibleWithSavedPhotosAlbum(p)) UISaveVideoAtPathToSavedPhotosAlbum(p, self, @selector(video:didFinishSavingWithError:contextInfo:), NULL);
+    else [WAUI alert:WAT(@"The video is still loading.")];
+    return;
+  }
+  UIImageWriteToSavedPhotosAlbum([_imgs objectAtIndex:i], self, @selector(image:didFinishSavingWithError:contextInfo:), NULL);
+}
+- (void)video:(NSString *)p didFinishSavingWithError:(NSError *)e contextInfo:(void *)c { [self image:nil didFinishSavingWithError:e contextInfo:c]; }
 - (void)image:(UIImage *)i didFinishSavingWithError:(NSError *)e contextInfo:(void *)c {
   UIAlertView *a = [[UIAlertView alloc] initWithTitle:e ? WAT(@"Non salvata") : WAT(@"Salvata nella galleria") message:e ? WAT(@"Consenti l'accesso alle foto in Impostazioni → Privacy.") : nil delegate:nil cancelButtonTitle:@"OK" otherButtonTitles:nil]; [a show];
 }
@@ -368,9 +403,9 @@ static NSData *RingData(BOOL incoming) {
   _slideLabel.text = WAT(@"slide to answer");
   [_track addSubview:_slideLabel];
   _knob = [[UIView alloc] initWithFrame:CGRectMake(4, 4, 60, 48)];
-  _knob.layer.cornerRadius = 7; _knob.layer.borderWidth = 1; _knob.layer.borderColor = [WA_RGB(20, 90, 24) CGColor]; _knob.clipsToBounds = YES;
+  _knob.layer.cornerRadius = 7; _knob.layer.borderWidth = 1; _knob.layer.borderColor = [WAAccentTone(-0.55f) CGColor]; _knob.clipsToBounds = YES;
   CAGradientLayer *g = [CAGradientLayer layer]; g.frame = _knob.bounds;
-  g.colors = [NSArray arrayWithObjects:(id)[WA_RGB(150, 226, 120) CGColor], (id)[WA_RGB(40, 150, 46) CGColor], nil];
+  g.colors = [NSArray arrayWithObjects:(id)[WAAccentTone(0.45f) CGColor], (id)[WAGreen() CGColor], nil];
   [_knob.layer addSublayer:g];
   UILabel *ph = [[UILabel alloc] initWithFrame:_knob.bounds]; ph.text = @"\u260E"; ph.textAlignment = NSTextAlignmentCenter;
   ph.font = [UIFont systemFontOfSize:28]; ph.textColor = [UIColor whiteColor]; ph.backgroundColor = [UIColor clearColor];

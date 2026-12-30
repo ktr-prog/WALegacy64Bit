@@ -1772,5 +1772,19 @@ WALegacy resmi olmayan, bağımsız ve ücretsiz bir uygulamadır. WhatsApp LLC 
 	<string>Grafit</string>
 	<key>A few places (the tab bar, some buttons) change after restarting the app.</key>
 	<string>Bazı yerler (sekme çubuğu, bazı düğmeler) uygulama yeniden başlatılınca değişir.</string>
+	<key>Hue</key>
+	<string>Ton</string>
+	<key>Saturation</key>
+	<string>Doygunluk</string>
+	<key>Brightness</key>
+	<string>Parlaklık</string>
+	<key>WhatsApp green</key>
+	<string>WhatsApp yeşili</string>
+	<key>Custom</key>
+	<string>Özel</string>
+	<key>Hello!</key>
+	<string>Merhaba!</string>
+	<key>The video is still loading.</key>
+	<string>Video hâlâ yükleniyor.</string>
 </dict>
 </plist>

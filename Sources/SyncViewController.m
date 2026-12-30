@@ -68,7 +68,7 @@ static void CloudPath(CGContextRef c, CGRect r) {
   CGContextRestoreGState(c);
   { CGPoint gc2 = CGPointMake(CGRectGetMidX(cloud), CGRectGetMidY(cloud) + ch * 0.06f); CGFloat gr = ch * 0.20f;
     if (done) {
-      [[UIColor colorWithRed:0.18 green:0.62 blue:0.28 alpha:1] setStroke]; CGContextSetLineWidth(c, ch * 0.09f); CGContextSetLineCap(c, kCGLineCapRound); CGContextSetLineJoin(c, kCGLineJoinRound);
+      [WABrandGreen() setStroke]; CGContextSetLineWidth(c, ch * 0.09f); CGContextSetLineCap(c, kCGLineCapRound); CGContextSetLineJoin(c, kCGLineJoinRound);
       CGContextMoveToPoint(c, gc2.x - gr * 0.9f, gc2.y + gr * 0.1f); CGContextAddLineToPoint(c, gc2.x - gr * 0.25f, gc2.y + gr * 0.75f); CGContextAddLineToPoint(c, gc2.x + gr * 1.0f, gc2.y - gr * 0.7f); CGContextStrokePath(c);
     } else {
       CGContextSaveGState(c); CGContextTranslateCTM(c, gc2.x, gc2.y); CGContextRotateCTM(c, (CGFloat)(phase * 2 * M_PI)); CGContextTranslateCTM(c, -gc2.x, -gc2.y);
@@ -208,7 +208,7 @@ static void CloudPath(CGContextRef c, CGRect r) {
   _title.font = [UIFont boldSystemFontOfSize:24]; _title.textColor = WA_RGB(52, 64, 88); _title.shadowColor = [UIColor whiteColor]; _title.shadowOffset = CGSizeMake(0, 1);
   [_sv addSubview:_title];
   _step = [[UILabel alloc] initWithFrame:CGRectZero]; _step.textAlignment = NSTextAlignmentCenter; _step.backgroundColor = [UIColor clearColor];
-  _step.font = [UIFont systemFontOfSize:15]; _step.textColor = WA_RGB(40, 120, 60); [_sv addSubview:_step];
+  _step.font = [UIFont systemFontOfSize:15]; _step.textColor = WAGreen(); [_sv addSubview:_step];
   _track = [[UIView alloc] initWithFrame:CGRectZero]; _track.backgroundColor = [UIColor colorWithWhite:0.80 alpha:1]; _track.layer.cornerRadius = 7; _track.layer.masksToBounds = YES;
   _track.layer.borderWidth = 1; _track.layer.borderColor = [UIColor colorWithWhite:0.62 alpha:1].CGColor; [_sv addSubview:_track];
   _fill = [CAGradientLayer layer]; _fill.colors = [NSArray arrayWithObjects:(id)WA_RGB(130, 190, 250).CGColor, (id)WA_RGB(36, 112, 220).CGColor, (id)WA_RGB(24, 84, 176).CGColor, nil];

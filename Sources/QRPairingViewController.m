@@ -163,7 +163,7 @@
   UIBezierPath *rr = [UIBezierPath bezierPathWithRoundedRect:b cornerRadius:24];
   CGContextSaveGState(c);
   CGContextSetShadowWithColor(c, CGSizeMake(0, 3), 6, [[UIColor colorWithWhite:0 alpha:0.6] CGColor]);
-  [WA_RGB(40, 150, 56) setFill]; [rr fill];
+  [WAGreen() setFill]; [rr fill];
   CGContextRestoreGState(c);
   CGContextSaveGState(c);
   [rr addClip];
@@ -177,7 +177,7 @@
   CGContextDrawLinearGradient(c, g, CGPointMake(0, b.origin.y), CGPointMake(0, b.origin.y + b.size.height / 2), 0);
   CGGradientRelease(g); CGColorSpaceRelease(cs);
   CGContextRestoreGState(c);
-  [WA_RGB(24, 98, 36) setStroke]; rr.lineWidth = 2; [rr stroke];
+  [WAAccentTone(-0.5f) setStroke]; rr.lineWidth = 2; [rr stroke];
   // speech bubble with a check mark (same artwork as the app icon)
   CGFloat cx = CGRectGetMidX(b), cy = CGRectGetMidY(b) - 4;
   UIBezierPath *bub = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(cx - 32, cy - 30, 64, 58)];
@@ -192,7 +192,7 @@
   UIBezierPath *ck = [UIBezierPath bezierPath];
   [ck moveToPoint:CGPointMake(cx - 15, cy)]; [ck addLineToPoint:CGPointMake(cx - 5, cy + 11)]; [ck addLineToPoint:CGPointMake(cx + 16, cy - 12)];
   ck.lineWidth = 7; ck.lineCapStyle = kCGLineCapRound; ck.lineJoinStyle = kCGLineJoinRound;
-  [WA_RGB(24, 140, 80) setStroke]; [ck stroke];
+  [WAGreen() setStroke]; [ck stroke];
 }
 @end
 
@@ -270,10 +270,10 @@ static UILabel *Label(NSString *t, CGFloat size, BOOL bold, UIColor *col, CGRect
   [_wScroll addSubview:_wTitle];
   _wText = Label(WAT(@"Tap \u201cAgree and Continue\u201d to link this device to your WhatsApp account. WALegacy is an unofficial app, not affiliated with WhatsApp or Meta."), 15, NO, light, CGRectZero);
   [_wScroll addSubview:_wText];
-  _wSteps = Label(WAT(@"1   Open WhatsApp on your phone\n2   Settings \u203A Linked devices\n3   Link a device and scan the code"), 14, NO, WA_RGB(170, 220, 170), CGRectZero);
+  _wSteps = Label(WAT(@"1   Open WhatsApp on your phone\n2   Settings \u203A Linked devices\n3   Link a device and scan the code"), 14, NO, WAAccentTone(0.6f), CGRectZero);
   _wSteps.textAlignment = NSTextAlignmentLeft;
   [_wScroll addSubview:_wSteps];
-  _wBtn = [WAUI glossyButton:WAT(@"Agree and Continue") top:WA_RGB(140, 220, 130) bottom:WA_RGB(44, 148, 56) border:WA_RGB(28, 98, 38) frame:CGRectMake(0, 0, 260, 50)];
+  _wBtn = [WAUI glossyButton:WAT(@"Agree and Continue") top:WAAccentTone(0.45f) bottom:WAGreen() border:WAAccentTone(-0.5f) frame:CGRectMake(0, 0, 260, 50)];
   _wBtn.titleLabel.font = [UIFont boldSystemFontOfSize:19];
   [_wBtn addTarget:self action:@selector(agree) forControlEvents:UIControlEventTouchUpInside];
   [_wBtn addTarget:self action:@selector(btnDown:) forControlEvents:UIControlEventTouchDown | UIControlEventTouchDragEnter];
@@ -315,12 +315,12 @@ static UILabel *Label(NSString *t, CGFloat size, BOOL bold, UIColor *col, CGRect
   if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad) {
     _featCard = [[UIImageView alloc] initWithImage:[WAUI panelImage]]; _featCard.userInteractionEnabled = YES; [_scroll addSubview:_featCard];
     _featHead = Label(WAT(@"Benvenuto in WALegacy"), 24, YES, WA_RGB(40, 46, 58), CGRectZero); _featHead.shadowColor = [UIColor clearColor]; [_featCard addSubview:_featHead];
-    _featBadge = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 76, 76)]; _featBadge.backgroundColor = WA_RGB(52, 160, 70); _featBadge.layer.cornerRadius = 38; [_featCard addSubview:_featBadge];
+    _featBadge = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 76, 76)]; _featBadge.backgroundColor = WABrandGreen(); _featBadge.layer.cornerRadius = 38; [_featCard addSubview:_featBadge];
     _featIcon = [[UIImageView alloc] initWithFrame:CGRectMake(23, 23, 30, 30)]; [_featBadge addSubview:_featIcon];
     _featTitle = Label(@"", 20, YES, WA_RGB(40, 46, 58), CGRectZero); _featTitle.shadowColor = [UIColor clearColor]; [_featCard addSubview:_featTitle];
     _featBody = Label(@"", 16, NO, WA_RGB(70, 78, 92), CGRectZero); _featBody.shadowColor = [UIColor clearColor]; [_featCard addSubview:_featBody];
     _dots = [[UIPageControl alloc] initWithFrame:CGRectMake(0, 0, 200, 20)]; _dots.numberOfPages = (NSInteger)[FeatureSlides() count]; _dots.userInteractionEnabled = NO;
-    if ([_dots respondsToSelector:@selector(setPageIndicatorTintColor:)]) { _dots.pageIndicatorTintColor = WA_RGB(190, 196, 206); _dots.currentPageIndicatorTintColor = WA_RGB(52, 160, 70); }
+    if ([_dots respondsToSelector:@selector(setPageIndicatorTintColor:)]) { _dots.pageIndicatorTintColor = WA_RGB(190, 196, 206); _dots.currentPageIndicatorTintColor = WABrandGreen(); }
     [_featCard addSubview:_dots];
     _featSteps = Label(WAT(@"Come collegare questo iPad\n1  Apri WhatsApp sul telefono\n2  Impostazioni \u203A Dispositivi collegati\n3  Collega un dispositivo e inquadra il codice"), 14, NO, WA_RGB(70, 78, 92), CGRectZero);
     _featSteps.shadowColor = [UIColor clearColor]; _featSteps.textAlignment = NSTextAlignmentLeft; [_featCard addSubview:_featSteps];

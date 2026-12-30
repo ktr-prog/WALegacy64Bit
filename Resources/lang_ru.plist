@@ -1774,5 +1774,19 @@ WALegacy — неофициальное, независимое, бесплат�
 	<string>Графит</string>
 	<key>A few places (the tab bar, some buttons) change after restarting the app.</key>
 	<string>Некоторые элементы (панель вкладок, часть кнопок) изменятся после перезапуска приложения.</string>
+	<key>Hue</key>
+	<string>Оттенок</string>
+	<key>Saturation</key>
+	<string>Насыщенность</string>
+	<key>Brightness</key>
+	<string>Яркость</string>
+	<key>WhatsApp green</key>
+	<string>Зелёный WhatsApp</string>
+	<key>Custom</key>
+	<string>Свой</string>
+	<key>Hello!</key>
+	<string>Привет!</string>
+	<key>The video is still loading.</key>
+	<string>Видео ещё загружается.</string>
 </dict>
 </plist>

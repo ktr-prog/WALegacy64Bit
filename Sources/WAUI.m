@@ -220,9 +220,10 @@ static NSString *sCurChat = nil;
 }
 + (UIImage *)bubbleIndex:(int)i outgoing:(BOOL)out round:(BOOL)round {
   {                                                                  // iMessage: green out, dark grey in, whatever preset was chosen
-    static UIImage *im[2][8]; int ac = out ? WAAccentIndex() : 0;                  // my bubbles in the accent colour
-    if (!im[out ? 1 : 0][ac]) im[out ? 1 : 0][ac] = WAMessageBubble(out ? WAGreen() : WAIncomingGray(), out);
-    if (1) return im[out ? 1 : 0][ac];
+    static UIImage *im[2]; static uint32_t madeFor = 0xFFFFFFFF;                     // my bubbles in the accent colour (redrawn once when it changes)
+    if (out && madeFor != WAAccentRGB()) { im[1] = nil; madeFor = WAAccentRGB(); }
+    if (!im[out ? 1 : 0]) im[out ? 1 : 0] = WAMessageBubble(out ? WAGreen() : WAIncomingGray(), out);
+    if (1) return im[out ? 1 : 0];
   }
   static UIImage *cache[2][2][10];
   int rs = round ? 1 : 0;
@@ -1064,30 +1065,41 @@ BOOL WAFlatUIKit(void) {
 
 #pragma mark - iMessage look: true black, green, glass
 
-// Accent colour (You > Chats > Accent colour): bright shade for buttons, badges, unread times; darker one for my bubbles (white text reads well)
-static const int kAccent[8][6] = {
-  {33, 192, 99,   25, 134, 56},     // green (WhatsApp)
-  {10, 132, 255,  0, 98, 204},      // blue
-  {175, 82, 222,  122, 56, 168},    // purple
-  {255, 55, 95,   196, 36, 76},     // pink
-  {255, 149, 0,   196, 100, 0},     // orange
-  {48, 176, 199,  20, 122, 142},    // teal
-  {255, 69, 58,   192, 40, 32},     // red
-  {152, 152, 157, 72, 72, 76},      // graphite
-};
-static int gAccent = -1;
-int WAAccentIndex(void) {
-  if (gAccent < 0) { NSInteger v = [[NSUserDefaults standardUserDefaults] integerForKey:@"wa_accent"]; gAccent = (v >= 0 && v < 8) ? (int)v : 0; }
-  return gAccent;
+// Accent colour (You > Chats > Accent colour): ANY colour (default WhatsApp's green #21C063). The bright shade is for buttons,
+// badges and unread times; a darker one for my bubbles (white text reads well); tints for chips and borders. Worked out once
+// and kept: reading them costs nothing while scrolling.
+static const int kAccent[8][3] = { {33, 192, 99}, {10, 132, 255}, {175, 82, 222}, {255, 55, 95}, {255, 149, 0}, {48, 176, 199}, {255, 69, 58}, {152, 152, 157} };
+static UIColor *gBrand, *gBubble; static uint32_t gAccentRGB = 0xFFFFFFFF;
+uint32_t WAAccentRGB(void) {
+  if (gAccentRGB == 0xFFFFFFFF) {
+    NSUserDefaults *u = [NSUserDefaults standardUserDefaults];
+    if ([u objectForKey:@"wa_accent_rgb"]) gAccentRGB = (uint32_t)[u integerForKey:@"wa_accent_rgb"] & 0xFFFFFF;
+    else { NSInteger v = [u integerForKey:@"wa_accent"]; if (v < 0 || v > 7) v = 0; gAccentRGB = (kAccent[v][0] << 16) | (kAccent[v][1] << 8) | kAccent[v][2]; }
+  }
+  return gAccentRGB;
 }
-void WASetAccentIndex(int i) {
-  if (i < 0 || i > 7) i = 0; gAccent = i;
-  [[NSUserDefaults standardUserDefaults] setInteger:i forKey:@"wa_accent"]; [[NSUserDefaults standardUserDefaults] synchronize];
+void WASetAccentRGB(uint32_t rgb) {
+  gAccentRGB = rgb & 0xFFFFFF; gBrand = nil; gBubble = nil;
+  [[NSUserDefaults standardUserDefaults] setInteger:gAccentRGB forKey:@"wa_accent_rgb"]; [[NSUserDefaults standardUserDefaults] synchronize];
 }
+int WAAccentIndex(void) { uint32_t c = WAAccentRGB(); int i; for (i = 0; i < 8; i++) if ((uint32_t)((kAccent[i][0] << 16) | (kAccent[i][1] << 8) | kAccent[i][2]) == c) return i; return -1; }
+void WASetAccentIndex(int i) { if (i < 0 || i > 7) i = 0; WASetAccentRGB((kAccent[i][0] << 16) | (kAccent[i][1] << 8) | kAccent[i][2]); }
 NSArray *WAAccentNames(void) { return [NSArray arrayWithObjects:WAT(@"Green"), WAT(@"Blue"), WAT(@"Purple"), WAT(@"Pink"), WAT(@"Orange"), WAT(@"Teal"), WAT(@"Red"), WAT(@"Graphite"), nil]; }
 UIColor *WAAccentSwatch(int i) { if (i < 0 || i > 7) i = 0; return WA_RGB(kAccent[i][0], kAccent[i][1], kAccent[i][2]); }
-UIColor *WABrandGreen(void) { const int *q = kAccent[WAAccentIndex()]; return WA_RGB(q[0], q[1], q[2]); }
-UIColor *WAGreen(void) { const int *q = kAccent[WAAccentIndex()]; return WA_RGB(q[3], q[4], q[5]); }
+UIColor *WABrandGreen(void) {
+  if (!gBrand) { uint32_t c = WAAccentRGB(); gBrand = WA_RGB((c >> 16) & 255, (c >> 8) & 255, c & 255); }
+  return gBrand;
+}
+UIColor *WAGreen(void) {                                                             // bubble: the accent ~30 % darker (WhatsApp green -> its SMS green)
+  if (!gBubble && WAAccentRGB() == 0x21C063) gBubble = WA_RGB(25, 134, 56);           // WhatsApp green: exactly the bubble it always had
+  if (!gBubble) { uint32_t c = WAAccentRGB(); gBubble = WA_RGB((int)(((c >> 16) & 255) * 0.72f), (int)(((c >> 8) & 255) * 0.70f), (int)((c & 255) * 0.62f)); }
+  return gBubble;
+}
+UIColor *WAAccentTone(CGFloat t) {                                                   // t > 0: towards white by t, t < 0: towards black by -t
+  uint32_t c = WAAccentRGB(); CGFloat r = ((c >> 16) & 255) / 255.0f, g = ((c >> 8) & 255) / 255.0f, b = (c & 255) / 255.0f;
+  if (t > 0) { r += (1 - r) * t; g += (1 - g) * t; b += (1 - b) * t; } else { r *= 1 + t; g *= 1 + t; b *= 1 + t; }
+  return [UIColor colorWithRed:r green:g blue:b alpha:1];
+}
 UIColor *WAIncomingGray(void) { return WA_RGB(38, 38, 41); }
 UIColor *WASecondaryText(void) { return WA_RGB(142, 142, 147); }
 
@@ -1419,9 +1431,11 @@ static const CGFloat kWACenters5[5] = {0.122f, 0.2896f, 0.510f, 0.7127f, 0.877f}
   _badge.backgroundColor = [UIColor clearColor]; _badge.layer.backgroundColor = [WABrandGreen() CGColor]; _badge.layer.cornerRadius = 9;
   [self addSubview:_badge];
   [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(unread:) name:@"WAChatsUnread" object:nil];
+  [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(accentChanged) name:@"WAThemeChanged" object:nil];   // new accent colour: the badge at once
   return self;
 }
 - (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; }
+- (void)accentChanged { _badge.layer.backgroundColor = [WABrandGreen() CGColor]; }
 - (void)setAvatar:(UIImage *)img { _avatar = img; [self refresh]; }
 // The bar as in WhatsApp's dark mode (sampled): a solid #252525 capsule, a little lighter at the bottom, with a 1.5pt
 // #333 rim; the chosen tab sits in a near-black (#0E0E0E) pill.

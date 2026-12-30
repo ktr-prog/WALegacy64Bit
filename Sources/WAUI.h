@@ -65,7 +65,10 @@ UIView *WAGlassContent(UIView *v);
 UIImage *WARoundImage(UIImage *im, CGFloat pt);   // round picture, cached (no clipping needed)              // A7/A8 or 1 GB RAM: no live blur
 UIButton *WAGlassButton(CGRect frame, UIImage *glyph);
 UIColor *WABrandGreen(void);
-int WAAccentIndex(void);
+int WAAccentIndex(void);                 // preset 0..7, or -1 for a custom colour
+uint32_t WAAccentRGB(void);
+void WASetAccentRGB(uint32_t rgb);
+UIColor *WAAccentTone(CGFloat t);         // accent towards white (t>0) or black (t<0)
 void WASetAccentIndex(int i);
 NSArray *WAAccentNames(void);
 UIColor *WAAccentSwatch(int i);

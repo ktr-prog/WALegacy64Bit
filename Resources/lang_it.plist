@@ -262,5 +262,19 @@ Avviane una dai pulsanti telefono o video in alto in una chat.</string>
 	<string>Grafite</string>
 	<key>A few places (the tab bar, some buttons) change after restarting the app.</key>
 	<string>Alcuni punti (la barra delle schede, alcuni pulsanti) cambiano dopo il riavvio dell’app.</string>
+	<key>Hue</key>
+	<string>Tonalità</string>
+	<key>Saturation</key>
+	<string>Saturazione</string>
+	<key>Brightness</key>
+	<string>Luminosità</string>
+	<key>WhatsApp green</key>
+	<string>Verde WhatsApp</string>
+	<key>Custom</key>
+	<string>Personalizzato</string>
+	<key>Hello!</key>
+	<string>Ciao!</string>
+	<key>The video is still loading.</key>
+	<string>Il video si sta ancora caricando.</string>
 </dict>
 </plist>

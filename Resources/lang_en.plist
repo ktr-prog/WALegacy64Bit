@@ -1574,5 +1574,19 @@ By tapping “Accept” you declare that you have read and accepted these terms.
 	<string>Graphite</string>
 	<key>A few places (the tab bar, some buttons) change after restarting the app.</key>
 	<string>A few places (the tab bar, some buttons) change after restarting the app.</string>
+	<key>Hue</key>
+	<string>Hue</string>
+	<key>Saturation</key>
+	<string>Saturation</string>
+	<key>Brightness</key>
+	<string>Brightness</string>
+	<key>WhatsApp green</key>
+	<string>WhatsApp green</string>
+	<key>Custom</key>
+	<string>Custom</string>
+	<key>Hello!</key>
+	<string>Hello!</string>
+	<key>The video is still loading.</key>
+	<string>The video is still loading.</string>
 </dict>
 </plist>

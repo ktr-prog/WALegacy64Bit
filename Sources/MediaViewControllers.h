@@ -6,6 +6,9 @@
 // Swipe left/right through several photos (album), each one zoomable; "Salva" saves the one on screen.
 @interface PhotoPagerViewController : UIViewController
 - (id)initWithImages:(NSArray *)images index:(NSUInteger)index;
+// photos AND videos of an album: videos[i] is the video file (or NSNull for a photo); a video page shows its picture with a
+// play button and plays full screen (never shrunk into the bubble). autoplay: the starting page plays at once if it is a video.
+- (id)initWithImages:(NSArray *)images index:(NSUInteger)index videos:(NSArray *)videos autoplay:(BOOL)autoplay;
 @end
 
 @interface PhotoViewerViewController : UIViewController

@@ -351,7 +351,7 @@ static const CGFloat kPollRow = 40, kPollFoot = 22;
   CGFloat w = self.bounds.size.width; CGContextRef cx = UIGraphicsGetCurrentContext();
   int c[12], tot, mine; [self counts:c total:&tot mine:&mine];
   UIColor *ink = [UIColor colorWithWhite:0.1 alpha:1], *sub = [UIColor colorWithWhite:0.42 alpha:1];
-  UIColor *green = [UIColor colorWithRed:0.18 green:0.66 blue:0.30 alpha:1], *blue = [UIColor colorWithRed:0.45 green:0.60 blue:0.80 alpha:1];
+  UIColor *green = WABrandGreen(), *blue = [UIColor colorWithRed:0.45 green:0.60 blue:0.80 alpha:1];
   CGFloat qh = [WAPollView questionHeight:_message width:w];
   [ink set]; [(_message.pollQuestion ? _message.pollQuestion : @"") drawInRect:CGRectMake(0, 0, w, qh) withFont:[UIFont boldSystemFontOfSize:[WAUI fs:15]] lineBreakMode:NSLineBreakByWordWrapping];
   [sub set]; [WAT(@"Seleziona un'opzione") drawInRect:CGRectMake(0, qh + 3, w, 16) withFont:[UIFont systemFontOfSize:12] lineBreakMode:NSLineBreakByTruncatingTail];

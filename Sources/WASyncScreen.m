@@ -122,12 +122,12 @@ static UILabel *L(CGFloat sz, BOOL bold, UIColor *col) {
     if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPad) {
       _fCard = [[UIImageView alloc] initWithImage:[WAUI panelImage]]; _fCard.hidden = YES; [self addSubview:_fCard];
       _fHead = L(24, YES, [UIColor colorWithRed:0.16 green:0.18 blue:0.23 alpha:1]); _fHead.text = WAT(@"Mentre aspetti\u2026"); _fHead.shadowColor = [UIColor clearColor]; [_fCard addSubview:_fHead];
-      _fBadge = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 76, 76)]; _fBadge.backgroundColor = [UIColor colorWithRed:0.20 green:0.63 blue:0.27 alpha:1]; _fBadge.layer.cornerRadius = 38; [_fCard addSubview:_fBadge];
+      _fBadge = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 76, 76)]; _fBadge.backgroundColor = WABrandGreen(); _fBadge.layer.cornerRadius = 38; [_fCard addSubview:_fBadge];
       _fIcon = [[UIImageView alloc] initWithFrame:CGRectMake(23, 23, 30, 30)]; [_fBadge addSubview:_fIcon];
       _fTitle = L(20, YES, [UIColor colorWithRed:0.16 green:0.18 blue:0.23 alpha:1]); _fTitle.shadowColor = [UIColor clearColor]; [_fCard addSubview:_fTitle];
       _fBody = L(16, NO, [UIColor colorWithRed:0.27 green:0.31 blue:0.36 alpha:1]); _fBody.shadowColor = [UIColor clearColor]; [_fCard addSubview:_fBody];
       _fDots = [[UIPageControl alloc] initWithFrame:CGRectMake(0, 0, 200, 20)]; _fDots.numberOfPages = (NSInteger)[WAFeatureSlides() count]; _fDots.userInteractionEnabled = NO;
-      if ([_fDots respondsToSelector:@selector(setPageIndicatorTintColor:)]) { _fDots.pageIndicatorTintColor = [UIColor colorWithWhite:0.78 alpha:1]; _fDots.currentPageIndicatorTintColor = [UIColor colorWithRed:0.20 green:0.63 blue:0.27 alpha:1]; }
+      if ([_fDots respondsToSelector:@selector(setPageIndicatorTintColor:)]) { _fDots.pageIndicatorTintColor = [UIColor colorWithWhite:0.78 alpha:1]; _fDots.currentPageIndicatorTintColor = WABrandGreen(); }
       [_fCard addSubview:_fDots];
       _fIdx = -1; [self slideTick:NO];
     }

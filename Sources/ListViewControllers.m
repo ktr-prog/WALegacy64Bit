@@ -403,14 +403,14 @@ static NSString *WABreakableLine(NSString *t) {
   for (i = 0; i < [t count]; i++) {
     NSString *tt = [t objectAtIndex:i]; BOOL plus = [tt isEqualToString:@"+"], on = !plus && (NSInteger)i == _filter;
     UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom]; b.tag = 600 + i;
-    NSMutableAttributedString *as = [[NSMutableAttributedString alloc] initWithString:tt attributes:[NSDictionary dictionaryWithObjectsAndKeys:f, NSFontAttributeName, (on ? WA_RGB(217, 253, 211) : WA_RGB(235, 235, 240)), NSForegroundColorAttributeName, nil]];
-    [as appendAttributedString:[[NSAttributedString alloc] initWithString:[cnt objectAtIndex:i] attributes:[NSDictionary dictionaryWithObjectsAndKeys:cf, NSFontAttributeName, (on ? WA_RGB(170, 230, 180) : WA_RGB(142, 142, 147)), NSForegroundColorAttributeName, nil]]];
+    NSMutableAttributedString *as = [[NSMutableAttributedString alloc] initWithString:tt attributes:[NSDictionary dictionaryWithObjectsAndKeys:f, NSFontAttributeName, (on ? WAAccentTone(0.82f) : WA_RGB(235, 235, 240)), NSForegroundColorAttributeName, nil]];
+    [as appendAttributedString:[[NSAttributedString alloc] initWithString:[cnt objectAtIndex:i] attributes:[NSDictionary dictionaryWithObjectsAndKeys:cf, NSFontAttributeName, (on ? WAAccentTone(0.6f) : WA_RGB(142, 142, 147)), NSForegroundColorAttributeName, nil]]];
     CGFloat bw = plus ? 30 : ceilf([as size].width) + 22.8f;
     b.frame = CGRectMake(x, 0, bw, 30); b.layer.cornerRadius = 15;
     if (plus) [b setImage:WAGlyph(@"plus", 15, WA_RGB(235, 235, 240)) forState:UIControlStateNormal];
     else [b setAttributedTitle:as forState:UIControlStateNormal];
-    b.layer.backgroundColor = [on ? WA_RGB(17, 56, 38) : [UIColor clearColor] CGColor];
-    b.layer.borderWidth = 1; b.layer.borderColor = [(on ? WA_RGB(30, 92, 58) : WA_RGB(58, 58, 61)) CGColor];
+    b.layer.backgroundColor = [on ? WAAccentTone(-0.74f) : [UIColor clearColor] CGColor];
+    b.layer.borderWidth = 1; b.layer.borderColor = [(on ? WAAccentTone(-0.55f) : WA_RGB(58, 58, 61)) CGColor];
     [b addTarget:self action:@selector(chipTap:) forControlEvents:UIControlEventTouchUpInside];
     [_chips addSubview:b]; x += bw + 8.6f;
   }

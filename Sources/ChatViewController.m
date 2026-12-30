@@ -425,6 +425,19 @@ static NSString *UserOfDigits(NSString *s) {                                    
   return d;
 }
 
+// The gallery of an album: all photos AND videos in order (a video shows its picture with a play button and plays full screen).
+static PhotoPagerViewController *WAAlbumPager(NSArray *items, WAMessage *hit) {
+  NSMutableArray *imgs = [NSMutableArray array], *vids = [NSMutableArray array]; NSUInteger start = 0;
+  static UIImage *blank; if (!blank) { UIGraphicsBeginImageContextWithOptions(CGSizeMake(4, 4), YES, 1); [[UIColor blackColor] setFill]; UIRectFill(CGRectMake(0, 0, 4, 4)); blank = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext(); }
+  for (WAMessage *it in items) {
+    [it ensureImage];
+    if (it == hit) start = [imgs count];
+    [imgs addObject:it.image ? it.image : blank];
+    if ([it isVideo]) { NSString *vp = WAFindFile(it.videoPath); [vids addObject:vp ? vp : @""]; } else [vids addObject:[NSNull null]];
+  }
+  return [[PhotoPagerViewController alloc] initWithImages:imgs index:start videos:vids autoplay:[hit isVideo]];
+}
+
 // Every item of a big album (the bubble shows 4 tiles, "+N" on the last): photos AND videos, each opens on its own.
 @interface WAAlbumGridViewController : UICollectionViewController
 @property (nonatomic, strong) NSArray *items;
@@ -454,11 +467,8 @@ static NSString *UserOfDigits(NSString *s) {                                    
   return c;
 }
 - (void)collectionView:(UICollectionView *)cv didSelectItemAtIndexPath:(NSIndexPath *)ip {
-  WAMessage *m = [self.items objectAtIndex:ip.item]; void (^op)(WAMessage *) = self.open;
-  if ([m isVideo]) { [self dismissViewControllerAnimated:YES completion:^{ if (op) op(m); }]; return; }   // videos play in the chat's player
-  NSMutableArray *imgs = [NSMutableArray array]; NSUInteger start = 0;
-  for (WAMessage *it in self.items) { [it ensureImage]; if ([it isVideo] || !it.image) continue; if (it == m) start = [imgs count]; [imgs addObject:it.image]; }
-  if ([imgs count]) [self.navigationController pushViewController:[[PhotoPagerViewController alloc] initWithImages:imgs index:start] animated:YES];
+  WAMessage *m = [self.items objectAtIndex:ip.item];
+  [self.navigationController pushViewController:WAAlbumPager(self.items, m) animated:YES];   // swipe through everything; a video plays full screen
 }
 @end
 
@@ -1476,26 +1486,22 @@ static BOOL Owned(WAChat *c, WAMessage *m) { return m.kind == WAKindAlbum ? ([m.
 
 
 - (void)openAlbum:(WAMessage *)al {
+  for (WAMessage *it in al.albumItems) if (it.pendingDl && !it.dlBusy && ![it.mediaFile length] && [WAPairing live]) {   // not loaded yet (waiting for sight / Wi-Fi): now
+    NSMutableDictionary *md = [NSMutableDictionary dictionaryWithDictionary:it.pendingDl]; [md removeObjectForKey:@"lazy"];
+    [[WAPairing live] startMediaDownload:it chat:_chat media:md];
+  }
   NSIndexPath *ip = [_table indexPathForRowAtPoint:_lastTap];
   WAMessageCell *cell = ip ? (WAMessageCell *)[_table cellForRowAtIndexPath:ip] : nil;
   int tile = [cell respondsToSelector:@selector(tileIndexAtPoint:inView:)] ? [cell tileIndexAtPoint:_lastTap inView:_table] : 0;
   if (tile < 0) tile = 0;
   if ([al.albumItems count] > 4 && tile >= 3) {                                   // the "+N" tile: everything, videos included
     WAAlbumGridViewController *g = [[WAAlbumGridViewController alloc] initWithCollectionViewLayout:[[UICollectionViewFlowLayout alloc] init]];
-    g.items = al.albumItems; __weak ChatViewController *ws = self; g.open = ^(WAMessage *m) { [ws openMessage:m]; };
+    g.items = al.albumItems;
     [self presentViewController:[[UINavigationController alloc] initWithRootViewController:g] animated:YES completion:nil];
     return;
   }
   WAMessage *hit = [al.albumItems objectAtIndex:MIN((NSUInteger)tile, [al.albumItems count] - 1)];
-  if ([hit.videoPath length]) { [self openMessage:hit]; return; }
-  NSMutableArray *imgs = [NSMutableArray array]; NSUInteger start = 0;
-  for (WAMessage *it in al.albumItems) {
-    [it ensureImage]; if ([it.videoPath length] || !it.image) continue;
-    if (it == hit) start = [imgs count];
-    [imgs addObject:it.image];
-  }
-  if (![imgs count]) return;
-  PhotoPagerViewController *v = [[PhotoPagerViewController alloc] initWithImages:imgs index:start];
+  PhotoPagerViewController *v = WAAlbumPager(al.albumItems, hit);                   // photos and videos together; a tapped video plays full screen
   [self presentViewController:[[UINavigationController alloc] initWithRootViewController:v] animated:YES completion:nil];
 }
 
@@ -2312,8 +2318,8 @@ static NSMutableArray *sLevels;
 
 - (void)recOnce {
   sOnce = !sOnce;
-  [sOnceBtn setTitleColor:(sOnce ? WA_RGB(24, 140, 56) : [UIColor blackColor]) forState:UIControlStateNormal];
-  sOnceBtn.layer.borderWidth = sOnce ? 2 : 0; sOnceBtn.layer.borderColor = [WA_RGB(24, 140, 56) CGColor];
+  [sOnceBtn setTitleColor:(sOnce ? WAGreen() : [UIColor blackColor]) forState:UIControlStateNormal];
+  sOnceBtn.layer.borderWidth = sOnce ? 2 : 0; sOnceBtn.layer.borderColor = [WAGreen() CGColor];
   _field.placeholder = WAT(@"WhatsApp");
   AudioServicesPlaySystemSound(1104);
 }

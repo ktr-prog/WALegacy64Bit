@@ -691,13 +691,20 @@ static NSMutableDictionary *sIdIdx; static NSUInteger sIdIdxSig; static unsigned
     if ([emoji length]) {                                                             // the chat list shows it until the next message, under the saved name
       NSString *nw = who, *rp = phone; { NSString *real = [[WASignal shared] userForLid:rp]; if ([real length]) rp = real; }
       if (![who isEqualToString:WAT(@"You")] && [rp length]) { NSString *cn = [WAContacts nameForPhone:rp]; if ([cn length]) nw = cn; }
+      if (![who isEqualToString:WAT(@"You")] && !c.isGroup && ([nw hasPrefix:@"+"] || ![nw length]) && [c.name length] && ![c.name hasPrefix:@"+"]) nw = c.name;   // 1:1: the chat's name
       [c noteReaction:emoji by:nw to:m];
     }
     // someone reacted to one of my messages: tell me, like WhatsApp ("Max reacted 😂 to: …")
     if ([emoji length] && m.outgoing && ![who isEqualToString:WAT(@"You")] && ![c isSilenced]) {
       NSString *what = [m.text length] ? m.text : (m.kind == WAKindImage ? ([m isVideo] ? WAT(@"Video") : WAT(@"Foto")) : (m.kind == WAKindAudio ? WAT(@"Messaggio vocale") : WAT(@"Messaggio")));
       if ([what length] > 60) what = [[what substringToIndex:60] stringByAppendingString:@"\u2026"];
-      NSString *nm = [WAContacts decorate:who];
+      NSString *nm = [WAContacts decorate:who];                                       // saved contact name ("Max"), not the number
+      { NSString *rp = phone; NSString *real = [[WASignal shared] userForLid:rp]; if ([real length]) rp = real;
+        if (![rp length] && [who hasPrefix:@"+"]) rp = [who substringFromIndex:1];
+        if (![rp length] && !c.isGroup) rp = c.phone;                                   // 1:1: it can only be that person
+        NSString *cn = [rp length] ? [WAContacts nameForPhone:rp] : nil;
+        if (![cn length] && !c.isGroup && [c.name length] && ![c.name hasPrefix:@"+"]) cn = c.name;
+        if ([cn length]) nm = [WAContacts decorate:cn]; }
       NSString *body = [NSString stringWithFormat:WAT(@"%@ reacted %@ to: \u201C%@\u201D"), nm, emoji, what];
       if (c.isGroup) body = [NSString stringWithFormat:@"%@: %@", c.name, body];
       UIApplication *app = [UIApplication sharedApplication];

@@ -330,6 +330,94 @@ static const int kCustNav[6][3] = {{22, 22, 24}, {109, 132, 162}, {44, 120, 70},
 - (void)done { [self applyNow]; [self dismissViewControllerAnimated:YES completion:^{ [[NSNotificationCenter defaultCenter] postNotificationName:@"WACustomizeClosed" object:nil]; }]; }
 @end
 
+// Accent colour: any colour. Live preview (bubble, badge, button), 8 quick colours, hue / saturation / brightness sliders.
+// The app takes the colour when a slider is let go (not on every pixel of a drag), so choosing costs nothing.
+@interface WAAccentPickerViewController : UIViewController
+@end
+@implementation WAAccentPickerViewController {
+  UISlider *_hue, *_sat, *_bri; UIImageView *_bubble; UILabel *_badge; UIButton *_btn; UIView *_dot; CGFloat _h, _s, _b; NSMutableArray *_quick;
+}
+static UIImage *WASliderTrack(NSArray *colors) {
+  UIGraphicsBeginImageContextWithOptions(CGSizeMake(240, 8), NO, 0);
+  CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB(); NSMutableArray *cg = [NSMutableArray array]; for (UIColor *c in colors) [cg addObject:(id)c.CGColor];
+  CGGradientRef gr = CGGradientCreateWithColors(cs, (__bridge CFArrayRef)cg, NULL);
+  [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, 240, 8) cornerRadius:4] addClip];
+  CGContextDrawLinearGradient(UIGraphicsGetCurrentContext(), gr, CGPointZero, CGPointMake(240, 0), 0);
+  CGGradientRelease(gr); CGColorSpaceRelease(cs);
+  UIImage *im = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
+  return [im resizableImageWithCapInsets:UIEdgeInsetsMake(0, 4, 0, 4)];
+}
+- (UISlider *)slider:(CGFloat)y {
+  UISlider *sl = [[UISlider alloc] initWithFrame:CGRectMake(24, y, self.view.bounds.size.width - 48, 34)];
+  sl.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+  [sl addTarget:self action:@selector(moved) forControlEvents:UIControlEventValueChanged];
+  [sl addTarget:self action:@selector(apply) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
+  [self.view addSubview:sl]; return sl;
+}
+- (void)viewDidLoad {
+  [super viewDidLoad];
+  self.title = WAT(@"Accent colour"); self.view.layer.backgroundColor = [UIColor blackColor].CGColor;
+  uint32_t c = WAAccentRGB(); [[UIColor colorWithRed:((c >> 16) & 255) / 255.0f green:((c >> 8) & 255) / 255.0f blue:(c & 255) / 255.0f alpha:1] getHue:&_h saturation:&_s brightness:&_b alpha:NULL];
+  CGFloat w = self.view.bounds.size.width, y = 20;
+  _bubble = [[UIImageView alloc] initWithFrame:CGRectMake(w - 24 - 190, y, 190, 44)]; _bubble.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin; [self.view addSubview:_bubble];
+  UILabel *bt = [[UILabel alloc] initWithFrame:CGRectMake(14, 0, 160, 40)]; bt.text = WAT(@"Hello!"); bt.textColor = [UIColor whiteColor]; bt.font = [UIFont systemFontOfSize:17]; bt.backgroundColor = [UIColor clearColor]; [_bubble addSubview:bt];
+  _badge = [[UILabel alloc] initWithFrame:CGRectMake(24, y + 12, 24, 20)]; _badge.text = @"3"; _badge.textAlignment = NSTextAlignmentCenter; _badge.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold]; _badge.textColor = [UIColor blackColor]; _badge.layer.cornerRadius = 10; [self.view addSubview:_badge];
+  _btn = [UIButton buttonWithType:UIButtonTypeCustom]; _btn.frame = CGRectMake(60, y + 6, 32, 32); _btn.layer.cornerRadius = 16; [_btn setImage:WAGlyph(@"plus", 16, [UIColor blackColor]) forState:UIControlStateNormal]; _btn.userInteractionEnabled = NO; [self.view addSubview:_btn];
+  y += 70;
+  _quick = [NSMutableArray array];
+  CGFloat d = 34, gap = (w - 48 - 8 * d) / 7;
+  for (int i = 0; i < 8; i++) {
+    UIButton *q = [UIButton buttonWithType:UIButtonTypeCustom]; q.frame = CGRectMake(24 + i * (d + gap), y, d, d); q.tag = i;
+    q.layer.backgroundColor = WAAccentSwatch(i).CGColor; q.layer.cornerRadius = d / 2;
+    [q addTarget:self action:@selector(quick:) forControlEvents:UIControlEventTouchUpInside]; [self.view addSubview:q]; [_quick addObject:q];
+  }
+  y += d + 30;
+  NSArray *labels = [NSArray arrayWithObjects:WAT(@"Hue"), WAT(@"Saturation"), WAT(@"Brightness"), nil];
+  for (int i = 0; i < 3; i++) {
+    UILabel *l = [[UILabel alloc] initWithFrame:CGRectMake(24, y + i * 62, w - 48, 18)]; l.text = [labels objectAtIndex:i]; l.font = [UIFont systemFontOfSize:13]; l.textColor = WA_RGB(142, 142, 147); l.backgroundColor = [UIColor clearColor]; [self.view addSubview:l];
+  }
+  _hue = [self slider:y + 18]; _sat = [self slider:y + 80]; _bri = [self slider:y + 142];
+  _bri.minimumValue = 0.25f;                                                         // never so dark that buttons disappear on black
+  NSMutableArray *rainbow = [NSMutableArray array]; for (int i = 0; i <= 12; i++) [rainbow addObject:[UIColor colorWithHue:i / 12.0f saturation:1 brightness:1 alpha:1]];
+  UIImage *rt = WASliderTrack(rainbow); [_hue setMinimumTrackImage:rt forState:UIControlStateNormal]; [_hue setMaximumTrackImage:rt forState:UIControlStateNormal];
+  y += 200;
+  UIButton *reset = [UIButton buttonWithType:UIButtonTypeCustom]; reset.frame = CGRectMake(24, y, w - 48, 44); reset.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+  reset.layer.backgroundColor = WA_RGB(28, 28, 30).CGColor; reset.layer.cornerRadius = 12;
+  [reset setTitle:WAT(@"WhatsApp green") forState:UIControlStateNormal]; [reset setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+  [reset addTarget:self action:@selector(reset) forControlEvents:UIControlEventTouchUpInside]; [self.view addSubview:reset];
+  _hue.value = _h; _sat.value = _s; _bri.value = MAX(0.25f, _b);
+  [self paint];
+}
+- (UIColor *)chosen { return [UIColor colorWithHue:_hue.value saturation:_sat.value brightness:_bri.value alpha:1]; }
+- (void)paint {                                                                      // the preview only (cheap)
+  UIColor *c = [self chosen]; CGFloat r, g, b; [c getRed:&r green:&g blue:&b alpha:NULL];
+  UIColor *bub = (fabs(r - 33 / 255.0) < 0.004 && fabs(g - 192 / 255.0) < 0.004 && fabs(b - 99 / 255.0) < 0.004) ? WA_RGB(25, 134, 56) : [UIColor colorWithRed:r * 0.72f green:g * 0.70f blue:b * 0.62f alpha:1];
+  _bubble.image = [WAMessageBubble(bub, YES) resizableImageWithCapInsets:UIEdgeInsetsMake(18, 18, 18, 24)];
+  _badge.layer.backgroundColor = c.CGColor; _btn.layer.backgroundColor = c.CGColor;
+  [_sat setMinimumTrackImage:WASliderTrack([NSArray arrayWithObjects:[UIColor colorWithHue:_hue.value saturation:0 brightness:_bri.value alpha:1], [UIColor colorWithHue:_hue.value saturation:1 brightness:_bri.value alpha:1], nil]) forState:UIControlStateNormal];
+  [_sat setMaximumTrackImage:[_sat minimumTrackImageForState:UIControlStateNormal] forState:UIControlStateNormal];
+  [_bri setMinimumTrackImage:WASliderTrack([NSArray arrayWithObjects:[UIColor colorWithHue:_hue.value saturation:_sat.value brightness:0.25f alpha:1], [UIColor colorWithHue:_hue.value saturation:_sat.value brightness:1 alpha:1], nil]) forState:UIControlStateNormal];
+  [_bri setMaximumTrackImage:[_bri minimumTrackImageForState:UIControlStateNormal] forState:UIControlStateNormal];
+  int sel = WAAccentIndex();
+  for (UIButton *q in _quick) { q.layer.borderWidth = q.tag == sel ? 3 : 0; q.layer.borderColor = [UIColor whiteColor].CGColor; }
+}
+- (void)moved { [self paint]; }
+- (void)setRGBFrom:(UIColor *)c {
+  CGFloat r, g, b; [c getRed:&r green:&g blue:&b alpha:NULL];
+  WASetAccentRGB(((uint32_t)lroundf(r * 255) << 16) | ((uint32_t)lroundf(g * 255) << 8) | (uint32_t)lroundf(b * 255));
+  [WAUI applyThemeEverywhere];
+  [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:nil];   // lists and chats redraw once in the new colour
+  [self paint];
+}
+- (void)apply { [self setRGBFrom:[self chosen]]; }
+- (void)quick:(UIButton *)q {
+  WASetAccentIndex((int)q.tag); [WAUI applyThemeEverywhere]; [[NSNotificationCenter defaultCenter] postNotificationName:WAStoreChanged object:nil];
+  CGFloat h, s, b; [WAAccentSwatch((int)q.tag) getHue:&h saturation:&s brightness:&b alpha:NULL];
+  _hue.value = h; _sat.value = s; _bri.value = MAX(0.25f, b); [self paint];
+}
+- (void)reset { [self quick:[_quick objectAtIndex:0]]; }
+@end
+
 @interface WAChatSettingsViewController : UITableViewController <UIActionSheetDelegate>
 @end
 @implementation WAChatSettingsViewController {
@@ -362,8 +450,8 @@ static NSArray *SwitchKeys(void) { return [NSArray arrayWithObjects:@"showPrevie
   if (sec == 4) {                                                                    // accent colour: bubbles, buttons, badges
     UITableViewCell *c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
     c.accessoryType = UITableViewCellAccessoryDisclosureIndicator; c.textLabel.font = [UIFont boldSystemFontOfSize:15];
-    c.textLabel.text = WAT(@"Accent colour"); c.detailTextLabel.text = [WAAccentNames() objectAtIndex:WAAccentIndex()];
-    UIGraphicsBeginImageContextWithOptions(CGSizeMake(22, 22), NO, 0); [WAAccentSwatch(WAAccentIndex()) setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(1, 1, 20, 20)] fill];
+    c.textLabel.text = WAT(@"Accent colour"); c.detailTextLabel.text = WAAccentIndex() >= 0 ? [WAAccentNames() objectAtIndex:WAAccentIndex()] : WAT(@"Custom");
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(22, 22), NO, 0); [WABrandGreen() setFill]; [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(1, 1, 20, 20)] fill];
     c.imageView.image = UIGraphicsGetImageFromCurrentImageContext(); UIGraphicsEndImageContext();
     return c;
   }
@@ -408,12 +496,7 @@ static NSArray *SwitchKeys(void) { return [NSArray arrayWithObjects:@"showPrevie
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)ip {
   [t deselectRowAtIndexPath:ip animated:YES];
   NSInteger sec = [self realSec:ip.section];
-  if (sec == 4) {
-    UIActionSheet *a = [[UIActionSheet alloc] initWithTitle:WAT(@"Accent colour") delegate:self cancelButtonTitle:nil destructiveButtonTitle:nil otherButtonTitles:nil];
-    for (NSString *n in WAAccentNames()) [a addButtonWithTitle:n];
-    a.cancelButtonIndex = [a addButtonWithTitle:WAT(@"Annulla")]; a.tag = 4404; [a showInView:self.view];
-    return;
-  }
+  if (sec == 4) { [self.navigationController pushViewController:[[WAAccentPickerViewController alloc] init] animated:YES]; return; }
   if (sec == 3) {
     if (ip.row == 0) [self.navigationController pushViewController:[[WAWallpaperViewController alloc] initWithChatId:nil] animated:YES];
     else if (ip.row == 4) [self.navigationController pushViewController:[[WABubbleStyleViewController alloc] init] animated:YES];
@@ -838,7 +921,7 @@ NSArray *WALatestNewsSlide(void) {
       BOOL on = [WAReachability shared].online;
       if ([WAPairing live]) on = on && [[WAPairing live] isConnected];
       c.detailTextLabel.text = on ? WAT(@"Connected") : WAT(@"Disconnected");
-      c.detailTextLabel.textColor = on ? WA_RGB(42, 130, 60) : WA_RGB(200, 50, 40);
+      c.detailTextLabel.textColor = on ? WABrandGreen() : WA_RGB(200, 50, 40);
       c.accessoryType = UITableViewCellAccessoryNone; c.selectionStyle = UITableViewCellSelectionStyleNone;
     }
   } else if (s == 1 && r == 2) {

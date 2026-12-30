@@ -974,7 +974,7 @@ static NSString *Ago(NSDate *d) {
   UIButton *cb = (UIButton *)[_tools viewWithTag:12];
   cb.backgroundColor = c;
   [cb setTitleColor:(_ci == 1 || _ci == 2 || _ci == 3 || _ci == 4) ? [UIColor blackColor] : [UIColor whiteColor] forState:UIControlStateNormal];
-  _penBtn.backgroundColor = _canvas.drawing ? [UIColor colorWithRed:0.2 green:0.6 blue:0.3 alpha:1] : [UIColor clearColor];
+  _penBtn.backgroundColor = _canvas.drawing ? WABrandGreen() : [UIColor clearColor];
 }
 - (void)togglePen { _canvas.drawing = !_canvas.drawing; [self refreshColor]; }
 - (void)nextColor { _ci = (_ci + 1) % [_colors count]; [self refreshColor]; }

@@ -1744,5 +1744,19 @@ Al tocar “Acepto” declaras haber leído y aceptado estos términos.</string>
 	<string>Grafito</string>
 	<key>A few places (the tab bar, some buttons) change after restarting the app.</key>
 	<string>Algunas partes (la barra de pestañas, algunos botones) cambian al reiniciar la app.</string>
+	<key>Hue</key>
+	<string>Tono</string>
+	<key>Saturation</key>
+	<string>Saturación</string>
+	<key>Brightness</key>
+	<string>Brillo</string>
+	<key>WhatsApp green</key>
+	<string>Verde de WhatsApp</string>
+	<key>Custom</key>
+	<string>Personalizado</string>
+	<key>Hello!</key>
+	<string>¡Hola!</string>
+	<key>The video is still loading.</key>
+	<string>El video aún se está cargando.</string>
 </dict>
 </plist>

@@ -1850,5 +1850,19 @@ Mit „Akzeptieren“ erklärst du, diese Bedingungen gelesen und akzeptiert zu 
 	<string>Graphit</string>
 	<key>A few places (the tab bar, some buttons) change after restarting the app.</key>
 	<string>Einige Stellen (die Tab-Leiste, manche Knöpfe) ändern sich erst nach einem Neustart der App.</string>
+	<key>Hue</key>
+	<string>Farbton</string>
+	<key>Saturation</key>
+	<string>Sättigung</string>
+	<key>Brightness</key>
+	<string>Helligkeit</string>
+	<key>WhatsApp green</key>
+	<string>WhatsApp-Grün</string>
+	<key>Custom</key>
+	<string>Eigene</string>
+	<key>Hello!</key>
+	<string>Hallo!</string>
+	<key>The video is still loading.</key>
+	<string>Das Video wird noch geladen.</string>
 </dict>
 </plist>
