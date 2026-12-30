@@ -425,6 +425,43 @@ static NSString *UserOfDigits(NSString *s) {                                    
   return d;
 }
 
+// Every item of a big album (the bubble shows 4 tiles, "+N" on the last): photos AND videos, each opens on its own.
+@interface WAAlbumGridViewController : UICollectionViewController
+@property (nonatomic, strong) NSArray *items;
+@property (nonatomic, copy) void (^open)(WAMessage *m);
+@end
+@implementation WAAlbumGridViewController
+- (void)viewDidLoad {
+  [super viewDidLoad];
+  self.title = [NSString stringWithFormat:@"%lu", (unsigned long)[self.items count]];
+  self.collectionView.backgroundColor = [UIColor blackColor];
+  [self.collectionView registerClass:[UICollectionViewCell class] forCellWithReuseIdentifier:@"g"];
+  self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(close)];
+  UICollectionViewFlowLayout *fl = (UICollectionViewFlowLayout *)self.collectionViewLayout;
+  CGFloat side = floorf((self.view.bounds.size.width - 2 * 2) / 3);
+  fl.itemSize = CGSizeMake(side, side); fl.minimumInteritemSpacing = 2; fl.minimumLineSpacing = 2;
+}
+- (void)close { [self dismissViewControllerAnimated:YES completion:nil]; }
+- (NSInteger)collectionView:(UICollectionView *)cv numberOfItemsInSection:(NSInteger)s { return [self.items count]; }
+- (UICollectionViewCell *)collectionView:(UICollectionView *)cv cellForItemAtIndexPath:(NSIndexPath *)ip {
+  UICollectionViewCell *c = [cv dequeueReusableCellWithReuseIdentifier:@"g" forIndexPath:ip];
+  UIImageView *iv = (UIImageView *)[c.contentView viewWithTag:1];
+  if (!iv) { iv = [[UIImageView alloc] initWithFrame:c.contentView.bounds]; iv.tag = 1; iv.contentMode = UIViewContentModeScaleAspectFill; iv.clipsToBounds = YES; iv.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight; [c.contentView addSubview:iv];
+    UIImageView *pl = [[UIImageView alloc] initWithImage:WAGlyph(@"play", 26, [UIColor whiteColor])]; pl.tag = 2; pl.center = CGPointMake(c.contentView.bounds.size.width / 2, c.contentView.bounds.size.height / 2);
+    pl.layer.shadowColor = [UIColor blackColor].CGColor; pl.layer.shadowOpacity = 0.6f; pl.layer.shadowRadius = 3; pl.layer.shadowOffset = CGSizeZero; [c.contentView addSubview:pl]; }
+  WAMessage *m = [self.items objectAtIndex:ip.item]; [m ensureImage];
+  iv.image = m.image; [c.contentView viewWithTag:2].hidden = ![m isVideo];
+  return c;
+}
+- (void)collectionView:(UICollectionView *)cv didSelectItemAtIndexPath:(NSIndexPath *)ip {
+  WAMessage *m = [self.items objectAtIndex:ip.item]; void (^op)(WAMessage *) = self.open;
+  if ([m isVideo]) { [self dismissViewControllerAnimated:YES completion:^{ if (op) op(m); }]; return; }   // videos play in the chat's player
+  NSMutableArray *imgs = [NSMutableArray array]; NSUInteger start = 0;
+  for (WAMessage *it in self.items) { [it ensureImage]; if ([it isVideo] || !it.image) continue; if (it == m) start = [imgs count]; [imgs addObject:it.image]; }
+  if ([imgs count]) [self.navigationController pushViewController:[[PhotoPagerViewController alloc] initWithImages:imgs index:start] animated:YES];
+}
+@end
+
 @implementation ChatViewController {
   BOOL _typingOn; CFAbsoluteTime _typingSent; NSTimer *_typingStop;   // "typing…" state sent to the chat
   BOOL _shownOnce;
@@ -1437,42 +1474,6 @@ static BOOL sSwipeDeleting;
 
 static BOOL Owned(WAChat *c, WAMessage *m) { return m.kind == WAKindAlbum ? ([m.albumItems count] && [c.messages containsObject:[m.albumItems objectAtIndex:0]]) : [c.messages containsObject:m]; }
 
-// Every item of a big album (the bubble shows 4 tiles, "+N" on the last): photos AND videos, each opens on its own.
-@interface WAAlbumGridViewController : UICollectionViewController
-@property (nonatomic, strong) NSArray *items;
-@property (nonatomic, copy) void (^open)(WAMessage *m);
-@end
-@implementation WAAlbumGridViewController
-- (void)viewDidLoad {
-  [super viewDidLoad];
-  self.title = [NSString stringWithFormat:@"%lu", (unsigned long)[self.items count]];
-  self.collectionView.backgroundColor = [UIColor blackColor];
-  [self.collectionView registerClass:[UICollectionViewCell class] forCellWithReuseIdentifier:@"g"];
-  self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(close)];
-  UICollectionViewFlowLayout *fl = (UICollectionViewFlowLayout *)self.collectionViewLayout;
-  CGFloat side = floorf((self.view.bounds.size.width - 2 * 2) / 3);
-  fl.itemSize = CGSizeMake(side, side); fl.minimumInteritemSpacing = 2; fl.minimumLineSpacing = 2;
-}
-- (void)close { [self dismissViewControllerAnimated:YES completion:nil]; }
-- (NSInteger)collectionView:(UICollectionView *)cv numberOfItemsInSection:(NSInteger)s { return [self.items count]; }
-- (UICollectionViewCell *)collectionView:(UICollectionView *)cv cellForItemAtIndexPath:(NSIndexPath *)ip {
-  UICollectionViewCell *c = [cv dequeueReusableCellWithReuseIdentifier:@"g" forIndexPath:ip];
-  UIImageView *iv = (UIImageView *)[c.contentView viewWithTag:1];
-  if (!iv) { iv = [[UIImageView alloc] initWithFrame:c.contentView.bounds]; iv.tag = 1; iv.contentMode = UIViewContentModeScaleAspectFill; iv.clipsToBounds = YES; iv.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight; [c.contentView addSubview:iv];
-    UIImageView *pl = [[UIImageView alloc] initWithImage:WAGlyph(@"play", 26, [UIColor whiteColor])]; pl.tag = 2; pl.center = CGPointMake(c.contentView.bounds.size.width / 2, c.contentView.bounds.size.height / 2);
-    pl.layer.shadowColor = [UIColor blackColor].CGColor; pl.layer.shadowOpacity = 0.6f; pl.layer.shadowRadius = 3; pl.layer.shadowOffset = CGSizeZero; [c.contentView addSubview:pl]; }
-  WAMessage *m = [self.items objectAtIndex:ip.item]; [m ensureImage];
-  iv.image = m.image; [c.contentView viewWithTag:2].hidden = ![m isVideo];
-  return c;
-}
-- (void)collectionView:(UICollectionView *)cv didSelectItemAtIndexPath:(NSIndexPath *)ip {
-  WAMessage *m = [self.items objectAtIndex:ip.item]; void (^op)(WAMessage *) = self.open;
-  if ([m isVideo]) { [self dismissViewControllerAnimated:YES completion:^{ if (op) op(m); }]; return; }   // videos play in the chat's player
-  NSMutableArray *imgs = [NSMutableArray array]; NSUInteger start = 0;
-  for (WAMessage *it in self.items) { [it ensureImage]; if ([it isVideo] || !it.image) continue; if (it == m) start = [imgs count]; [imgs addObject:it.image]; }
-  if ([imgs count]) [self.navigationController pushViewController:[[PhotoPagerViewController alloc] initWithImages:imgs index:start] animated:YES];
-}
-@end
 
 - (void)openAlbum:(WAMessage *)al {
   NSIndexPath *ip = [_table indexPathForRowAtPoint:_lastTap];
